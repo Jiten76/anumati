@@ -168,13 +168,38 @@ def run_all() -> list[StepOutcome]:
     return out
 
 
-def main() -> int:
+def write_evidence(outcomes: list[StepOutcome], out_dir: Path) -> list[Any]:
+    """Close the hour(s) over every frozen receipt and write proofs and signed hour statements."""
+    from anumati.evidence import build_evidence
+
+    hours = build_evidence(o.receipt for o in outcomes)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with (out_dir / "proofs.jsonl").open("w", encoding="ascii") as f:
+        for h in hours:
+            for p in h.proofs:
+                f.write(json.dumps(p, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n")
+    with (out_dir / "hours.jsonl").open("w", encoding="ascii") as f:
+        for h in hours:
+            f.write(json.dumps({"statement": h.statement, "signature": h.signature, "region_counts": h.region_counts}, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n")
+    return hours
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    ap = argparse.ArgumentParser(description="Run the frozen scenarios through the checker.")
+    ap.add_argument("--evidence", metavar="DIR", help="also build the trees, sign the hour and write proofs to DIR")
+    args = ap.parse_args(argv)
     outcomes = run_all()
     bad = [o for o in outcomes if not o.matches]
     for o in outcomes:
         mark = "ok  " if o.matches else "FAIL"
         print(f"{mark} {o.scenario:<4} step {o.step}: expected {o.expected[0]}/{o.expected[1]}, got {o.got[0]}/{o.got[1]}  {o.result.detail}")
     print(f"\n{len(outcomes) - len(bad)}/{len(outcomes)} steps match the frozen expectations")
+    if args.evidence:
+        hours = write_evidence(outcomes, Path(args.evidence))
+        n = sum(len(h.proofs) for h in hours)
+        print(f"evidence: {n} proofs over {len(hours)} signed hour(s) written to {args.evidence}")
     return 1 if bad else 0
 
 

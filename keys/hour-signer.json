@@ -1,0 +1,9 @@
+{
+  "schema": "anumati.pubkey/0",
+  "name": "signer:hour-root",
+  "alg": "ed25519",
+  "public_key_hex": "03d4b011928145b651289768de8c707f93556a5d0539cce7d8dee382c854cfa0",
+  "key_id": "6445ff4405f51cfcd6de2a8b6b135a6fffdf215605ad26d606aca230c5dbf477",
+  "signing_context_hex": "616e756d6174692e686f75722f3000",
+  "note": "Harness key. The private half is derived from the public seed in src/anumati/grants.py, so a valid signature proves the evidence matches this published key, not who signed it."
+}

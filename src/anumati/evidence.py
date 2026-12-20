@@ -1,0 +1,171 @@
+"""Evidence: per-second region trees, a per-second cross-region tree, a signed hour tree (SPEC Part C, decision 0001 C6).
+
+Three layers, all Merkle trees of RFC 6962 shape (``anumati.merkle``):
+
+1. **Region tree, one per region per second.** Leaves are the receipt ids
+   (each already the leaf hash of the receipt body), in the order the region
+   decided them. An empty second has the empty-tree root.
+2. **Cross-region tree, one per second.** Twelve leaves, r01 to r12 in order.
+   Each leaf is the leaf hash of ``{schema, region, second, root, count}``, so a
+   region root cannot be moved to another region, another second, or claim a
+   different receipt count.
+3. **Hour tree.** 3,600 leaves, one per second of the hour, in order. Each leaf
+   is the leaf hash of ``{schema, second, root}`` where root is that second's
+   cross-region root. Every second has a leaf, even an idle one, so the hour
+   tree always has exactly 3,600 leaves and a missing second cannot be hidden.
+
+The hour root goes into a statement signed with the hour signer's Ed25519 key.
+That key is a **harness key**: derived from the public seed in
+``anumati.grants`` and pinned in ``keys/hour-signer.json``. Verifying needs
+no secret. Because the private half is reproducible, a signature proves the
+evidence is intact relative to the published key, not who produced it; a real
+deployment would hold the key in an HSM (parking lot).
+
+A proof for one receipt is the receipt (with ``root_ref`` filled), the
+cross-region path, the hour path, the signed statement and the signature.
+``anumati/verify.py`` checks it with no access to anything else.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections import defaultdict
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
+from anumati.canonical import canonical_bytes, leaf_hash
+from anumati.grants import harness_private_key
+from anumati.merkle import Tree
+from anumati.receipt import verify_leaf
+
+REGIONS = tuple(f"r{i:02d}" for i in range(1, 13))
+SECONDS_PER_HOUR = 3600
+HOUR_SIGNER = "signer:hour-root"
+HOUR_SIGNING_CONTEXT = b"anumati.hour/0\x00"
+PROOF_SCHEMA = "anumati.proof/0"
+HOUR_SCHEMA = "anumati.hour/0"
+REGION_ROOT_SCHEMA = "anumati.region-root/0"
+SECOND_ROOT_SCHEMA = "anumati.second-root/0"
+
+
+def hour_signer_key() -> Ed25519PrivateKey:
+    return harness_private_key(HOUR_SIGNER)
+
+
+def public_key_hex(key: Ed25519PrivateKey) -> str:
+    return key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
+
+
+def key_id(public_hex: str) -> str:
+    return hashlib.sha256(bytes.fromhex(public_hex)).hexdigest()
+
+
+def region_root_leaf(region: str, second: int, root_hex: str, count: int) -> bytes:
+    return bytes.fromhex(leaf_hash({"schema": REGION_ROOT_SCHEMA, "region": region, "second": second, "root": root_hex, "count": count}))
+
+
+def second_root_leaf(second: int, root_hex: str) -> bytes:
+    return bytes.fromhex(leaf_hash({"schema": SECOND_ROOT_SCHEMA, "second": second, "root": root_hex}))
+
+
+def receipt_second(receipt: dict[str, Any]) -> int:
+    return int(receipt["decided_at"]["t_us"]) // 1_000_000
+
+
+@dataclass
+class HourEvidence:
+    hour_start: int
+    statement: dict[str, Any]
+    signature: str
+    proofs: list[dict[str, Any]] = field(default_factory=list)
+    region_counts: dict[str, int] = field(default_factory=dict)
+
+
+def build_hour(receipts: Sequence[dict[str, Any]], hour_start: int, key: Ed25519PrivateKey | None = None, regions: Sequence[str] = REGIONS) -> HourEvidence:
+    """Close one hour: build every tree, sign the hour root, return a proof per receipt."""
+    if hour_start % SECONDS_PER_HOUR:
+        raise ValueError("hour_start must be on an hour boundary")
+    key = key or hour_signer_key()
+    cells: dict[tuple[int, str], list[int]] = defaultdict(list)  # (second, region) -> receipt positions
+    for pos, r in enumerate(receipts):
+        problems = verify_leaf(r)
+        if problems:
+            raise ValueError(f"receipt {pos} does not verify: {problems}")
+        sec = receipt_second(r)
+        if not hour_start <= sec < hour_start + SECONDS_PER_HOUR:
+            raise ValueError(f"receipt {pos} is outside hour {hour_start}")
+        if r["region"] not in regions:
+            raise ValueError(f"receipt {pos} names unknown region {r['region']}")
+        cells[(sec, r["region"])].append(pos)
+
+    region_trees: dict[tuple[int, str], Tree] = {}
+    cross_trees: dict[int, Tree] = {}
+    second_leaves: list[bytes] = []
+    for sec in range(hour_start, hour_start + SECONDS_PER_HOUR):
+        leaves = []
+        for region in regions:
+            t = Tree([bytes.fromhex(receipts[p]["receipt_id"]) for p in cells.get((sec, region), [])])
+            if t.size:
+                region_trees[(sec, region)] = t
+            leaves.append(region_root_leaf(region, sec, t.root.hex(), t.size))
+        cross = Tree(leaves)
+        if any((sec, region) in region_trees for region in regions):
+            cross_trees[sec] = cross
+        second_leaves.append(second_root_leaf(sec, cross.root.hex()))
+    hour = Tree(second_leaves)
+
+    pub = public_key_hex(key)
+    statement = {
+        "schema": HOUR_SCHEMA,
+        "hour_start_s": hour_start,
+        "seconds": SECONDS_PER_HOUR,
+        "regions": list(regions),
+        "root": hour.root.hex(),
+        "receipts": len(receipts),
+        "signer": key_id(pub),
+    }
+    signature = key.sign(HOUR_SIGNING_CONTEXT + canonical_bytes(statement)).hex()
+
+    out = HourEvidence(hour_start, statement, signature)
+    for (sec, region), positions in sorted(cells.items()):
+        rt, ct = region_trees[(sec, region)], cross_trees[sec]
+        ridx = regions.index(region)
+        for i, pos in enumerate(positions):
+            receipt = dict(receipts[pos])
+            receipt["root_ref"] = {"region": region, "second": sec, "index": i, "size": rt.size, "root": rt.root.hex(), "path": [h.hex() for h in rt.path(i)]}
+            out.proofs.append({
+                "schema": PROOF_SCHEMA,
+                "receipt": receipt,
+                "cross": {"index": ridx, "size": ct.size, "root": ct.root.hex(), "path": [h.hex() for h in ct.path(ridx)]},
+                "hour": {"index": sec - hour_start, "size": hour.size, "path": [h.hex() for h in hour.path(sec - hour_start)]},
+                "statement": statement,
+                "signature": signature,
+            })
+        out.region_counts[region] = out.region_counts.get(region, 0) + len(positions)
+    return out
+
+
+def build_evidence(receipts: Iterable[dict[str, Any]], key: Ed25519PrivateKey | None = None) -> list[HourEvidence]:
+    """Group receipts by hour (keeping each region's decision order) and close every hour."""
+    by_hour: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for r in receipts:
+        sec = receipt_second(r)
+        by_hour[sec - sec % SECONDS_PER_HOUR].append(r)
+    return [build_hour(rs, h, key) for h, rs in sorted(by_hour.items())]
+
+
+def pinned_key_document(key: Ed25519PrivateKey | None = None) -> dict[str, Any]:
+    pub = public_key_hex(key or hour_signer_key())
+    return {
+        "schema": "anumati.pubkey/0",
+        "name": HOUR_SIGNER,
+        "alg": "ed25519",
+        "public_key_hex": pub,
+        "key_id": key_id(pub),
+        "signing_context_hex": HOUR_SIGNING_CONTEXT.hex(),
+        "note": "Harness key. The private half is derived from the public seed in src/anumati/grants.py, so a valid signature proves the evidence matches this published key, not who signed it.",
+    }

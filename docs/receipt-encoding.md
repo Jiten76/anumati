@@ -51,3 +51,29 @@ node(a*64, b*64)  2f65cc0c7abfdb0c535cb7f942d65ae1fb04c9a3ad3ea5a62057aa8ac934a9
 ```
 
 Both were cross-checked outside Python with `shasum -a 256` over the raw bytes. `tests/test_canonical.py` fails if either changes.
+
+## Evidence: trees, the signed hour and the proof
+
+Code: `src/anumati/merkle.py`, `src/anumati/evidence.py`. Verifier: `src/anumati/verify.py`, which is self-contained (it imports nothing else from Anumati) so you can read it on its own.
+
+All trees have the RFC 6962 shape: split at the largest power of two below n. An empty tree's root is SHA-256 of the empty string. Inclusion is checked with the RFC 9162 section 2.1.3.2 algorithm. `tests/test_merkle.py` checks the tree against the published RFC 6962 reference roots for 1 to 8 leaves.
+
+| Layer | One per | Leaves, in order | Leaf |
+|---|---|---|---|
+| Region tree | region, second | that region's receipts in decision order | the `receipt_id` itself |
+| Cross-region tree | second | `r01` to `r12` | leaf hash of `{"schema":"anumati.region-root/0","region","second","root","count"}` |
+| Hour tree | hour | all 3,600 seconds, idle ones included | leaf hash of `{"schema":"anumati.second-root/0","second","root"}` |
+
+`second` is `decided_at.t_us` divided by 1,000,000, rounded down. `root` is lowercase hex. `count` is the region tree's size.
+
+**Why sizes are bound.** An inclusion path alone does not fix the tree size (leaf 0 of a 3-leaf tree also verifies as leaf 0 of a claimed 4-leaf tree). So every size is committed somewhere signed: the region count inside the region-root leaf, the region list and the 3,600 seconds inside the hour statement.
+
+**Signed hour statement.** `{"schema":"anumati.hour/0","hour_start_s","seconds":3600,"regions":["r01",...,"r12"],"root","receipts","signer"}`, where `signer` is SHA-256 of the raw 32-byte public key. The signature is Ed25519 over the bytes `anumati.hour/0`, a `0x00` byte, then the statement's canonical bytes. The pinned public key is `keys/hour-signer.json`.
+
+**The key is a harness key.** Its private half is derived from the public seed in `src/anumati/grants.py`. A valid signature therefore proves the evidence matches the published key, not who produced it. A production signer would keep its key in an HSM (parking lot).
+
+**A proof** is one JSON object: the receipt with `root_ref` filled (`region`, `second`, `index`, `size`, `root`, `path`), then `cross` (`index`, `size`, `root`, `path`), `hour` (`index`, `size`, `path`), the `statement` and the `signature`. Hash count: up to 16 for a region tree of 50,000 receipts, up to 4 across regions, 12 for the hour, so about 32 hashes or 1 KB of raw hashes. As hex JSON with the receipt included, one frozen-run proof is about 3.5 KB.
+
+```
+make evidence    # build the trees, sign the hour, verify every proof with python -I
+```

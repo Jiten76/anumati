@@ -9,6 +9,9 @@
 *.key
 id_*
 
+# Generated evidence (rebuilt by make evidence)
+build/
+
 # Python
 __pycache__/
 *.py[cod]

@@ -149,6 +149,8 @@ An `EvidenceRecord` (`base.py:46-64`) with `tier = decision_grade` and payload:
 
 `action_hash` is the SHA-256 of the canonical action as the rail received it, so the rail's own log can be matched later without trusting our copy. Secrets and account numbers are redacted **before** hashing, using Yukti's existing redaction (`yukti/src/yukti/core/evidence/redaction.py`).
 
+> **Amended by decision 0001 (C6), built in M1:** three layers, not two, and the hour root is signed with a harness key, not by the Yukti anchor flow. Region tree per region per second, then one cross-region tree per second over the 12 region roots, then one hour tree over the 3,600 second roots. The exact leaf formats and the signed hour statement are in `docs/receipt-encoding.md`. The text below is the original design, kept for the record.
+
 ### Two-level tree per region
 
 - **Second tree.** Leaves = SHA-256 of each decision record's canonical bytes in that region and second. Domain-separated (leaf prefix `0x00`, node prefix `0x01`, as in RFC 6962) so a leaf cannot pose as an internal node.
