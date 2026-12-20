@@ -1,6 +1,6 @@
 # 0003: Frozen scenarios revision 2 (input slips found before any checker code)
 
-Status: **PROPOSED 2026-12-20. Committed before any checker code; needs the owner's signed freeze tag to be final.** The signed revision-1 tag `freeze-instruments-2026-12-20` is left untouched.
+Status: **DECIDED 2026-12-20. Sealed by the owner's signed tag `freeze-instruments-2026-12-20-r3`** (on `e8fff10`, good signature from the pinned trust root). That tag's history contains the revision-2 commit `96e63e7`, and its scenarios file holds all 32 revision-2 scenarios byte-for-byte unchanged, so no separate revision-2 tag was needed. The signed revision-1 tag `freeze-instruments-2026-12-20` is left untouched.
 
 ## What was wrong
 

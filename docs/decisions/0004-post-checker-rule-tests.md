@@ -1,6 +1,6 @@
 # 0004: Nine deny rules are pinned by tests written after the checker
 
-Status: **DECIDED 2026-12-20: option 2, frozen revision 3.** The owner chose option 2. Revision 3 is committed; it is sealed once the owner signs the revision-3 freeze tag.
+Status: **DECIDED 2026-12-20: option 2, frozen revision 3.** The owner chose option 2 and signed `freeze-instruments-2026-12-20-r3` on `e8fff10` (good signature from the pinned trust root).
 
 ## Finding
 
