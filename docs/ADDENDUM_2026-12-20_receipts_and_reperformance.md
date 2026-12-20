@@ -1,6 +1,6 @@
 # Anumati addendum: delegation receipts and public reperformance
 
-_Received from the owner 2026-12-20, saved verbatim. Conflicts with SPEC.md are listed in docs/decisions/0001-addendum-reconciliation.md and await owner decisions._
+_Received from the owner 2026-12-20, saved verbatim. Conflicts with SPEC.md are listed in docs/decisions/0001-addendum-reconciliation.md; all 11 were decided by the owner on 2026-12-20._
 
 Status: addendum to the existing Anumati build. Keep everything already built. This adds the next milestones, hard measures and the public test environments. If anything here conflicts with existing Anumati code, stop and list the conflict before changing code.
 

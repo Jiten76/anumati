@@ -108,6 +108,8 @@ Rules:
 - **A6. Event contracts are capped per market.** An agent trading prediction-market contracts carries a per-market exposure cap, so one runaway agent cannot pile into a single outcome. `⊨ test_event_contract_market_cap`
 - **A7. Intermediary hops only narrow.** The chain is human, then optionally an intermediary platform, then agent, then subagents. Each hop is a signed grant and must satisfy A2. The root must still be a human (A1). This is the field-by-field subset rule of Pramana control PRA.PM.CN02 (see decision 0001, D1). `⊨ test_intermediary_cannot_widen`
 
+> **As built (M1):** `tools/attenuation.py`, run by `make attenuation` over 100,000 generated chains of 1 to 6 hops, about 30% carrying one deliberate widening of 12 kinds. Four properties, checked against oracles written from this text rather than from the checker: P1 an allowed action is admitted by every hop's grant on its own; P2 every widening is denied `scope_widened`; P3 for every hop the field rule accepts, a semantic search finds no action, time, region, total spend or action count the child allows and the parent does not; P4 a chain with no widening is allowed exactly when every hop admits the action. Switching off any one of the field rule's nine checks is caught by both P2 and P3. Decision 0005 records an A6 gap found here (per-market caps can be skipped).
+
 ---
 
 ## Part B: the inline check
