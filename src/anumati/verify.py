@@ -165,7 +165,10 @@ def _verify(proof: dict[str, Any], key: Ed25519PublicKey, kid: str, context: byt
 
     if st.get("signer") != kid:
         errs.append("hour statement names a different signer than the pinned key")
-    if not _signature_ok(key, proof["signature"], context + canonical(st)):
+    sig = proof["signature"]
+    if not (isinstance(sig, str) and len(sig) == 128 and all(c in "0123456789abcdef" for c in sig)):
+        errs.append("hour signature is not 128 lowercase hex characters")  # one spelling only, like every hash
+    elif not _signature_ok(key, sig, context + canonical(st)):
         errs.append("hour signature does not verify against the pinned key")
     return errs
 

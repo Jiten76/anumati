@@ -299,3 +299,28 @@ def test_verifier_key_loading_guards() -> None:
         V.load_key({**doc, "alg": "rsa"})
     with pytest.raises(V.Bad):
         V.load_key({**doc, "key_id": "0" * 64})
+
+
+def test_signature_has_one_spelling() -> None:
+    # Found by the tamper sweep: an uppercase hex signature decodes to the same bytes and
+    # used to verify. Every hash already had to be lowercase; now the signature does too.
+    p = copy.deepcopy(PROOFS[0])
+    assert any(c in "abcdef" for c in p["signature"])
+    p["signature"] = p["signature"].upper()
+    errs = V.verify_proof(p, KEY, KID, CTX)
+    assert errs == ["hour signature is not 128 lowercase hex characters"], errs
+    p["signature"] = PROOFS[0]["signature"][:-2]
+    assert V.verify_proof(p, KEY, KID, CTX) == ["hour signature is not 128 lowercase hex characters"]
+
+
+def test_tamper_sweep_on_one_proof_has_no_survivors() -> None:
+    """Every bit of every byte of one serialized proof; the full sweep is `make tamper`."""
+    spec = importlib.util.spec_from_file_location("tamper_tool", ROOT / "tools" / "tamper.py")
+    T = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(T)
+    line = json.dumps(PROOFS[0], sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+    r = T.sweep_line(1, line, 0, len(line))
+    assert r["mutations"] == 8 * len(line)
+    assert r["survived"] == 0, r["survivors"][:3]
+    assert r["rejected_unreadable"] + r["rejected_verify"] + r["unchanged_parse"] == r["mutations"]

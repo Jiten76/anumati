@@ -68,7 +68,7 @@ All trees have the RFC 6962 shape: split at the largest power of two below n. An
 
 **Why sizes are bound.** An inclusion path alone does not fix the tree size (leaf 0 of a 3-leaf tree also verifies as leaf 0 of a claimed 4-leaf tree). So every size is committed somewhere signed: the region count inside the region-root leaf, the region list and the 3,600 seconds inside the hour statement.
 
-**Signed hour statement.** `{"schema":"anumati.hour/0","hour_start_s","seconds":3600,"regions":["r01",...,"r12"],"root","receipts","signer"}`, where `signer` is SHA-256 of the raw 32-byte public key. The signature is Ed25519 over the bytes `anumati.hour/0`, a `0x00` byte, then the statement's canonical bytes. The pinned public key is `keys/hour-signer.json`.
+**Signed hour statement.** `{"schema":"anumati.hour/0","hour_start_s","seconds":3600,"regions":["r01",...,"r12"],"root","receipts","signer"}`, where `signer` is SHA-256 of the raw 32-byte public key. The signature is Ed25519 over the bytes `anumati.hour/0`, a `0x00` byte, then the statement's canonical bytes, written as exactly 128 lowercase hex characters. Every hash and the signature have one spelling only: uppercase hex is rejected even though it decodes to the same bytes (the tamper sweep found the signature accepted both). The pinned public key is `keys/hour-signer.json`.
 
 **The key is a harness key.** Its private half is derived from the public seed in `src/anumati/grants.py`. A valid signature therefore proves the evidence matches the published key, not who produced it. A production signer would keep its key in an HSM (parking lot).
 
