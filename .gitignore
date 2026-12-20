@@ -1,0 +1,23 @@
+# Publish inputs: kept out of the repo so the terms and message never enter history
+.publish-denylist
+.publish-message
+
+# Secrets and local env (spec G14)
+.env
+.env.*
+*.pem
+*.key
+id_*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# OS
+.DS_Store
