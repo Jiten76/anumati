@@ -1,0 +1,242 @@
+"""The inline check at a money-moving boundary (SPEC Part B).
+
+``check`` is a pure function of the action, the region's state, the region's
+registry and the policy: same inputs, same decision. It returns allow or deny
+with one reason code. It never asks a human and never calls a model (B1, B2).
+
+The tests run in a fixed order, and the first failure decides the reason code.
+The order goes from "is this request even well formed for this region" to
+"is the chain of authority sound" to "is this action inside that authority":
+
+ 1. policy_version_mismatch   the action was evaluated under a policy this region does not hold
+ 2. clock_skew                the action's own timestamp is too far from the region clock
+ 3. replayed                  this action id was already decided here
+ 4. missing_delegation        the named grant is unknown
+ 5. chain_broken              an ancestor grant is unknown (or the walk loops)
+ 6. bad_signature             any hop's signature fails under its grantor's key
+ 7. non_human_root            the chain does not start with a human
+ 8. scope_widened             any hop holds more than its parent (PRA.PM.CN02)
+ 9. chain_broken              a hop was granted by someone other than its parent's grantee
+10. wrong_principal           the actor is not the leaf grantee, or the account is not the root human's
+11. replayed                  a hop's single-use nonce is already bound to a different grant
+12. not_yet_valid / expired   any hop outside its validity window
+13. stale_revocation_view /   decision 0002: the region cannot rule out an in-effect revocation,
+    revoked                   or knows one is in effect for some hop
+14. scope_not_granted         rail, venue, instrument, side, asset or ACH direction not granted
+15. payee_not_allowed         wallet spend or ACH to a payee the human did not list
+16. over_notional             this action exceeds the per-action cap
+17. over_market_cap           cumulative exposure in an event market would exceed its cap
+18. velocity                  too many actions inside a hop's velocity window
+19. ancestor_cap_exhausted /  cumulative spend would exceed an ancestor's / the leaf's notional cap
+    over_notional
+20. region_share_exhausted    this region's share of a hop's cap would be exceeded (B4)
+
+Spend and counts are this region's own view. Region shares (B4) are what keep
+the total under the cap when regions cannot talk to each other.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+from anumati.codes import Decision, Rail, ReasonCode
+from anumati.grants import Grant, Registry, signature_ok
+from anumati.scope import widenings
+
+
+@dataclass(frozen=True)
+class Policy:
+    version: str
+    revocation_slo_us: int
+    skew_tolerance_us: int
+    human_prefix: str
+    intermediary_prefix: str
+    agent_prefix: str
+
+    @classmethod
+    def from_frozen(cls, doc: Mapping[str, Any]) -> Policy:
+        return cls(
+            version=doc["policy_version"],
+            revocation_slo_us=doc["revocation_slo_ms"] * 1000,
+            skew_tolerance_us=doc["skew_tolerance_ms"] * 1000,
+            human_prefix=doc["human_principal_prefix"],
+            intermediary_prefix=doc["intermediary_principal_prefix"],
+            agent_prefix=doc["agent_principal_prefix"],
+        )
+
+
+@dataclass(frozen=True)
+class SpendEntry:
+    chain: tuple[str, ...]  # grant hashes, root first
+    at_us: int
+    amount_minor: int
+    market: str | None
+
+
+@dataclass
+class RegionState:
+    """One region's view. Every field is local: nothing here needs another region."""
+
+    region: str
+    policy_versions: set[str]
+    revocation_watermark_us: int
+    revocations: dict[str, int] = field(default_factory=dict)  # grant hash -> issued_at_us
+    nonce_bindings: dict[str, str] = field(default_factory=dict)  # nonce -> grant hash
+    decided_action_ids: set[str] = field(default_factory=set)
+    ledger: list[SpendEntry] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class CheckResult:
+    decision: Decision
+    reason: ReasonCode
+    chain: tuple[Grant, ...]
+    detail: str = ""
+
+    @property
+    def allowed(self) -> bool:
+        return self.decision is Decision.ALLOW
+
+
+def _deny(reason: ReasonCode, chain: list[Grant], detail: str) -> CheckResult:
+    return CheckResult(Decision.DENY, reason, tuple(chain), detail)
+
+
+def _in_subtree(entry: SpendEntry, grant_hash: str) -> bool:
+    return grant_hash in entry.chain
+
+
+def check(action: Mapping[str, Any], now_us: int, state: RegionState, registry: Registry, policy: Policy) -> CheckResult:
+    """Decide one action. Pure: reads ``state`` and ``registry``, changes neither."""
+    if action["policy_version"] not in state.policy_versions or action["policy_version"] != policy.version:
+        return _deny(ReasonCode.POLICY_VERSION_MISMATCH, [], f"policy {action['policy_version']!r} not held")
+
+    if abs(action["client_ts_us"] - now_us) > policy.skew_tolerance_us:
+        return _deny(ReasonCode.CLOCK_SKEW, [], f"{abs(action['client_ts_us'] - now_us) // 1000} ms from region clock")
+
+    if action["action_id"] in state.decided_action_ids:
+        return _deny(ReasonCode.REPLAYED, [], f"action {action['action_id']!r} already decided")
+
+    leaf = action["grant"]
+    if leaf not in registry.grants:
+        return _deny(ReasonCode.MISSING_DELEGATION, [], "named grant is unknown")
+    chain, complete = registry.chain(leaf)
+    if not complete:
+        return _deny(ReasonCode.CHAIN_BROKEN, chain, "an ancestor grant is unknown")
+
+    for g in chain:
+        if not signature_ok(g, registry.keys.get(g.grantor)):
+            return _deny(ReasonCode.BAD_SIGNATURE, chain, f"signature by {g.grantor} does not verify")
+
+    root = chain[0]
+    if not root.grantor.startswith(policy.human_prefix):
+        return _deny(ReasonCode.NON_HUMAN_ROOT, chain, f"root grantor is {root.grantor}")
+
+    for parent, child in zip(chain, chain[1:]):
+        wide = widenings(child.body, parent.body)
+        if wide:
+            return _deny(ReasonCode.SCOPE_WIDENED, chain, f"{child.grantee} widened: {', '.join(wide)}")
+    for parent, child in zip(chain, chain[1:]):
+        if child.grantor != parent.grantee:
+            return _deny(ReasonCode.CHAIN_BROKEN, chain, f"{child.grantor} re-granted authority given to {parent.grantee}")
+
+    if action["by"] != chain[-1].grantee:
+        return _deny(ReasonCode.WRONG_PRINCIPAL, chain, f"actor {action['by']} is not the grantee")
+    if action["principal_account"] != root.grantor:
+        return _deny(ReasonCode.WRONG_PRINCIPAL, chain, "account is not the delegating human's")
+
+    for g in chain:
+        bound = state.nonce_bindings.get(g.body["nonce"])
+        if bound is not None and bound != g.grant_hash:
+            return _deny(ReasonCode.REPLAYED, chain, f"nonce {g.body['nonce']!r} already bound to another grant")
+
+    for g in chain:
+        if now_us < g.body["not_before_us"]:
+            return _deny(ReasonCode.NOT_YET_VALID, chain, f"grant to {g.grantee} not yet valid")
+        if now_us >= g.body["expires_us"]:
+            return _deny(ReasonCode.EXPIRED, chain, f"grant to {g.grantee} expired")
+
+    # Decision 0002: a revocation takes effect at issued_at + T. Any revocation in
+    # effect at now was issued at or before now - T, so the view is complete only
+    # if the watermark has reached that point.
+    if state.revocation_watermark_us < now_us - policy.revocation_slo_us:
+        return _deny(ReasonCode.STALE_REVOCATION_VIEW, chain, "revocation view cannot cover now - T")
+    for g in chain:
+        issued = state.revocations.get(g.grant_hash)
+        if issued is not None and issued + policy.revocation_slo_us <= now_us:
+            return _deny(ReasonCode.REVOKED, chain, f"grant to {g.grantee} revoked")
+
+    leaf_g = chain[-1]
+    rail = action["rail"]
+    if rail not in leaf_g.body["rails"]:
+        return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, f"rail {rail} not granted")
+    scope: Mapping[str, Any] = leaf_g.body["scope"].get(rail, {})
+    if action["venue"] not in scope.get("venues", []):
+        return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, f"venue {action['venue']} not granted")
+    if rail == Rail.ORDER:
+        if action.get("instrument_class") not in scope.get("instrument_classes", []):
+            return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, "instrument class not granted")
+        if action.get("side") not in scope.get("sides", []):
+            return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, "side not granted")
+    elif rail == Rail.WALLET_SPEND:
+        if action["currency"] not in scope.get("assets", []):
+            return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, "asset not granted")
+        if action.get("payee") not in scope.get("payee_allowlist", []):
+            return _deny(ReasonCode.PAYEE_NOT_ALLOWED, chain, "payee not on the human-signed allowlist")
+    elif rail == Rail.ACH:
+        if action.get("direction") not in scope.get("directions", []):
+            return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, "ACH direction not granted")
+        if action.get("payee_class") not in scope.get("counterparty_classes", []):
+            return _deny(ReasonCode.PAYEE_NOT_ALLOWED, chain, "counterparty class not granted")
+
+    amount = action["amount_minor"]
+    if any(amount > g.body["limits"]["per_action_cap_minor"] for g in chain):
+        return _deny(ReasonCode.OVER_NOTIONAL, chain, "over the per-action cap")
+
+    market = action.get("market")
+    if market is not None:
+        for g in chain:
+            cap = g.body["scope"].get(rail, {}).get("market_caps_minor", {}).get(market)
+            if cap is not None:
+                held = sum(e.amount_minor for e in state.ledger if e.market == market and _in_subtree(e, g.grant_hash))
+                if held + amount > cap:
+                    return _deny(ReasonCode.OVER_MARKET_CAP, chain, f"market {market} cap {cap}")
+
+    for g in chain:
+        v = g.body["limits"]["velocity"]
+        since = now_us - v["per_seconds"] * 1_000_000
+        count = sum(1 for e in state.ledger if e.at_us > since and _in_subtree(e, g.grant_hash))
+        if count >= v["max_actions"]:
+            return _deny(ReasonCode.VELOCITY, chain, f"{count} actions in {v['per_seconds']} s")
+
+    for g in chain:
+        spent = sum(e.amount_minor for e in state.ledger if _in_subtree(e, g.grant_hash))
+        if spent + amount > g.body["limits"]["notional_cap_minor"]:
+            reason = ReasonCode.OVER_NOTIONAL if g is leaf_g else ReasonCode.ANCESTOR_CAP_EXHAUSTED
+            return _deny(reason, chain, f"notional cap of grant to {g.grantee}")
+
+    for g in chain:
+        share = g.body["region_shares_minor"].get(state.region, 0)
+        spent = sum(e.amount_minor for e in state.ledger if _in_subtree(e, g.grant_hash))
+        if spent + amount > share:
+            return _deny(ReasonCode.REGION_SHARE_EXHAUSTED, chain, f"{state.region} share {share}")
+
+    return CheckResult(Decision.ALLOW, ReasonCode.OK, tuple(chain))
+
+
+def record(result: CheckResult, action: Mapping[str, Any], now_us: int, state: RegionState) -> None:
+    """Apply a decision to the region's state. Kept apart from ``check`` so check stays pure."""
+    state.decided_action_ids.add(action["action_id"])
+    if result.allowed:
+        for g in result.chain:
+            state.nonce_bindings.setdefault(g.body["nonce"], g.grant_hash)
+        state.ledger.append(
+            SpendEntry(
+                chain=tuple(g.grant_hash for g in result.chain),
+                at_us=now_us,
+                amount_minor=action["amount_minor"],
+                market=action.get("market"),
+            )
+        )
