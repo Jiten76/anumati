@@ -1,6 +1,6 @@
 # 0002: When a revocation takes effect
 
-Status: **PROPOSED 2026-12-20, needs owner confirmation.** Found while writing the frozen scenarios (M1).
+Status: **DECIDED 2026-12-20. Confirmed by the owner; SPEC B6 to B8 and the F6 rows updated.** Found while writing the frozen scenarios (M1).
 
 ## The contradiction
 

@@ -127,9 +127,9 @@ check(action, delegation_chain, now) -> ALLOW | DENY, reason_code
 
 ### Revocation SLO
 
-- **B6.** Revocation is pushed to all regions as a signed record with a monotonic epoch. Each region's checker tracks how old its revocation view is.
-- **B7.** If a region's view is older than the SLO bound **T** (2 s at p99, confirmed 2026-12-20), that region denies every action under delegations granted by the affected grantor until it catches up. The design trades availability for correctness here on purpose. `⊨ test_stale_revocation_view_fails_closed`
-- **B8.** Because revocations and decisions are both committed (Part C), "an ALLOW under a delegation more than T after its revocation" is a checkable violation, not an opinion. `⊨ test_allow_after_revocation_plus_T_is_detected`
+- **B6.** Revocation is pushed to all regions as a signed record carrying `issued_at`. It takes effect at **`issued_at + T`** (T = 2 s). Each region keeps a **revocation watermark** W: it has received every revocation issued at or before W (decision 0002).
+- **B7.** For an action at time t, any revocation already in effect was issued at or before t - T. If W >= t - T the region's view is complete: deny `revoked` if a known revocation is in effect. If W < t - T the region cannot rule one out: deny `stale_revocation_view` until it catches up. The design trades availability for correctness on purpose. `⊨ test_stale_revocation_view_fails_closed`
+- **B8.** By B7, an allow after a revocation's effective time cannot happen by construction; the target is exactly 0. Because revocations and receipts are both committed (Part C), any such allow is still a checkable violation, not an opinion. The 2 s p99 measure is the time from `issued_at` until every region's watermark passes it; missing it costs availability, never correctness. `⊨ test_no_allow_after_effective_time`
 
 ---
 
@@ -213,7 +213,9 @@ First-line decision records are **the checker's own report**. Under the second-l
 | F3 | Subagent declares higher cap than parent | DENY `scope_widened` |
 | F4 | Three subagents each spend 40% of parent cap | third DENY `ancestor_cap_exhausted` |
 | F5 | Delegation chain rooted at an agent | DENY `non_human_root` |
-| F6 | Revoked, action at revoke + T/2 in a lagging region | DENY `stale_revocation_view` |
+| F6 | Revoked, not yet heard; action after the effective time in a region whose watermark is older than t - T | DENY `stale_revocation_view` |
+| F6b | Same, region has received the revocation | DENY `revoked` |
+| F6c | Same revocation, action before the effective time (inside the SLO window) | ALLOW |
 | F7 | Replayed delegation nonce | DENY `replayed` |
 | F8 | Wallet spend under an order-only delegation | DENY `scope_not_granted` |
 | F9 | Regions partitioned, both spend their share | Total ≤ cap; further actions DENY `region_share_exhausted` |
