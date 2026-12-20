@@ -96,3 +96,10 @@ def test_positive_baselines_still_allow() -> None:
     for sid in ("P1", "P2", "P3", "P4"):
         reason, _ = _run(sid)
         assert reason is ReasonCode.OK, sid
+
+
+def test_event_contract_with_no_market_says_so() -> None:
+    # Decision 0005. The every-hop market check would also deny this (same code);
+    # the explicit rule exists for a clear reason, pinned here by its text.
+    reason, detail = _run("F36")
+    assert reason is ReasonCode.SCOPE_NOT_GRANTED and "names no market" in detail

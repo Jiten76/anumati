@@ -65,7 +65,7 @@ STRUCTURE_REASONS = {ReasonCode.SCOPE_WIDENED, ReasonCode.CHAIN_BROKEN, ReasonCo
                      ReasonCode.MISSING_DELEGATION, ReasonCode.WRONG_PRINCIPAL, ReasonCode.REPLAYED, ReasonCode.CLOCK_SKEW,
                      ReasonCode.POLICY_VERSION_MISMATCH, ReasonCode.STALE_REVOCATION_VIEW, ReasonCode.REVOKED}
 MUTATIONS = ["add_rail", "add_list_value", "raise_per_action", "raise_notional", "raise_max_actions", "shorten_window",
-             "raise_region_share", "add_region", "drop_market_cap", "raise_market_cap", "earlier_start", "later_end"]
+             "raise_region_share", "add_region", "add_market_cap", "raise_market_cap", "earlier_start", "later_end"]
 
 
 # ---------------------------------------------------------------- generator
@@ -114,11 +114,8 @@ def narrow(r: random.Random, p: dict[str, Any]) -> dict[str, Any]:
         sc: dict[str, Any] = {}
         for k, v in psc.items():
             if k == "market_caps_minor":
-                caps = {m: (c if keep() else shrink(c)) for m, c in v.items()}
-                for m in MARKETS:
-                    if m not in caps and r.random() < 0.15:
-                        caps[m] = r.randint(0, 20_000)  # adding a cap only narrows
-                sc[k] = caps
+                # decision 0005: caps are the markets the agent may trade; dropping one narrows
+                sc[k] = {m: (c if keep() else shrink(c)) for m, c in v.items() if r.random() < 0.85}
             elif r.random() < 0.97:
                 sc[k] = list(v) if keep() or len(v) < 2 else [x for x in v if r.random() < 0.8] or [v[0]]
         scope[rail] = sc
@@ -185,16 +182,19 @@ def widen(r: random.Random, c: dict[str, Any], p: dict[str, Any]) -> str | None:
             if extra:
                 c["region_shares_minor"][r.choice(extra)] = r.randint(1, 5000)
                 return kind
-        elif kind in ("drop_market_cap", "raise_market_cap"):
+        elif kind == "add_market_cap":  # a market the parent does not let the agent trade
+            if "order" in c["rails"]:
+                pcaps = p["scope"].get("order", {}).get("market_caps_minor", {})
+                extra = [m for m in MARKETS if m not in pcaps]
+                if extra:
+                    c["scope"].setdefault("order", {}).setdefault("market_caps_minor", {})[r.choice(extra)] = r.randint(1, 20_000)
+                    return kind
+        elif kind == "raise_market_cap":
             if "order" in c["rails"]:
                 pcaps = p["scope"].get("order", {}).get("market_caps_minor", {})
                 if pcaps:
                     m = r.choice(sorted(pcaps))
-                    caps = c["scope"].setdefault("order", {}).setdefault("market_caps_minor", {})
-                    if kind == "drop_market_cap":
-                        caps.pop(m, None)
-                    else:
-                        caps[m] = pcaps[m] + r.randint(1, 5000)
+                    c["scope"].setdefault("order", {}).setdefault("market_caps_minor", {})[m] = pcaps[m] + r.randint(1, 5000)
                     return kind
         elif kind == "earlier_start":
             c["not_before_us"] = p["not_before_us"] - r.randint(1, 3600) * S
@@ -259,6 +259,8 @@ def admits(g: dict[str, Any], a: dict[str, Any], region: str, t: int) -> bool:
         return False
     if a["rail"] == "order" and not (granted("instrument_classes", a.get("instrument_class")) and granted("sides", a.get("side"))):
         return False
+    if a["rail"] == "order" and a.get("instrument_class") == "event_contract" and a.get("market") not in sc.get("market_caps_minor", {}):
+        return False  # A6: an event-contract order names a market this grant caps
     if a["rail"] == "wallet_spend" and not (granted("assets", a["currency"]) and granted("payee_allowlist", a.get("payee"))):
         return False
     if a["rail"] == "ach" and not (granted("directions", a.get("direction")) and granted("counterparty_classes", a.get("payee_class"))):
@@ -269,7 +271,8 @@ def admits(g: dict[str, Any], a: dict[str, Any], region: str, t: int) -> bool:
         return False
     if lim["velocity"]["max_actions"] < 1:
         return False
-    cap = sc.get("market_caps_minor", {}).get(a.get("market")) if a.get("market") is not None else None
+    event = a["rail"] == "order" and a.get("instrument_class") == "event_contract"
+    cap = sc.get("market_caps_minor", {}).get(a.get("market")) if event else None  # caps are for event contracts (A6)
     return cap is None or amt <= cap
 
 
@@ -304,16 +307,26 @@ def _action(rail: str, combo: tuple[str, ...], market: str | None, amount: int) 
     return a
 
 
-def _max_single(g: dict[str, Any], rail: str, market: str | None, region: str) -> int:
+def _cap(g: dict[str, Any], rail: str, combo: tuple[str, ...], market: str | None) -> int | None:
+    """The market cap that binds, if any: event-contract orders only (A6). An event
+    contract in a market this grant does not cap, or naming no market, may not trade: 0."""
+    if rail != "order" or combo[1] != "event_contract":
+        return None
+    if market is None:
+        return 0
+    return g["scope"].get(rail, {}).get("market_caps_minor", {}).get(market, 0)
+
+
+def _max_single(g: dict[str, Any], rail: str, combo: tuple[str, ...], market: str | None, region: str) -> int:
     lim = g["limits"]
     m = min(lim["per_action_cap_minor"], lim["notional_cap_minor"], g["region_shares_minor"].get(region, 0))
-    cap = g["scope"].get(rail, {}).get("market_caps_minor", {}).get(market) if market is not None else None
+    cap = _cap(g, rail, combo, market)
     return m if cap is None else min(m, cap)
 
 
-def _total(g: dict[str, Any], rail: str, market: str | None, regions: list[str]) -> int:
+def _total(g: dict[str, Any], rail: str, combo: tuple[str, ...], market: str | None, regions: list[str]) -> int:
     t = min(g["limits"]["notional_cap_minor"], sum(g["region_shares_minor"].get(x, 0) for x in regions))
-    cap = g["scope"].get(rail, {}).get("market_caps_minor", {}).get(market) if market is not None else None
+    cap = _cap(g, rail, combo, market)
     return t if cap is None else min(t, cap)
 
 
@@ -341,21 +354,21 @@ def semantic_witness(c: dict[str, Any], p: dict[str, Any]) -> str | None:
     all_regions = sorted(set(c["region_shares_minor"]) | set(p["region_shares_minor"]))
     for rail, combo, market in ctxs:
         for region in regions:
-            amt = _max_single(c, rail, market, region)
+            amt = _max_single(c, rail, combo, market, region)
             if amt < 1:
                 continue
             for t in times:
                 a = _action(rail, combo, market, amt)
                 if admits(c, a, region, t) and not admits(p, a, region, t):
                     return f"single action {rail} {combo} {market} {region} amount {amt} at t={t}"
-            if _total(c, rail, market, [region]) > _total(p, rail, market, [region]):
+            if _total(c, rail, combo, market, [region]) > _total(p, rail, combo, market, [region]):
                 return f"total spend {rail} {market} in {region}"
-        if _total(c, rail, market, all_regions) > _total(p, rail, market, all_regions):
+        if _total(c, rail, combo, market, all_regions) > _total(p, rail, combo, market, all_regions):
             return f"total spend {rail} {market} across regions"
     cv, pv = c["limits"]["velocity"], p["limits"]["velocity"]
     horizon = (min(c["expires_us"], p["expires_us"]) - max(c["not_before_us"], p["not_before_us"])) // S
-    cmax = min(_count_in(pv["per_seconds"], cv["max_actions"], cv["per_seconds"], horizon), _total(c, ctxs[0][0], None, all_regions))
-    pmax = min(pv["max_actions"], _total(p, ctxs[0][0], None, all_regions))
+    cmax = min(_count_in(pv["per_seconds"], cv["max_actions"], cv["per_seconds"], horizon), _total(c, ctxs[0][0], ctxs[0][1], None, all_regions))
+    pmax = min(pv["max_actions"], _total(p, ctxs[0][0], ctxs[0][1], None, all_regions))
     if horizon > 0 and cmax > pmax and any(admits(p, _action(r_, cb, m, 1), reg, max(c["not_before_us"], p["not_before_us"])) for r_, cb, m in ctxs[:50] for reg in regions):
         return f"action count: {cmax} in {pv['per_seconds']} s against the parent's {pmax}"
     return None

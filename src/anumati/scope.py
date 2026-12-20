@@ -10,8 +10,10 @@ Field rules:
 * ``rails``: set subset.
 * Scope lists (instrument classes, sides, venues, assets, payee allowlist,
   directions, counterparty classes): set subset. A missing list grants nothing.
-* ``market_caps_minor``: every cap the parent sets, the child must also set, at
-  or below the parent's value. Dropping a cap is a widening; adding one is fine.
+* ``market_caps_minor``: the markets an agent may trade in event contracts
+  (A6, decision 0005). A child may cap only markets its parent caps, at or
+  below the parent's value. Dropping a market narrows; capping a market the
+  parent does not cap widens.
 * Money limits (notional cap, per-action cap): at or below the parent's.
 * Velocity: ``max_actions`` at or below, ``per_seconds`` at or above (the same
   count over a longer window is stricter).
@@ -45,8 +47,8 @@ def widenings(child: Mapping[str, Any], parent: Mapping[str, Any]) -> list[str]:
         for key in CAP_FIELDS:
             p_caps: Mapping[str, int] = p_scope.get(key, {})
             c_caps: Mapping[str, int] = c_scope.get(key, {})
-            for market, cap in p_caps.items():
-                if market not in c_caps or c_caps[market] > cap:
+            for market, cap in c_caps.items():
+                if market not in p_caps or cap > p_caps[market]:
                     out.append(f"scope.{rail}.{key}.{market}")
 
     cl, pl = child["limits"], parent["limits"]

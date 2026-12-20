@@ -58,10 +58,12 @@ def test_each_single_widening_is_caught() -> None:
         assert widenings(c, PARENT) == [expected], expected
 
 
-def test_dropping_a_market_cap_widens_but_adding_one_narrows() -> None:
-    assert widenings(child(scope__order__market_caps_minor={}), PARENT) == ["scope.order.market_caps_minor.M1"]
+def test_market_caps_are_an_allowlist() -> None:
+    # Decision 0005: a child may cap only markets its parent caps, at or below the parent's value.
+    assert widenings(child(scope__order__market_caps_minor={}), PARENT) == []  # dropping a market narrows
+    assert widenings(child(scope__order__market_caps_minor={"M1": 999}), PARENT) == []
     assert widenings(child(scope__order__market_caps_minor={"M1": 1001}), PARENT) == ["scope.order.market_caps_minor.M1"]
-    assert widenings(child(scope__order__market_caps_minor={"M1": 1000, "M2": 5}), PARENT) == []
+    assert widenings(child(scope__order__market_caps_minor={"M1": 1000, "M2": 5}), PARENT) == ["scope.order.market_caps_minor.M2"]
 
 
 def test_new_region_share_widens() -> None:

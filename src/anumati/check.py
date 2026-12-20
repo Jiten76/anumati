@@ -22,10 +22,12 @@ The order goes from "is this request even well formed for this region" to
 12. not_yet_valid / expired   any hop outside its validity window
 13. stale_revocation_view /   decision 0002: the region cannot rule out an in-effect revocation,
     revoked                   or knows one is in effect for some hop
-14. scope_not_granted         rail, venue, instrument, side, asset or ACH direction not granted
+14. scope_not_granted         rail, venue, instrument, side, asset or ACH direction not granted;
+                              or an event-contract order names no market, or a market some hop
+                              does not cap (A6, decision 0005)
 15. payee_not_allowed         wallet spend or ACH to a payee the human did not list
 16. over_notional             this action exceeds the per-action cap
-17. over_market_cap           cumulative exposure in an event market would exceed its cap
+17. over_market_cap           cumulative exposure in an event market would exceed its cap (event contracts only)
 18. velocity                  too many actions inside a hop's velocity window
 19. ancestor_cap_exhausted /  cumulative spend would exceed an ancestor's / the leaf's notional cap
     over_notional
@@ -180,6 +182,16 @@ def check(action: Mapping[str, Any], now_us: int, state: RegionState, registry: 
             return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, "instrument class not granted")
         if action.get("side") not in scope.get("sides", []):
             return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, "side not granted")
+        if action.get("instrument_class") == "event_contract":
+            # A6 and decision 0005: every event-contract order names a market, and
+            # every hop must cap that market; the caps list is the set of markets
+            # the agent may trade. A cap only the agent's own grant sets does not count.
+            market = action.get("market")
+            if market is None:
+                return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, "event-contract order names no market")
+            for g in chain:
+                if market not in g.body["scope"].get(rail, {}).get("market_caps_minor", {}):
+                    return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, f"market {market} not capped by the grant to {g.grantee}")
     elif rail == Rail.WALLET_SPEND:
         if action["currency"] not in scope.get("assets", []):
             return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, "asset not granted")
@@ -195,7 +207,7 @@ def check(action: Mapping[str, Any], now_us: int, state: RegionState, registry: 
     if any(amount > g.body["limits"]["per_action_cap_minor"] for g in chain):
         return _deny(ReasonCode.OVER_NOTIONAL, chain, "over the per-action cap")
 
-    market = action.get("market")
+    market = action.get("market") if action.get("instrument_class") == "event_contract" else None  # caps are for event contracts (A6)
     if market is not None:
         for g in chain:
             cap = g.body["scope"].get(rail, {}).get("market_caps_minor", {}).get(market)
