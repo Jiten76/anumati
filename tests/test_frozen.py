@@ -84,3 +84,36 @@ def test_policy_constants_match_the_decisions() -> None:
     assert POLICY["revocation_slo_ms"] == 2000  # decision 0001 C11
     assert len(POLICY["regions"]) == 12
     assert POLICY["control_refs"] == ["PRA.PM.CN02", "PRA.TR.CN01"]  # decision 0001 D1
+
+
+def _us(iso: str) -> int:
+    from datetime import datetime
+
+    return int(datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp() * 1_000_000)
+
+
+def test_lint_client_clock_within_tolerance_unless_testing_skew() -> None:
+    # Revision 1 left four actions stamped 10 to 29 s off the region clock (decision 0003).
+    tol_us = POLICY["skew_tolerance_ms"] * 1000
+    for sid, st in _check_steps():
+        off = abs(_us(st["action"]["client_ts"]) - _us(st["at"]))
+        if st["expect"]["reason_code"] != "clock_skew":
+            assert off <= tol_us, f"{sid}: client_ts is {off // 1000} ms off the region clock"
+
+
+def test_lint_each_hop_is_granted_by_its_parents_grantee_unless_testing_a_broken_chain() -> None:
+    # Revision 1's F26 had an intermediary re-granting authority it was never given (decision 0003).
+    for s in SCEN:
+        names = {g["name"]: g for g in s["grants"]}
+        breaks = any(st["expect"]["reason_code"] == "chain_broken" for st in s["steps"])
+        for g in s["grants"]:
+            parent = names.get(g["parent"]) if g["parent"] else None
+            if parent and not breaks:
+                assert parent["grantee"] == g["grantor"], f"{s['id']}: {g['name']} granted by {g['grantor']}, parent went to {parent['grantee']}"
+
+
+def test_a_valid_intermediary_chain_is_allowed_somewhere() -> None:
+    assert any(
+        s["kind"] == "positive" and any(g["grantor"].startswith(POLICY["intermediary_principal_prefix"]) for g in s["grants"])
+        for s in SCEN
+    )

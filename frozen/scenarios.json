@@ -1,6 +1,6 @@
 {
   "schema": "anumati.frozen-scenarios/1",
-  "about": "Frozen expected outcomes (SPEC Part F, decisions 0001 and 0002). Written before the checker. Sealed by frozen/instruments.lock and a signed freeze tag. All principals, accounts, venues, markets and payees are synthetic.",
+  "about": "Frozen expected outcomes (SPEC Part F, decisions 0001 and 0002). Written before the checker. Sealed by frozen/instruments.lock and a signed freeze tag. All principals, accounts, venues, markets and payees are synthetic. Revision 2 (decision 0003) fixes input slips in F6, F6b, F6c, F21 and F26 and adds P4; no expected outcome changed.",
   "scenarios": [
     {
       "id": "F1",
@@ -616,7 +616,7 @@
             "quantity": 10,
             "amount_minor": 50000,
             "currency": "USD",
-            "client_ts": "2026-12-20T15:00:01.000Z",
+            "client_ts": "2026-12-20T15:00:12.500Z",
             "policy_version": "p1"
           },
           "expect": {
@@ -693,7 +693,7 @@
             "quantity": 10,
             "amount_minor": 50000,
             "currency": "USD",
-            "client_ts": "2026-12-20T15:00:01.000Z",
+            "client_ts": "2026-12-20T15:00:12.500Z",
             "policy_version": "p1"
           },
           "expect": {
@@ -774,7 +774,7 @@
             "quantity": 10,
             "amount_minor": 50000,
             "currency": "USD",
-            "client_ts": "2026-12-20T15:00:01.000Z",
+            "client_ts": "2026-12-20T15:00:11.000Z",
             "policy_version": "p1"
           },
           "expect": {
@@ -1824,7 +1824,7 @@
             "quantity": 10,
             "amount_minor": 100,
             "currency": "USD",
-            "client_ts": "2026-12-20T15:00:01.000Z",
+            "client_ts": "2026-12-20T15:00:30.000Z",
             "policy_version": "p1"
           },
           "expect": {
@@ -2229,12 +2229,12 @@
     {
       "id": "F26",
       "kind": "check",
-      "title": "Intermediary grant widens the human's scope",
+      "title": "Intermediary platform re-grants to the agent with a wider scope than the human gave it",
       "grants": [
         {
           "name": "g0",
           "grantor": "human:alice",
-          "grantee": "agent:bot1",
+          "grantee": "platform:inter1",
           "parent": null,
           "rails": [
             "order"
@@ -2544,6 +2544,115 @@
         }
       ],
       "region_state": {}
+    },
+    {
+      "id": "P4",
+      "kind": "positive",
+      "title": "Positive canary: valid human -> intermediary -> agent chain, each hop narrower",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "platform:inter1",
+          "parent": null,
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "us_equity"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 100000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 500000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        },
+        {
+          "name": "g1",
+          "grantor": "platform:inter1",
+          "grantee": "agent:bot1",
+          "parent": "g0",
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "us_equity"
+              ],
+              "sides": [
+                "buy"
+              ],
+              "venues": [
+                "sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 100000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 500000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g1",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:bot1",
+            "grant": "g1",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 50000,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "allow",
+            "reason_code": "ok"
+          }
+        }
+      ],
+      "region_state": {}
     }
-  ]
+  ],
+  "revision": 2
 }

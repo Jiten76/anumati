@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FROZEN = ROOT / "frozen"
 LOCK = FROZEN / "instruments.lock"
-EPOCH = "2026-12-20"
+EPOCH = "2026-12-20 revision 2"
 
 
 def _files() -> list[Path]:
