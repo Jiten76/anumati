@@ -17,6 +17,7 @@ the recordings. A real deployment would hold keys elsewhere (out of scope).
 
 from __future__ import annotations
 
+import functools
 import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -44,6 +45,7 @@ GRANT_FIELDS = (
 )
 
 
+@functools.lru_cache(maxsize=8192)
 def harness_private_key(principal: str) -> Ed25519PrivateKey:
     """Deterministic Ed25519 key for a synthetic principal (harness only)."""
     seed = hashlib.sha256(HARNESS_KEY_SEED + b"\x00" + principal.encode("utf-8")).digest()

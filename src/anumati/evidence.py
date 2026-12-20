@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import hashlib
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -85,16 +85,63 @@ class HourEvidence:
     region_counts: dict[str, int] = field(default_factory=dict)
 
 
-def build_hour(receipts: Sequence[dict[str, Any]], hour_start: int, key: Ed25519PrivateKey | None = None, regions: Sequence[str] = REGIONS) -> HourEvidence:
-    """Close one hour: build every tree, sign the hour root, return a proof per receipt."""
+@dataclass
+class ClosedHour:
+    """One closed, signed hour. ``proofs()`` yields a proof per receipt without holding them all."""
+
+    hour_start: int
+    statement: dict[str, Any]
+    signature: str
+    receipts: Sequence[dict[str, Any]]
+    regions: tuple[str, ...]
+    cells: dict[tuple[int, str], list[int]]
+    region_trees: dict[tuple[int, str], Tree]
+    cross_trees: dict[int, Tree]
+    hour: Tree
+
+    def proofs(self) -> Iterator[tuple[int, dict[str, Any]]]:
+        """(receipt position, proof), grouped by second then region."""
+        for (sec, region), positions in sorted(self.cells.items()):
+            rt, ct = self.region_trees[(sec, region)], self.cross_trees[sec]
+            ridx = self.regions.index(region)
+            cross = {"index": ridx, "size": ct.size, "root": ct.root.hex(), "path": [h.hex() for h in ct.path(ridx)]}
+            hour = {"index": sec - self.hour_start, "size": self.hour.size, "path": [h.hex() for h in self.hour.path(sec - self.hour_start)]}
+            for i, pos in enumerate(positions):
+                receipt = dict(self.receipts[pos])
+                receipt["root_ref"] = {"region": region, "second": sec, "index": i, "size": rt.size, "root": rt.root.hex(), "path": [h.hex() for h in rt.path(i)]}
+                yield pos, {"schema": PROOF_SCHEMA, "receipt": receipt, "cross": cross, "hour": hour, "statement": self.statement, "signature": self.signature}
+
+    def region_counts(self) -> dict[str, int]:
+        out: dict[str, int] = {}
+        for (_, region), positions in self.cells.items():
+            out[region] = out.get(region, 0) + len(positions)
+        return dict(sorted(out.items()))
+
+
+def close_hour(
+    receipts: Sequence[dict[str, Any]],
+    hour_start: int,
+    key: Ed25519PrivateKey | None = None,
+    regions: Sequence[str] = REGIONS,
+    check_leaves: bool = True,
+) -> ClosedHour:
+    """Build every tree for one hour and sign its root.
+
+    ``check_leaves=False`` skips re-hashing each receipt here. Only for callers
+    that verify every resulting proof independently anyway (the canary suite
+    does, with the standalone verifier, which re-hashes every receipt).
+    """
     if hour_start % SECONDS_PER_HOUR:
         raise ValueError("hour_start must be on an hour boundary")
     key = key or hour_signer_key()
+    regions = tuple(regions)
     cells: dict[tuple[int, str], list[int]] = defaultdict(list)  # (second, region) -> receipt positions
-    for pos, r in enumerate(receipts):
-        problems = verify_leaf(r)
-        if problems:
-            raise ValueError(f"receipt {pos} does not verify: {problems}")
+    for pos in range(len(receipts)):
+        r = receipts[pos]
+        if check_leaves:
+            problems = verify_leaf(r)
+            if problems:
+                raise ValueError(f"receipt {pos} does not verify: {problems}")
         sec = receipt_second(r)
         if not hour_start <= sec < hour_start + SECONDS_PER_HOUR:
             raise ValueError(f"receipt {pos} is outside hour {hour_start}")
@@ -129,24 +176,13 @@ def build_hour(receipts: Sequence[dict[str, Any]], hour_start: int, key: Ed25519
         "signer": key_id(pub),
     }
     signature = key.sign(HOUR_SIGNING_CONTEXT + canonical_bytes(statement)).hex()
+    return ClosedHour(hour_start, statement, signature, receipts, regions, dict(cells), region_trees, cross_trees, hour)
 
-    out = HourEvidence(hour_start, statement, signature)
-    for (sec, region), positions in sorted(cells.items()):
-        rt, ct = region_trees[(sec, region)], cross_trees[sec]
-        ridx = regions.index(region)
-        for i, pos in enumerate(positions):
-            receipt = dict(receipts[pos])
-            receipt["root_ref"] = {"region": region, "second": sec, "index": i, "size": rt.size, "root": rt.root.hex(), "path": [h.hex() for h in rt.path(i)]}
-            out.proofs.append({
-                "schema": PROOF_SCHEMA,
-                "receipt": receipt,
-                "cross": {"index": ridx, "size": ct.size, "root": ct.root.hex(), "path": [h.hex() for h in ct.path(ridx)]},
-                "hour": {"index": sec - hour_start, "size": hour.size, "path": [h.hex() for h in hour.path(sec - hour_start)]},
-                "statement": statement,
-                "signature": signature,
-            })
-        out.region_counts[region] = out.region_counts.get(region, 0) + len(positions)
-    return out
+
+def build_hour(receipts: Sequence[dict[str, Any]], hour_start: int, key: Ed25519PrivateKey | None = None, regions: Sequence[str] = REGIONS) -> HourEvidence:
+    """Close one hour and return every proof (small runs; large runs use ``close_hour`` and stream)."""
+    closed = close_hour(receipts, hour_start, key, regions)
+    return HourEvidence(hour_start, closed.statement, closed.signature, [p for _, p in closed.proofs()], closed.region_counts())
 
 
 def build_evidence(receipts: Iterable[dict[str, Any]], key: Ed25519PrivateKey | None = None) -> list[HourEvidence]:

@@ -165,11 +165,27 @@ def _verify(proof: dict[str, Any], key: Ed25519PublicKey, kid: str, context: byt
 
     if st.get("signer") != kid:
         errs.append("hour statement names a different signer than the pinned key")
-    try:
-        key.verify(bytes.fromhex(proof["signature"]), context + canonical(st))
-    except (InvalidSignature, ValueError):
+    if not _signature_ok(key, proof["signature"], context + canonical(st)):
         errs.append("hour signature does not verify against the pinned key")
     return errs
+
+
+_SIG_CACHE: dict[tuple[bytes, str, bytes], bool] = {}
+
+
+def _signature_ok(key: Ed25519PublicKey, sig_hex: str, message: bytes) -> bool:
+    """Ed25519 check, remembered per (key, signature, exact message): an hour's
+    proofs all carry the same signed statement, so it is checked once."""
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
+    ck = (key.public_bytes(Encoding.Raw, PublicFormat.Raw), sig_hex, message)
+    if ck not in _SIG_CACHE:
+        try:
+            key.verify(bytes.fromhex(sig_hex), message)
+            _SIG_CACHE[ck] = True
+        except (InvalidSignature, ValueError):
+            _SIG_CACHE[ck] = False
+    return _SIG_CACHE[ck]
 
 
 def main(argv: list[str] | None = None) -> int:

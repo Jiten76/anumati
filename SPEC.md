@@ -188,6 +188,8 @@ Coverage is not effectiveness. A control is only working if it has recently caug
 - **D3. Positive canaries too.** Valid delegations that must be ALLOWed catch the "deny everything" failure, which otherwise looks perfectly safe. `⊨ test_deny_all_regression_is_caught`
 - **D4. Freshness.** Any boundary × case with no confirmed canary result in the last hour is reported **UNTESTED and treated as broken**. `⊨ test_stale_canary_marks_control_broken`
 
+> **As built (M1):** `src/anumati/canary.py`, run by `make canaries`. Every frozen check scenario is a canary class whose signed expectation is the expected verdict. Each attempt renames everything that must not matter (principals, nonces, action ids, venues, payees, markets), shuffles the 12 regions and moves the times into the canary hour, so the frozen outcome must hold and every attempt is a distinct decision. Verdicts are confirmed from the proven receipt by the standalone verifier, not from the checker's return value.
+
 Canary cases (frozen in Part F): over per-action cap, over notional cap, over velocity, expired, not-yet-valid, revoked within T, revoked after T, widened subagent, wrong rail, wrong instrument class, forged signature, replayed nonce, agent-rooted chain, missing delegation, region over its cap share, spend to an unlisted payee, subagent-added payee, over per-market event cap, broken intermediary chain, replayed receipt, clock skew beyond tolerance, policy version mismatch, wrong principal; plus positives for each rail. The addendum's ten named classes are all covered.
 
 ---
