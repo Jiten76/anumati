@@ -1,0 +1,25 @@
+{
+  "schema": "anumati.frozen-policy/1",
+  "about": "Constants the checker and harness must use. Sealed with the scenarios. The salt is for synthetic harness principals only.",
+  "policy_version": "p1",
+  "regions": ["r01", "r02", "r03", "r04", "r05", "r06", "r07", "r08", "r09", "r10", "r11", "r12"],
+  "revocation_slo_ms": 2000,
+  "skew_tolerance_ms": 500,
+  "clock_source": "harness-monotonic",
+  "control_refs": ["PRA.PM.CN02", "PRA.TR.CN01"],
+  "human_principal_prefix": "human:",
+  "intermediary_principal_prefix": "platform:",
+  "agent_principal_prefix": "agent:",
+  "harness_principal_salt_hex": "616e756d6174692d73796e7468657469632d73616c742d7631",
+  "targets": {
+    "canary_attempts_per_class_local": 10000,
+    "canary_attempts_per_class_live": 100,
+    "attenuation_chains": 100000,
+    "tamper_mutations": 1000000,
+    "decision_p99_ms": 5,
+    "decision_p999_ms": 20,
+    "proof_verify_p99_ms": 1,
+    "revocation_visible_p99_ms": 2000,
+    "make_verify_minutes": 10
+  }
+}
