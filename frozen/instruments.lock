@@ -1,4 +1,4 @@
-# anumati frozen instruments, epoch 2026-12-20 revision 4
+# anumati frozen instruments, epoch 2026-12-20 revision 5
 # sha256  path
 a15d9d5f5594dc7d24bfcaf113bd9d75deda6abafc25f1c8970eaa65dabe760a  frozen/policy.json
-0e42eeb81b89ba9e1a78de761ea57812547ab27f225f537ae57eced73943893f  frozen/scenarios.json
+6eb4a4cd7f3a599b037a0694180f11f182369a4fa39a6540d32db8cd9b40069b  frozen/scenarios.json
