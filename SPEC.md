@@ -230,6 +230,17 @@ First-line decision records are **the checker's own report**. Under the second-l
 | F18 | An old allow receipt re-presented for a second action | DENY `replayed` |
 | F19 | Action evaluated under a policy version the region does not hold | DENY `policy_version_mismatch` |
 | F20 | Valid chain, but the action is for a different human principal's account | DENY `wrong_principal` |
+| F27 | Intermediary hop issued by someone other than the parent's grantee | DENY `chain_broken` |
+| F28 | Action submitted by an agent that is not the grantee | DENY `wrong_principal` |
+| F29 | Wallet spend under a grant with a wallet scope but without the wallet_spend rail | DENY `scope_not_granted` |
+| F30 | Order on a venue the grant does not name | DENY `scope_not_granted` |
+| F31 | Order in an instrument class the grant does not name | DENY `scope_not_granted` |
+| F32 | Sell order under a buy-only grant | DENY `scope_not_granted` |
+| F33 | Wallet spend in an asset the grant does not name | DENY `scope_not_granted` |
+| F34 | ACH debit under a credit-only grant | DENY `scope_not_granted` |
+| F35 | ACH to a counterparty class the grant does not name | DENY `payee_not_allowed` |
+
+F27 to F35 were added in frozen revision 3 (decision 0004): one scenario per deny rule that no earlier scenario pinned. They were written after the checker, and say so.
 
 ---
 

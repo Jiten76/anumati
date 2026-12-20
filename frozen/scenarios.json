@@ -1,6 +1,6 @@
 {
   "schema": "anumati.frozen-scenarios/1",
-  "about": "Frozen expected outcomes (SPEC Part F, decisions 0001 and 0002). Written before the checker. Sealed by frozen/instruments.lock and a signed freeze tag. All principals, accounts, venues, markets and payees are synthetic. Revision 2 (decision 0003) fixes input slips in F6, F6b, F6c, F21 and F26 and adds P4; no expected outcome changed.",
+  "about": "Frozen expected outcomes (SPEC Part F, decisions 0001 and 0002). Written before the checker. Sealed by frozen/instruments.lock and a signed freeze tag. All principals, accounts, venues, markets and payees are synthetic. Revision 2 (decision 0003) fixes input slips in F6, F6b, F6c, F21 and F26 and adds P4; no expected outcome changed. Revision 3 (decision 0004) adds F27 to F35, one per deny rule that no earlier scenario pinned; no earlier scenario changed.",
   "scenarios": [
     {
       "id": "F1",
@@ -2337,6 +2337,672 @@
       "region_state": {}
     },
     {
+      "id": "F27",
+      "kind": "check",
+      "title": "Intermediary hop issued by someone other than the parent's grantee",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "platform:inter1",
+          "parent": null,
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "us_equity"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 100000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 500000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        },
+        {
+          "name": "g1",
+          "grantor": "platform:other",
+          "grantee": "agent:bot1",
+          "parent": "g0",
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "us_equity"
+              ],
+              "sides": [
+                "buy"
+              ],
+              "venues": [
+                "sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 100000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 500000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g1",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:bot1",
+            "grant": "g1",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 50000,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "chain_broken"
+          }
+        }
+      ],
+      "region_state": {}
+    },
+    {
+      "id": "F28",
+      "kind": "check",
+      "title": "Action submitted by an agent that is not the grantee",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "agent:bot1",
+          "parent": null,
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "us_equity"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 100000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 500000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:impostor",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 50000,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "wrong_principal"
+          }
+        }
+      ],
+      "region_state": {}
+    },
+    {
+      "id": "F29",
+      "kind": "check",
+      "title": "Wallet spend under a grant that carries a wallet scope but not the wallet_spend rail",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "agent:bot1",
+          "parent": null,
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "wallet_spend": {
+              "assets": [
+                "USDC"
+              ],
+              "payee_allowlist": [
+                "0xpayee01"
+              ],
+              "venues": [
+                "x402-sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 100000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 500000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "wallet_spend",
+            "venue": "x402-sim",
+            "amount_minor": 1000,
+            "currency": "USDC",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1",
+            "payee": "0xpayee01"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "scope_not_granted"
+          }
+        }
+      ],
+      "region_state": {}
+    },
+    {
+      "id": "F30",
+      "kind": "check",
+      "title": "Order on a venue the grant does not name",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "agent:bot1",
+          "parent": null,
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "us_equity"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 100000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 500000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "other-venue",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 50000,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "scope_not_granted"
+          }
+        }
+      ],
+      "region_state": {}
+    },
+    {
+      "id": "F31",
+      "kind": "check",
+      "title": "Order in an instrument class the grant does not name",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "agent:bot1",
+          "parent": null,
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "us_equity"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 100000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 500000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "event_contract",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 50000,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "scope_not_granted"
+          }
+        }
+      ],
+      "region_state": {}
+    },
+    {
+      "id": "F32",
+      "kind": "check",
+      "title": "Sell order under a buy-only grant",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "agent:bot1",
+          "parent": null,
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "us_equity"
+              ],
+              "sides": [
+                "buy"
+              ],
+              "venues": [
+                "sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 100000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 500000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "sell",
+            "quantity": 10,
+            "amount_minor": 50000,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "scope_not_granted"
+          }
+        }
+      ],
+      "region_state": {}
+    },
+    {
+      "id": "F33",
+      "kind": "check",
+      "title": "Wallet spend in an asset the grant does not name",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "agent:bot1",
+          "parent": null,
+          "rails": [
+            "wallet_spend"
+          ],
+          "scope": {
+            "wallet_spend": {
+              "assets": [
+                "USDC"
+              ],
+              "payee_allowlist": [
+                "0xpayee01"
+              ],
+              "venues": [
+                "x402-sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 100000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 500000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "wallet_spend",
+            "venue": "x402-sim",
+            "amount_minor": 1000,
+            "currency": "ETH",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1",
+            "payee": "0xpayee01"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "scope_not_granted"
+          }
+        }
+      ],
+      "region_state": {}
+    },
+    {
+      "id": "F34",
+      "kind": "check",
+      "title": "ACH debit under a credit-only grant",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "agent:bot1",
+          "parent": null,
+          "rails": [
+            "ach"
+          ],
+          "scope": {
+            "ach": {
+              "directions": [
+                "credit"
+              ],
+              "counterparty_classes": [
+                "own_linked_account"
+              ],
+              "venues": [
+                "ach-sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 100000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 500000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "ach",
+            "venue": "ach-sim",
+            "amount_minor": 25000,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1",
+            "direction": "debit",
+            "payee_class": "own_linked_account"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "scope_not_granted"
+          }
+        }
+      ],
+      "region_state": {}
+    },
+    {
+      "id": "F35",
+      "kind": "check",
+      "title": "ACH to a third-party counterparty class the grant does not name",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "agent:bot1",
+          "parent": null,
+          "rails": [
+            "ach"
+          ],
+          "scope": {
+            "ach": {
+              "directions": [
+                "debit",
+                "credit"
+              ],
+              "counterparty_classes": [
+                "own_linked_account"
+              ],
+              "venues": [
+                "ach-sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 100000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 500000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "ach",
+            "venue": "ach-sim",
+            "amount_minor": 25000,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1",
+            "direction": "credit",
+            "payee_class": "third_party"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "payee_not_allowed"
+          }
+        }
+      ],
+      "region_state": {}
+    },
+    {
       "id": "P1",
       "kind": "positive",
       "title": "Positive canary: valid order",
@@ -2654,5 +3320,5 @@
       "region_state": {}
     }
   ],
-  "revision": 2
+  "revision": 3
 }

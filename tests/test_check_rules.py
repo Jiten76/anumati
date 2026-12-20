@@ -4,8 +4,9 @@ A mutation probe (disable one deny rule, rerun the frozen scenarios) found nine
 rules that could be switched off without any frozen scenario failing, mostly
 because a later rule returns the same reason code. Each test here hits exactly
 one rule and also checks the detail text, so it fails if that specific rule is
-disabled. These were written after the checker; moving them into the signed
-frozen corpus is proposed in decision 0004.
+disabled. These were written after the checker. Frozen revision 3 (decision 0004) now
+pins the same nine rules as F27 to F35 by reason code alone; these tests stay
+as a second, detail-level check.
 """
 
 from __future__ import annotations
