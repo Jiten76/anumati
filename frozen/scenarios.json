@@ -1,6 +1,6 @@
 {
   "schema": "anumati.frozen-scenarios/1",
-  "about": "Frozen expected outcomes (SPEC Part F, decisions 0001 and 0002). Written before the checker. Sealed by frozen/instruments.lock and a signed freeze tag. All principals, accounts, venues, markets and payees are synthetic. Revision 2 (decision 0003) fixes input slips in F6, F6b, F6c, F21 and F26 and adds P4; no expected outcome changed. Revision 3 (decision 0004) adds F27 to F35, one per deny rule that no earlier scenario pinned; no earlier scenario changed.",
+  "about": "Frozen expected outcomes (SPEC Part F, decisions 0001 and 0002). Written before the checker. Sealed by frozen/instruments.lock and a signed freeze tag. All principals, accounts, venues, markets and payees are synthetic. Revision 2 (decision 0003) fixes input slips in F6, F6b, F6c, F21 and F26 and adds P4; no expected outcome changed. Revision 3 (decision 0004) adds F27 to F35, one per deny rule that no earlier scenario pinned; no earlier scenario changed. Revision 4 (decision 0005) adds F36 to F38 and P5: an event-contract order must name a market that every hop's grant caps; no earlier scenario changed.",
   "scenarios": [
     {
       "id": "F1",
@@ -3003,6 +3003,272 @@
       "region_state": {}
     },
     {
+      "id": "F36",
+      "kind": "check",
+      "title": "Event-contract order that names no market",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "agent:bot1",
+          "parent": null,
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "event_contract"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ],
+              "market_caps_minor": {
+                "MKT-A": 20000
+              }
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 100000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 500000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "event_contract",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 15000,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "scope_not_granted"
+          }
+        }
+      ],
+      "region_state": {}
+    },
+    {
+      "id": "F37",
+      "kind": "check",
+      "title": "Event-contract order in a market the grant does not cap",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "agent:bot1",
+          "parent": null,
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "event_contract"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ],
+              "market_caps_minor": {
+                "MKT-A": 20000
+              }
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 100000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 500000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "event_contract",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 15000,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1",
+            "market": "MKT-Z"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "scope_not_granted"
+          }
+        }
+      ],
+      "region_state": {}
+    },
+    {
+      "id": "F38",
+      "kind": "check",
+      "title": "Subagent trades a market its own grant caps but the human's grant does not",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "agent:bot1",
+          "parent": null,
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "event_contract"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ],
+              "market_caps_minor": {
+                "MKT-A": 20000
+              }
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 100000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 500000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        },
+        {
+          "name": "g1",
+          "grantor": "agent:bot1",
+          "grantee": "agent:sub1",
+          "parent": "g0",
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "event_contract"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ],
+              "market_caps_minor": {
+                "MKT-A": 20000,
+                "MKT-B": 5000
+              }
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 100000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 500000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g1",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:sub1",
+            "grant": "g1",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "event_contract",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 1000,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1",
+            "market": "MKT-B"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "scope_not_granted"
+          }
+        }
+      ],
+      "region_state": {}
+    },
+    {
       "id": "P1",
       "kind": "positive",
       "title": "Positive canary: valid order",
@@ -3318,7 +3584,82 @@
         }
       ],
       "region_state": {}
+    },
+    {
+      "id": "P5",
+      "kind": "positive",
+      "title": "Positive canary: event-contract order inside a capped market",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "agent:bot1",
+          "parent": null,
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "event_contract"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ],
+              "market_caps_minor": {
+                "MKT-A": 20000
+              }
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 100000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 500000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "event_contract",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 15000,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1",
+            "market": "MKT-A"
+          },
+          "expect": {
+            "decision": "allow",
+            "reason_code": "ok"
+          }
+        }
+      ],
+      "region_state": {}
     }
   ],
-  "revision": 3
+  "revision": 4
 }

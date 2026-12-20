@@ -248,6 +248,12 @@ First-line decision records are **the checker's own report**. Under the second-l
 
 F27 to F35 were added in frozen revision 3 (decision 0004): one scenario per deny rule that no earlier scenario pinned. They were written after the checker, and say so.
 
+| F36 | Event-contract order that names no market | DENY `scope_not_granted` |
+| F37 | Event-contract order in a market the grant does not cap | DENY `scope_not_granted` |
+| F38 | Subagent trades a market its own grant caps but the human's grant does not | DENY `scope_not_granted` |
+
+F36 to F38 (and positive P5, an order inside a capped market) were added in frozen revision 4 (decision 0005), committed while the checker still allowed all three.
+
 ---
 
 ## The synthetic generator (disclosed as synthetic)

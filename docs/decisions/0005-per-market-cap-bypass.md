@@ -1,6 +1,6 @@
 # 0005: An event-contract order can skip per-market caps
 
-Status: **PROPOSED 2026-12-20.** Found while writing the attenuation oracle. Not changed: the checker follows the frozen expectations, and changing it needs new frozen scenarios and a signed tag. For the owner to decide.
+Status: **DECIDED 2026-12-20: option 1.** The owner chose option 1. Frozen revision 4 (F36, F37, F38, P5) is committed first, while the checker still allows F36 to F38; the checker change follows in a separate commit. Sealed once the owner signs the revision-4 tag on the revision-4 commit.
 
 ## The conflict
 
