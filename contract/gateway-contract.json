@@ -27,6 +27,11 @@
         "principal": "agent:gw-bot1",
         "key": "klé-一",
         "action_id": "69cf99ca27f5ef02f2806cc2afe0d03add94e7ddf97ebe044536c55d1b144596"
+      },
+      {
+        "principal": "agent:gw-bot1",
+        "key": "k-😀",
+        "action_id": "66f1b3eb64693dadbe02d6e2e774472e3be6bc0c8afd4c0020a9e0c0b52487f5"
       }
     ]
   },

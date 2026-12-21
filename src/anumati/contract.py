@@ -163,7 +163,8 @@ def build() -> dict[str, Any]:
                               "receipt": receipt})
         log.close()
     vectors = [{"principal": p, "key": k, "action_id": derive_action_id(p, k)}
-               for p, k in [(AGENT, "k-001"), ("agent:gw-bot2", "k-001"), (AGENT, "klé-一")]]
+               for p, k in [(AGENT, "k-001"), ("agent:gw-bot2", "k-001"), (AGENT, "klé-一"),
+                           (AGENT, "k-\U0001F600")]]  # outside the BMP: the canonical form escapes it as the surrogate pair 😀
     return {
         "schema": SCHEMA,
         "about": "What Anumati promises a gateway, generated from the real check() and durable log. Synthetic keys and clock.",

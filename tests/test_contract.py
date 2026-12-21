@@ -23,6 +23,12 @@ def test_action_id_hides_principal_and_key() -> None:
     assert "gw-bot1" not in a and "k-001" not in a
 
 
+def test_non_bmp_key_is_hashed_over_its_surrogate_pair() -> None:
+    expect = hashlib.sha256(C.ACTION_ID_CONTEXT + b'{"key":"k-\\ud83d\\ude00","principal":"agent:gw-bot1"}').hexdigest()
+    assert C.derive_action_id("agent:gw-bot1", "k-\U0001F600") == expect
+    assert len(json.loads(C.OUT.read_text())["action_id"]["vectors"]) == 4
+
+
 def test_cases_are_sealed_receipts_with_the_rules_they_claim() -> None:
     doc = json.loads(C.OUT.read_text())
     by = {c["name"]: c for c in doc["cases"]}
