@@ -8,8 +8,9 @@ load average when the run started.
 ## What is measured
 
 A **decision** is everything a boundary does per action: `check()`, build the
-receipt body, seal it (canonical encoding and leaf hash at decision time), and
-record the outcome in region state. Workers are separate processes on one machine
+receipt body, seal it (canonical encoding and leaf hash at decision time), write
+it to the region's durable log, apply it to region state, and flush the log
+(group commit: one flush for every decision waiting when it starts). Workers are separate processes on one machine
 (one node). Each owns a disjoint shard of delegations; every limit Anumati
 enforces is scoped to one root human's tree, so shards by root never share state.
 
@@ -26,7 +27,43 @@ per worker by the end of a 20 s latency run).
 | Proof verification | One region-second of 50,000 receipts closed into a signed hour (32 path hashes per proof). 5,000 proofs each verified by the standalone verifier with its signature cache cleared first. | p99 <= 1 ms |
 | Tree build | One 50,000-leaf second tree; reported as the share of one core needed to build one every second. | Published (SPEC unit economics) |
 
-## Results, 2026-12-21
+## Results with durable records, 2026-12-21
+
+Since `docs/durability.md`, a decision ends only when its receipt is flushed to the
+region's log (`F_FULLFSYNC`, group commit). These are the numbers that count. The
+earlier in-memory results are kept below because they show the checker's own cost.
+
+Same machine, again **not quiet** (load average 8 to 15 during the runs).
+
+| Measure | Measured | Target | Status |
+|---|---|---|---|
+| Throughput, one process, batches of 32 | 1,882/s (2,529/s with the log written but not flushed) | published | |
+| Throughput, one node (8 processes), batches of 32 | 4,223/s, 132 flushes/s | published | |
+| Latency at 8,000/s offered (8 x 1,000/s) | p50 775 ms, p99 6,458 ms | p99 <= 5, p99.9 <= 20 | **misses: offered load is above durable capacity, so the queue grows for the whole run** |
+| Latency at 2,000/s offered (8 x 250/s) | p50 56 ms, p99 1,386 ms, p99.9 1,748 ms; mean batch 7.7, flush-batch service p50 20 ms | p99 <= 5, p99.9 <= 20 | **misses** |
+| Latency at 500/s, one process, full flush | p50 21 ms, p99 368 ms; flush-batch service p50 4.5 ms, p99 39 ms | | misses |
+| Same, plain `fsync` (not power-safe on macOS; does not gate) | p50 0.9 ms, p99 26 ms | | for comparison only |
+| Proof verification, cold | p99 1.17 ms (0.31 ms on the earlier run) | p99 <= 1 ms | misses on this run; it does not touch the log, so this is machine load |
+
+Device flush rate, measured on its own: 349 full flushes/s with one writer, 530/s
+in total with eight. A full flush costs 2.9 ms median and 5.1 ms p99 with the machine
+otherwise idle. Every decision waits for at least one flush, so on this drive the
+5 ms p99 target cannot be met with local full flushes, at any load, even before the
+machine noise. This is a property of a consumer SSD without power-loss protection,
+not of the checker.
+
+What would meet it, for the owner to decide (none is built):
+
+- **A drive with power-loss protection** (enterprise NVMe), where a flush returns
+  from the drive's protected cache in tens of microseconds.
+- **Replication instead of a local flush**: an answer waits until the record is in
+  the memory of a quorum of replicas in separate failure domains (Raft-style), and
+  each replica flushes in the background. Durability then means "survives the loss
+  of a minority of replicas", which is the usual trade in payment systems.
+- **Changing the target**: keep B3 for the decision itself and publish a separate,
+  larger budget for the durable commit.
+
+## Results without durable records (superseded), 2026-12-21
 
 Machine: Apple M2 (4 performance and 4 efficiency cores), 16 GB, macOS (Darwin
 23.1.0), Python 3.13.5, cryptography 45.0.4. The machine was **not quiet**: load

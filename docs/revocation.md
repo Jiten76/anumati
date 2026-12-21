@@ -44,6 +44,12 @@ One revocation authority issues a single stream of signed records:
 Code: `src/anumati/revocation.py` (records, `RegionView`), used unchanged by each
 region process in `src/anumati/regions.py`.
 
+Each region also writes every decision to its durable decision log before
+answering (`docs/durability.md`). The region loop takes everything waiting,
+applies revocation records first, then decides all waiting actions with one
+flush. Afterwards the auditor checks that each region's log holds exactly the
+receipts that region answered with.
+
 ## The published delay distribution
 
 Each record's delay from the authority to each region, drawn independently:
@@ -121,6 +127,15 @@ the harness: a grant's identity hash was recomputed every time it was read, and 
 ledger loops in `check()` read it once per ledger entry. A grant now keeps its own
 copy of its body and computes the hash once. A decision against a 2,000-entry
 ledger went from about 130 ms to about 0.7 ms, with every frozen outcome unchanged.
-The checker still scans the region's ledger on each decision, so cost grows with
-ledger size; the latency benchmark (next in M1) measures that against the 5 ms p99
-target.
+The checker still scanned the region's ledger on each decision; the benchmark
+step replaced those scans with a spend index (`docs/benchmarks.md`).
+
+## A second finding: the feed must not wait behind the disk
+
+When decisions became durable, each region flushed its log once per decision and
+read its pipe one message at a time. Twelve regions sharing one drive's full flushes
+(about 500 a second in total) left revocation records queued behind decision
+flushes: baseline visibility p99 went from about 1.1 s to 13.6 s, with 0 violations,
+because the watermark rule failed closed. Applying every waiting record before
+deciding, and deciding every waiting action with one flush, brought it back to
+1.1 s. A durable region has to keep its revocation feed off the commit path.

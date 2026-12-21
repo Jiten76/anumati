@@ -5,8 +5,13 @@ with the machine it ran on.
 Run: PYTHONPATH=src python3 -m anumati.bench [--seconds S] [--workers W]
 
 A *decision* is what a boundary does per action: ``check()``, build the receipt
-body, seal it (canonical encoding and leaf hash at decision time), and record the
-outcome in region state. Workers are separate processes on one machine (one node),
+body, seal it (canonical encoding and leaf hash at decision time), write it to the
+region's durable decision log, apply it to region state, and flush the log to
+stable storage before the answer counts as given (``anumati.decisionlog``). One
+flush covers every decision waiting when it starts (group commit), so under load
+several decisions share a flush. ``--flush full`` (the default) is the real
+thing: ``F_FULLFSYNC`` on macOS. ``os`` (plain fsync) and ``none`` exist only to
+show what the flush costs; they are labelled in the report and never gate. Workers are separate processes on one machine (one node),
 each owning a disjoint shard of delegations: every limit Anumati enforces is
 scoped to one root human's tree, so shards by root never share state.
 
@@ -47,7 +52,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from anumati.check import Policy, RegionState, check, record
+from anumati.check import Policy, RegionState
+from anumati.decisionlog import DecisionLog
 from anumati.grants import Registry, harness_private_key, sign_grant
 from anumati.harness import _receipt_body, load_frozen
 from anumati.receipt import seal
@@ -73,7 +79,7 @@ def _pct(xs: list[float], q: float) -> float:
 class Shard:
     """One worker's delegations, keys and region state."""
 
-    def __init__(self, shard: int, roots: int = 2000, seed: int = 20261221) -> None:
+    def __init__(self, shard: int, roots: int = 2000, seed: int = 20261221, flush: str = "full", log_dir: Path | None = None) -> None:
         pol, _ = load_frozen()
         self.policy_doc = pol
         self.policy = Policy.from_frozen(pol)
@@ -97,6 +103,11 @@ class Shard:
                                 "scope": SCOPES[kind], "limits": limits, "nonce": f"b{shard}-{i}-{d}", **common}, key)
                 parent = self.reg.add(g)
             self.leaves.append((names[-1], parent, names[0], kind))
+        path = (log_dir or ROOT / "build" / "bench" / "logs") / f"shard-{shard}.log"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"")  # a benchmark scratch log, rewritten every run like report.json
+        self.log, _ = DecisionLog.open(path, self.state, self.reg, level=flush)
+        self.flush = flush
 
     def action(self, now_us: int) -> dict[str, Any]:
         actor, leaf, human, kind = self.leaves[self.rng.randrange(len(self.leaves))]
@@ -115,34 +126,44 @@ class Shard:
             a.update(venue="ach-sim", currency="USD", direction=self.rng.choice(["debit", "credit"]), payee_class="own_linked_account")
         return a
 
+    def _body(self, a: Any, res: Any, t: int, st: RegionState) -> dict[str, Any]:
+        return _receipt_body(a, res, t, st, self.policy_doc)
+
+    def decide_batch(self, items: list[tuple[dict[str, Any], int]]) -> list[dict[str, Any]]:
+        """Decide in arrival order, then one flush; the receipts are on disk when this returns."""
+        self.state.revocation_watermark_us = max(t for _, t in items)  # revocation feed current (the revocation harness covers lag)
+        return self.log.decide(items, self.state, self.reg, self.policy, self._body)
+
     def decide(self, action: dict[str, Any], now_us: int) -> dict[str, Any]:
-        self.state.revocation_watermark_us = now_us  # revocation feed current (the revocation harness covers lag)
-        result = check(action, now_us, self.state, self.reg, self.policy)
-        receipt = seal(_receipt_body(action, result, now_us, self.state, self.policy_doc))
-        record(result, action, now_us, self.state)
-        return receipt
+        return self.decide_batch([(action, now_us)])[0]
 
 
 def _clock(t0_ns: int) -> int:
     return BASE_US + (time.monotonic_ns() - t0_ns) // 1000
 
 
-def throughput_worker(shard: int, seconds: float, warmup: float, t0_ns: int) -> dict[str, Any]:
-    sh = Shard(shard)
+def throughput_worker(shard: int, seconds: float, warmup: float, t0_ns: int, flush: str = "full", batch: int = 32) -> dict[str, Any]:
+    sh = Shard(shard, flush=flush)
+
+    def one_batch() -> list[dict[str, Any]]:
+        now = _clock(t0_ns)
+        return sh.decide_batch([(sh.action(now), now) for _ in range(batch)])
+
     end_warm = time.monotonic() + warmup
     while time.monotonic() < end_warm:
-        now = _clock(t0_ns)
-        sh.decide(sh.action(now), now)
+        one_batch()
     count, allows = 0, 0
+    flushes0 = sh.log.flushes
     start = time.monotonic()
     stop = start + seconds
     while time.monotonic() < stop:
-        now = _clock(t0_ns)
-        r = sh.decide(sh.action(now), now)
-        count += 1
-        allows += r["decision"] == "allow"  # type: ignore[index]
+        rs = one_batch()
+        count += len(rs)
+        allows += sum(r["decision"] == "allow" for r in rs)
     el = time.monotonic() - start
-    return {"shard": shard, "decisions": count, "seconds": el, "per_s": count / el, "allows": allows, "ledger": len(sh.state.ledger)}
+    sh.log.close()
+    return {"shard": shard, "decisions": count, "seconds": el, "per_s": count / el, "allows": allows, "ledger": len(sh.state.ledger),
+            "flushes": sh.log.flushes - flushes0}
 
 
 class GcPauses:
@@ -168,38 +189,54 @@ class GcPauses:
         return {str(g): {"count": len(v), "max_ms": round(max(v), 2), "total_ms": round(sum(v), 1)} for g, v in sorted(by.items())}
 
 
-def latency_worker(shard: int, rate: float, seconds: float, warmup: float, t0_ns: int, gc_mode: str = "default") -> dict[str, Any]:
+def latency_worker(shard: int, rate: float, seconds: float, warmup: float, t0_ns: int, gc_mode: str = "default",
+                   flush: str = "full", max_batch: int = 64) -> dict[str, Any]:
     import gc
 
-    sh = Shard(shard)
+    sh = Shard(shard, flush=flush)
     if gc_mode == "freeze":
         gc.collect()
         gc.freeze()  # setup objects (registry, keys) move out of the collector's reach
     pauses = GcPauses()
-    slow: list[tuple[float, float, float]] = []  # (s into the run, latency ms, own service ms) for any decision over 20 ms
+    slow: list[tuple[float, float, float]] = []  # (s into the run, latency ms, own batch service ms) for any decision over 20 ms
     rng = random.Random(shard)
     lat: list[float] = []
+    flush_ms: list[float] = []
+    batch_sizes: list[int] = []
     reasons: dict[str, int] = {}
-    t = time.monotonic_ns()
-    measure_from = t + int(warmup * 1e9)
+    nxt = time.monotonic_ns()
+    measure_from = nxt + int(warmup * 1e9)
     end = measure_from + int(seconds * 1e9)
-    while t < end:
-        t += int(rng.expovariate(rate) * 1e9)  # next scheduled arrival
-        gap = t - time.monotonic_ns()
+    nxt += int(rng.expovariate(rate) * 1e9)  # first scheduled arrival
+    while nxt < end:
+        gap = nxt - time.monotonic_ns()
         if gap > 300_000:
             time.sleep((gap - 200_000) / 1e9)  # idle like a server, then spin the last 0.2 ms for an exact start
-        while time.monotonic_ns() < t:
+        while time.monotonic_ns() < nxt:
             pass
-        arrival_us = BASE_US + (t - t0_ns) // 1000
+        # Everything that has arrived by now goes into one batch and one flush (group commit).
+        due: list[int] = []
+        now_ns = time.monotonic_ns()
+        while nxt <= now_ns and nxt < end and len(due) < max_batch:
+            due.append(nxt)
+            nxt += int(rng.expovariate(rate) * 1e9)
         started = time.monotonic_ns()
-        r = sh.decide(sh.action(arrival_us), _clock(t0_ns))
+        now_us = _clock(t0_ns)
+        items = [(sh.action(BASE_US + (t - t0_ns) // 1000), now_us) for t in due]
+        sh.state.revocation_watermark_us = now_us
+        rs = sh.log.decide(items, sh.state, sh.reg, sh.policy, sh._body) if items else []
         done = time.monotonic_ns()
-        if t >= measure_from:
-            lat.append((done - t) / 1e6)
-            if lat[-1] > 20:
-                slow.append((round((t - measure_from) / 1e9, 3), round(lat[-1], 1), round((done - started) / 1e6, 2)))
-            reasons[r["reason_code"]] = reasons.get(r["reason_code"], 0) + 1  # type: ignore[index]
-    return {"shard": shard, "latencies_ms": lat, "reasons": reasons, "ledger": len(sh.state.ledger), "gc": pauses.summary(), "slow": slow[:200]}
+        if due and due[0] >= measure_from:
+            batch_sizes.append(len(due))
+            flush_ms.append((done - started) / 1e6)
+            for t, r in zip(due, rs):
+                lat.append((done - t) / 1e6)
+                if lat[-1] > 20:
+                    slow.append((round((t - measure_from) / 1e9, 3), round(lat[-1], 1), round((done - started) / 1e6, 2)))
+                reasons[r["reason_code"]] = reasons.get(r["reason_code"], 0) + 1
+    sh.log.close()
+    return {"shard": shard, "latencies_ms": lat, "reasons": reasons, "ledger": len(sh.state.ledger), "gc": pauses.summary(), "slow": slow[:200],
+            "batch_sizes": batch_sizes, "batch_service_ms": flush_ms}
 
 
 def _pool_run(fn: Any, args: list[tuple[Any, ...]]) -> list[Any]:
@@ -208,26 +245,34 @@ def _pool_run(fn: Any, args: list[tuple[Any, ...]]) -> list[Any]:
         return pool.starmap(fn, args)
 
 
-def bench_throughput(workers: int, seconds: float) -> dict[str, Any]:
+def bench_throughput(workers: int, seconds: float, flush: str = "full", batch: int = 32) -> dict[str, Any]:
     t0 = time.monotonic_ns()
-    one = _pool_run(throughput_worker, [(0, seconds, 2.0, t0)])[0]
+    one = _pool_run(throughput_worker, [(0, seconds, 2.0, t0, flush, batch)])[0]
     t0 = time.monotonic_ns()
-    many = _pool_run(throughput_worker, [(w, seconds, 2.0, t0) for w in range(workers)])
+    unflushed = _pool_run(throughput_worker, [(0, seconds, 2.0, t0, "none", batch)])[0]
+    t0 = time.monotonic_ns()
+    many = _pool_run(throughput_worker, [(w, seconds, 2.0, t0, flush, batch) for w in range(workers)])
     node = sum(m["per_s"] for m in many)
-    return {"single_process_per_s": round(one["per_s"]), "node_per_s": round(node), "workers": workers, "seconds": seconds,
+    return {"flush": flush, "batch": batch, "single_process_per_s": round(one["per_s"]), "single_process_no_flush_per_s": round(unflushed["per_s"]),
+            "node_per_s": round(node), "workers": workers, "seconds": seconds,
+            "flushes_per_s_node": round(sum(m["flushes"] for m in many) / seconds),
             "ledger_end_per_worker": [m["ledger"] for m in many], "allow_share": round(sum(m["allows"] for m in many) / sum(m["decisions"] for m in many), 3),
             "nodes_for_50000_per_s": math.ceil(50_000 / node) if node else None}
 
 
-def bench_latency(workers: int, rate: float, seconds: float, gc_mode: str = "default") -> dict[str, Any]:
+def bench_latency(workers: int, rate: float, seconds: float, gc_mode: str = "default", flush: str = "full") -> dict[str, Any]:
     t0 = time.monotonic_ns()
-    res = _pool_run(latency_worker, [(w, rate, seconds, 2.0, t0, gc_mode) for w in range(workers)])
+    res = _pool_run(latency_worker, [(w, rate, seconds, 2.0, t0, gc_mode, flush) for w in range(workers)])
+    sizes = [x for r in res for x in r["batch_sizes"]]
+    service = [x for r in res for x in r["batch_service_ms"]]
     lat = [x for r in res for x in r["latencies_ms"]]
     reasons: dict[str, int] = {}
     for r in res:
         for k, v in r["reasons"].items():
             reasons[k] = reasons.get(k, 0) + v
-    return {"workers": workers, "rate_per_worker": rate, "offered_per_s": rate * workers, "seconds": seconds, "decisions": len(lat),
+    return {"flush": flush, "workers": workers, "rate_per_worker": rate, "offered_per_s": rate * workers, "seconds": seconds, "decisions": len(lat),
+            "batches": len(sizes), "batch_size_mean": round(sum(sizes) / len(sizes), 2) if sizes else 0, "batch_size_max": max(sizes, default=0),
+            "batch_service_ms": {"p50": round(_pct(service, 0.5), 3), "p99": round(_pct(service, 0.99), 3), "max": round(max(service, default=0), 3)},
             "p50_ms": round(_pct(lat, 0.5), 3), "p99_ms": round(_pct(lat, 0.99), 3), "p999_ms": round(_pct(lat, 0.999), 3),
             "max_ms": round(max(lat), 3), "reasons": reasons, "ledger_end_per_worker": [r["ledger"] for r in res],
             "gc_mode": gc_mode, "gc_by_worker": [r["gc"] for r in res],
@@ -306,6 +351,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--rate", type=float, default=1000, help="open-loop arrivals per second per worker")
     ap.add_argument("--gc", choices=["default", "freeze"], default="default")
+    ap.add_argument("--flush", choices=["full", "os", "none"], default="full", help="full is the real thing; os and none only show what the flush costs")
     ap.add_argument("--only", choices=["latency", "throughput", "proof", "tree"])
     ap.add_argument("--report", default="build/bench/report.json")
     args = ap.parse_args(argv)
@@ -322,17 +368,22 @@ def main(argv: list[str] | None = None) -> int:
         if pv["p99_ms"] > tg["proof_verify_p99_ms"]:
             problems.append(f"proof verify p99 {pv['p99_ms']} ms over {tg['proof_verify_p99_ms']} ms")
     if args.only in (None, "throughput"):
-        th = out["throughput"] = bench_throughput(args.workers, args.seconds)
-        print(f"throughput: {th['single_process_per_s']}/s on one process, {th['node_per_s']}/s on {th['workers']} processes (one node); "
+        th = out["throughput"] = bench_throughput(args.workers, args.seconds, args.flush)
+        print(f"throughput, flush {th['flush']}, batches of {th['batch']}: {th['single_process_per_s']}/s on one process "
+              f"({th['single_process_no_flush_per_s']}/s with no flush), {th['node_per_s']}/s on {th['workers']} processes (one node, "
+              f"{th['flushes_per_s_node']} flushes/s); "
               f"{th['nodes_for_50000_per_s']} such nodes for the 50,000/s design peak (arithmetic, not measured)")
     if args.only in (None, "latency"):
-        la = out["latency"] = bench_latency(args.workers, args.rate, args.seconds, args.gc)
-        print(f"latency at {la['offered_per_s']:.0f}/s offered ({la['workers']} x {la['rate_per_worker']:.0f}/s, open loop, {la['decisions']} decisions): "
+        la = out["latency"] = bench_latency(args.workers, args.rate, args.seconds, args.gc, args.flush)
+        print(f"latency at {la['offered_per_s']:.0f}/s offered, flush {la['flush']} ({la['workers']} x {la['rate_per_worker']:.0f}/s, open loop, {la['decisions']} decisions, "
+              f"mean batch {la['batch_size_mean']}, batch service p50 {la['batch_service_ms']['p50']} ms p99 {la['batch_service_ms']['p99']} ms): "
               f"p50 {la['p50_ms']} ms, p99 {la['p99_ms']} ms, p99.9 {la['p999_ms']} ms, max {la['max_ms']} ms; "
               f"targets p99 <= {tg['decision_p99_ms']}, p99.9 <= {tg['decision_p999_ms']}")
-        if la["p99_ms"] > tg["decision_p99_ms"]:
+        if args.flush != "full":
+            print(f"note: flush {args.flush} is not durable; this latency run does not gate")
+        elif la["p99_ms"] > tg["decision_p99_ms"]:
             problems.append(f"decision p99 {la['p99_ms']} ms over {tg['decision_p99_ms']} ms")
-        if la["p999_ms"] > tg["decision_p999_ms"]:
+        if args.flush == "full" and la["p999_ms"] > tg["decision_p999_ms"]:
             problems.append(f"decision p99.9 {la['p999_ms']} ms over {tg['decision_p999_ms']} ms")
     out["problems"] = problems
     p = Path(args.report)

@@ -6,7 +6,10 @@ What runs:
 
 * Twelve region processes (r01 to r12), each a separate OS process holding its
   own registry, RegionState and RegionView, and deciding actions with the real
-  ``check()``. Every decision is sealed as a receipt in that process.
+  ``check()``. Every decision is sealed as a receipt in that process and
+  written to the region's durable decision log (``anumati.decisionlog``, full
+  flush) before the answer leaves; afterwards each log must hold exactly the
+  receipts its region answered with.
 * One revocation authority (in the parent) issuing signed records: a heartbeat
   every 50 ms and the scheduled revocations.
 * A router that delivers every record to every region after a delay drawn from
@@ -61,10 +64,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from anumati.check import Policy, RegionState, check, record
+from anumati.check import Policy, RegionState
+from anumati.decisionlog import DecisionLog, read_frames
 from anumati.grants import Grant, Registry, harness_private_key, sign_grant
 from anumati.harness import _receipt_body, load_frozen
-from anumati.receipt import body_of, seal, verify_leaf
+from anumati.receipt import body_of, verify_leaf
 from anumati.revocation import Issuer, RegionView, authority_key, make_record, record_ok
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -99,7 +103,8 @@ def harness_clock(t0_ns: int) -> int:
 
 # ---------------------------------------------------------------- region process
 
-def region_main(region: str, conn: Any, t0_ns: int, grants: list[Grant], keys: dict[str, bytes], policy_doc: dict[str, Any], weaken: str | None) -> None:
+def region_main(region: str, conn: Any, t0_ns: int, grants: list[Grant], keys: dict[str, bytes], policy_doc: dict[str, Any], weaken: str | None,
+                log_path: str) -> None:
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
     reg = Registry()
@@ -111,29 +116,44 @@ def region_main(region: str, conn: Any, t0_ns: int, grants: list[Grant], keys: d
     view = RegionView(pub=authority_key().public_key(), weaken_contiguity=weaken == "contiguity", weaken_signature=weaken == "signature")
     state = RegionState(region=region, policy_versions={policy_doc["policy_version"]}, revocation_watermark_us=-1)
     state.revocations = view.revocations  # the checker reads the view's revocations directly
+    log, _ = DecisionLog.open(Path(log_path), state, reg, level="full")  # emptied by the parent before the run: recovers nothing
+
+    def receipt_of(a: Any, res: Any, t: int, st: RegionState) -> dict[str, Any]:
+        return _receipt_body(a, res, t, st, policy_doc)
     applied_at: dict[int, int] = {}
     receipts: list[dict[str, Any]] = []
     lags_ms: list[float] = []
     lag_at: list[tuple[int, float]] = []
     conn.send(("ready", region))
     while True:
-        msg = conn.recv()
-        if msg[0] == "rec":
-            for body in view.receive(msg[1]):
-                applied_at[body["seq"]] = harness_clock(t0_ns)
-            state.revocation_watermark_us = view.watermark_us
-        elif msg[0] == "check":
-            action = msg[1]
+        # Take everything waiting. Revocation records are applied before any
+        # decision, so the feed never queues behind a decision's disk flush; then
+        # every waiting action is decided with one flush (group commit).
+        msgs = [conn.recv()]
+        while conn.poll():
+            msgs.append(conn.recv())
+        checks = []
+        stop = False
+        for msg in msgs:
+            if msg[0] == "rec":
+                for body in view.receive(msg[1]):
+                    applied_at[body["seq"]] = harness_clock(t0_ns)
+            elif msg[0] == "check":
+                checks.append(msg[1])
+            elif msg[0] == "stop":
+                stop = True
+        state.revocation_watermark_us = view.watermark_us
+        if checks:
             now = harness_clock(t0_ns)
             if weaken == "watermark":
                 state.revocation_watermark_us = now  # broken on purpose: claim a complete view
-            lags_ms.append((now - action["client_ts_us"]) / 1000)
-            lag_at.append(((now - BASE_US) // 1000, lags_ms[-1]))
-            result = check(action, now, state, reg, policy)
-            receipts.append(seal(_receipt_body(action, result, now, state, policy_doc)))
-            record(result, action, now, state)
+            for action in checks:
+                lags_ms.append((now - action["client_ts_us"]) / 1000)
+                lag_at.append(((now - BASE_US) // 1000, lags_ms[-1]))
+            receipts.extend(log.decide([(a, now) for a in checks], state, reg, policy, receipt_of))  # on disk before anyone sees it
             state.revocation_watermark_us = view.watermark_us
-        elif msg[0] == "stop":
+        if stop:
+            log.close()
             conn.send(("done", region, {"receipts": receipts, "applied_at": applied_at, "rejected": view.rejected,
                                          "duplicates": view.duplicates, "next_seq": view.next_seq, "lags_ms": lags_ms, "worst_lags": sorted(lag_at, key=lambda x: -x[1])[:5]}))
             return
@@ -240,14 +260,18 @@ class Router:
             self.conns[region].send(msg)
 
 
-def run_plan(plan: Plan, policy_doc: dict[str, Any], weaken: str | None = None) -> dict[str, Any]:
+def run_plan(plan: Plan, policy_doc: dict[str, Any], weaken: str | None = None, log_dir: Path | None = None) -> dict[str, Any]:
     regions = list(policy_doc["regions"])
     ctx = mp.get_context("spawn")
     t0_ns = time.monotonic_ns() + 2_000_000_000  # processes start before the clock's zero
     conns, procs = {}, []
+    log_dir = log_dir or Path("build/revocation/logs") / plan.name
+    log_dir.mkdir(parents=True, exist_ok=True)
+    for r in regions:
+        (log_dir / f"{r}.log").write_bytes(b"")  # harness scratch, rewritten every run like report.json
     for r in regions:
         parent, child = ctx.Pipe()
-        pr = ctx.Process(target=region_main, args=(r, child, t0_ns, plan.grants, plan.keys, policy_doc, weaken), daemon=True)
+        pr = ctx.Process(target=region_main, args=(r, child, t0_ns, plan.grants, plan.keys, policy_doc, weaken, str(log_dir / f"{r}.log")), daemon=True)
         pr.start()
         conns[r], _ = parent, procs.append(pr)
     for r in regions:
@@ -324,7 +348,19 @@ def run_plan(plan: Plan, policy_doc: dict[str, Any], weaken: str | None = None) 
         results[region] = data
     for pr in procs:
         pr.join(timeout=10)
-    return audit(plan, policy_doc, issued, results, forged, weaken, time.perf_counter() - started)
+    out = audit(plan, policy_doc, issued, results, forged, weaken, time.perf_counter() - started)
+    out["decision_logs"] = log_check(log_dir, results)
+    return out
+
+
+def log_check(log_dir: Path, results: dict[str, Any]) -> dict[str, Any]:
+    """Each region's durable log must hold exactly the receipts it answered with, in order."""
+    mismatched = []
+    for region, data in sorted(results.items()):
+        docs, _, torn = read_frames((log_dir / f"{region}.log").read_bytes())
+        if torn or [d["receipt"]["receipt_id"] for d in docs] != [x["receipt_id"] for x in data["receipts"]]:
+            mismatched.append(region)
+    return {"dir": str(log_dir), "regions_matching": len(results) - len(mismatched), "mismatched": mismatched}
 
 
 # ---------------------------------------------------------------- the auditor
@@ -413,6 +449,8 @@ def judge(r: dict[str, Any], slo_ms: int, regions: int) -> list[str]:
         bad.append(f"{r['violations']} allow receipts after a revocation's effective time")
     if r["bad_leaf"]:
         bad.append(f"{r['bad_leaf']} receipts fail their leaf hash")
+    if r.get("decision_logs", {}).get("mismatched"):
+        bad.append(f"decision log differs from the answers in {r['decision_logs']['mismatched']}")
     if r["scenario"] == "baseline":
         if r["visibility_ms"]["p99"] > slo_ms:
             bad.append(f"visibility p99 {r['visibility_ms']['p99']} ms over the {slo_ms} ms SLO")

@@ -1,7 +1,7 @@
 # Anumati. Standard library plus pytest; no network needed.
 PY ?= python3
 
-.PHONY: test freeze-check scenarios evidence tamper canaries attenuation revocation bench verify
+.PHONY: test freeze-check scenarios evidence tamper canaries attenuation revocation crash bench verify
 
 test:
 	$(PY) -m pytest -q
@@ -38,9 +38,21 @@ revocation:
 	@mkdir -p build/revocation
 	@PYTHONPATH=src $(PY) -m anumati.regions > build/revocation/run.log; s=$$?; cat build/revocation/run.log; exit $$s
 
+# SPEC B5 made durable: a region answers only after the decision's receipt is
+# flushed to its log. 200 lives of a node, each ended by SIGKILL (timers and exact
+# failpoints, including torn writes), then an audit of the log against every answer
+# the callers received. Fails on a lost answer, a double allow, an exceeded limit, a
+# reused nonce, a replay that differs, or a restart that does not fail closed.
+# Report: build/crash/report.json; method in docs/durability.md
+CRASH_ARGS ?=
+crash:
+	@mkdir -p build/crash
+	@PYTHONPATH=src $(PY) -m anumati.crash $(CRASH_ARGS) > build/crash/run.log; s=$$?; cat build/crash/run.log; exit $$s
+
 # Addendum performance measures and SPEC B3, local harness only: decision
 # latency at sustained load (open loop, every core), per-node throughput,
-# cold single-proof verification and tree build. Fails if a measured number
+# cold single-proof verification and tree build, every decision flushed to its
+# durable log (group commit). Fails if a measured number
 # misses its frozen target. Not yet part of verify: tail latency needs a quiet
 # machine (docs/benchmarks.md). Report: build/bench/report.json
 bench:
@@ -61,5 +73,5 @@ attenuation:
 # Grows with each M1 step. Today: the lock check, every frozen scenario through
 # the real checker, the evidence trees with offline proof checks, the tamper
 # sweep, the canary suite, the attenuation properties, the twelve-region
-# revocation harness, and the tests.
-verify: freeze-check scenarios evidence tamper canaries attenuation revocation test
+# revocation harness, the crash harness, and the tests.
+verify: freeze-check scenarios evidence tamper canaries attenuation revocation crash test
