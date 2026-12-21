@@ -1,5 +1,5 @@
 {
-  "commit": "4edb61f+uncommitted",
+  "commit": "957a4c1",
   "date": "2026-12-21",
   "machine": {
     "cores": 8,
@@ -50,7 +50,7 @@
       "build_report": "build/numbers/report.json",
       "command": "make numbers",
       "in_make_verify": false,
-      "produced_utc": "2026-12-21T21:04Z"
+      "produced_utc": "2026-12-21T21:06Z"
     },
     "legit": {
       "build_report": "build/legit/report.json",

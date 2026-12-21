@@ -20,7 +20,7 @@ Status: **milestone 1 of 6, local and offline.** Everything here runs on one mac
 
 <!-- results:begin (tools/numbers.py --refresh writes this block) -->
 
-Reference run: commit `4edb61f+uncommitted`, 2026-12-21. Every number below is from a local harness on synthetic load, not production; the raw output for each row is committed under `results/`. Tests: **176 tests**.
+Reference run: commit `957a4c1`, 2026-12-21. Every number below is from a local harness on synthetic load, not production; the raw output for each row is committed under `results/`. Tests: **176 tests**.
 
 | Measure | Target | Measured | Hardware | Command | Raw output |
 |---|---|---|---|---|---|
