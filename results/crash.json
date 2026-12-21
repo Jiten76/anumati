@@ -1,0 +1,40 @@
+{
+  "lives": 201,
+  "endings": {
+    "after_write": 31,
+    "timer": 67,
+    "before_ack": 19,
+    "budget": 41,
+    "torn": 30,
+    "after_commit": 12,
+    "final_restart": 1
+  },
+  "records": 7683,
+  "allows": 2411,
+  "answered": 7169,
+  "logged_but_never_answered": 514,
+  "torn_tails_repaired": 30,
+  "probes_before_feed": 44,
+  "reason_codes": {
+    "ancestor_cap_exhausted": 484,
+    "ok": 2411,
+    "over_market_cap": 492,
+    "over_notional": 928,
+    "region_share_exhausted": 1860,
+    "replayed": 1349,
+    "stale_revocation_view": 36,
+    "velocity": 123
+  },
+  "replayed_receipts": 1349,
+  "lost_answers": 0,
+  "allowed_twice": 0,
+  "limits_exceeded": {},
+  "nonces_reused": 0,
+  "replay_divergence": 0,
+  "problems": [],
+  "schema": "anumati.crash-report/0",
+  "weaken": null,
+  "seed": 20261221,
+  "log": "build/crash/logs/run-20261221T130052-40036/r01.log",
+  "seconds": 96.0
+}

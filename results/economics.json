@@ -1,0 +1,56 @@
+{
+  "path_hashes": {
+    "cross_12": 4,
+    "hour_3600": 12,
+    "region_50000": 16
+  },
+  "problems": [],
+  "proof_size": {
+    "max_path_bytes": 704,
+    "max_path_hashes": 22,
+    "problems": [],
+    "proofs": 51
+  },
+  "regions": 12,
+  "rows": [
+    {
+      "built": 1036800,
+      "row": "Second roots per day",
+      "table": 1036800,
+      "table_working": 1036800
+    },
+    {
+      "built": 33,
+      "row": "Storage for second roots",
+      "table": 33,
+      "table_working": 33
+    },
+    {
+      "amended_by": "decision 0001 C6: one signed hour statement covers all twelve regions, so 24 a day, not 12 x 24",
+      "built": 24,
+      "row": "Signatures per day",
+      "table": 288,
+      "table_working": 288
+    },
+    {
+      "built": 512,
+      "row": "Second-tree path at 50,000 leaves",
+      "table": 512,
+      "table_working": 512
+    },
+    {
+      "built": 384,
+      "row": "Hour-tree path",
+      "table": 384,
+      "table_working": 384
+    },
+    {
+      "amended_by": "decision 0001 C6: the cross-region layer adds ceil(log2 12) = 4 hashes, so 16 + 4 + 12 = 32 hashes",
+      "built": 1024,
+      "row": "Full proof, excluding the record and signature",
+      "table": 896,
+      "table_working": 896
+    }
+  ],
+  "schema": "anumati.numbers-report/0"
+}

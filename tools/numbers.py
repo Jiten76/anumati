@@ -1,0 +1,368 @@
+"""The number gate (SPEC G6, G13; addendum "Reperformance").
+
+Run: PYTHONPATH=src python3 tools/numbers.py [--fresh] [--refresh]
+
+Default (``make numbers``), after ``make evidence``:
+
+1. **Unit economics.** Every row of SPEC's unit-economics table is recomputed two
+   ways: from the table's own working (catches a hand-typed result), and from the
+   system as built (real Merkle trees of 50,000, 12 and 3,600 leaves, the signed
+   hour statements in build/evidence). A row where the build differs from the table
+   fails unless it is listed in ``AMENDED`` with the decision that changed it, and
+   the amended value must then equal what the build computes.
+2. **Proof size.** Every proof in build/evidence/proofs.jsonl carries at most
+   ceil(log2 n) hashes per tree layer (addendum: 32 x ceil(log2 n) bytes plus
+   fixed overhead).
+3. **README.** The results block in README.md must equal the block this script
+   renders from the committed reference outputs in results/. The test count in
+   the README must equal the live ``pytest --collect-only`` count. Every README
+   line that quotes a rate must say it is synthetic or name its seed (G13).
+
+``--fresh`` (CI, after ``make verify``) also compares each fresh build report
+with its committed reference: fields that are deterministic must be identical
+(a drift means the README is now wrong), measured fields must meet their targets.
+
+``--refresh`` copies the current build reports into results/ (absolute paths
+removed), records date, commit, hardware and command in results/manifest.json,
+and rewrites the README block. Run it only after a full ``make verify``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import platform
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+
+from anumati.merkle import Tree  # noqa: E402
+
+BEGIN, END = "<!-- results:begin (tools/numbers.py --refresh writes this block) -->", "<!-- results:end -->"
+DAY_S, HOUR_S, HASH_B = 86_400, 3_600, 32
+
+# Rows of the sealed SPEC table that the build changed on purpose, with the decision.
+AMENDED: dict[str, tuple[int, str]] = {
+    "Signatures per day": (24, "decision 0001 C6: one signed hour statement covers all twelve regions, so 24 a day, not 12 x 24"),
+    "Full proof, excluding the record and signature": (
+        1024, "decision 0001 C6: the cross-region layer adds ceil(log2 12) = 4 hashes, so 16 + 4 + 12 = 32 hashes"),
+}
+
+# Where each reference output comes from. name -> (build report, command, what it is)
+SOURCES: dict[str, tuple[str, str]] = {
+    "scenarios": ("build/scenarios/report.json", "make scenarios"),
+    "legit": ("build/legit/report.json", "make legit"),
+    "canary": ("build/canary/report.json", "make canaries"),
+    "attenuation": ("build/attenuation/report.json", "make attenuation"),
+    "tamper": ("build/tamper/report.json", "make tamper"),
+    "revocation": ("build/revocation/report.json", "make revocation"),
+    "crash": ("build/crash/report.json", "make crash"),
+    "economics": ("build/numbers/report.json", "make numbers"),
+    "bench": ("build/bench/report.json", "make bench"),
+    "bench-decision": ("build/bench/report-decision.json", "make bench BENCH_ARGS=\"--only latency\""),
+    "bench-commit": ("build/bench/report-commit.json", "make bench BENCH_ARGS=\"--only commit\""),
+}
+IN_VERIFY = ("scenarios", "legit", "canary", "attenuation", "tamper", "revocation", "crash")
+
+# Deterministic fields: a fresh run must reproduce them exactly.
+EXACT: dict[str, tuple[str, ...]] = {
+    "scenarios": ("steps", "matches", "scenarios"),
+    "legit": ("corpus_sha256", "receipts_digest", "actions", "grants", "revocations", "allows", "false_denies",
+              "edge_tags", "proofs_verified", "executed_without_proven_allow"),
+    "canary": ("attempts_per_class", "healthy", "hour_statement"),
+    "attenuation": ("chains", "violations", "stats"),
+    "tamper": ("mutations", "survived", "proofs", "bytes"),
+}
+
+
+def load(path: Path) -> Any:
+    return json.loads(path.read_text())
+
+
+# ---------------------------------------------------------------- 1. unit economics
+
+def spec_table() -> dict[str, tuple[str, str]]:
+    text = (ROOT / "SPEC.md").read_text()
+    block = text.split("### Unit economics", 1)[1].split("\n\n", 2)[1]
+    rows: dict[str, tuple[str, str]] = {}
+    for line in block.splitlines()[2:]:
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) == 3:
+            rows[cells[0]] = (cells[1], cells[2])
+    return rows
+
+
+def first_int(s: str) -> int:
+    m = re.search(r"\d[\d,]*", s)
+    if not m:
+        raise ValueError(f"no number in {s!r}")
+    return int(m.group().replace(",", ""))
+
+
+def path_hashes(n: int) -> int:
+    t = Tree([n.to_bytes(4, "big") + bytes(28) for n in range(n)])
+    return max(len(t.path(i)) for i in (0, n // 2, n - 1))
+
+
+def economics() -> dict[str, Any]:
+    policy = load(ROOT / "frozen" / "policy.json")
+    regions = len(policy["regions"])
+    hours = [json.loads(x) for x in (ROOT / "build" / "evidence" / "hours.jsonl").read_text().splitlines() if x.strip()]
+    statements_per_hour = len(hours) / len({h["statement"]["hour_start_s"] for h in hours})
+    region_path, cross_path, hour_path = path_hashes(50_000), path_hashes(regions), path_hashes(HOUR_S)
+
+    # (table working recomputed, as built)
+    computed: dict[str, tuple[int, int]] = {
+        "Second roots per day": (12 * DAY_S, regions * DAY_S),
+        "Storage for second roots": (round(12 * DAY_S * HASH_B / 1e6), round(regions * DAY_S * HASH_B / 1e6)),
+        "Signatures per day": (12 * 24, int(24 * statements_per_hour)),
+        "Second-tree path at 50,000 leaves": (math.ceil(math.log2(50_000)) * HASH_B, region_path * HASH_B),
+        "Hour-tree path": (math.ceil(math.log2(HOUR_S)) * HASH_B, hour_path * HASH_B),
+        "Full proof, excluding the record and signature": (
+            (math.ceil(math.log2(50_000)) + math.ceil(math.log2(HOUR_S))) * HASH_B,
+            (region_path + cross_path + hour_path) * HASH_B),
+    }
+    table = spec_table()
+    rows, problems = [], []
+    for name, (from_working, built) in computed.items():
+        if name not in table:
+            problems.append(f"row missing from SPEC table: {name}")
+            continue
+        stated = first_int(table[name][1])
+        row = {"row": name, "table": stated, "table_working": from_working, "built": built}
+        if from_working != stated:
+            problems.append(f"{name}: the table's own working gives {from_working}, the table says {stated}")
+        if built != stated:
+            amended = AMENDED.get(name)
+            if amended is None:
+                problems.append(f"{name}: the build gives {built}, the table says {stated}, and no decision amends it")
+            elif amended[0] != built:
+                problems.append(f"{name}: amended to {amended[0]} but the build gives {built}")
+            else:
+                row["amended_by"] = amended[1]
+        rows.append(row)
+    for name in table:
+        if name not in computed and "measured" not in table[name][1]:
+            problems.append(f"SPEC row not checked by this gate: {name}")
+    return {"rows": rows, "regions": regions, "path_hashes": {"region_50000": region_path, "cross_12": cross_path, "hour_3600": hour_path},
+            "problems": problems}
+
+
+# ---------------------------------------------------------------- 2. proof size
+
+def proof_sizes() -> dict[str, Any]:
+    worst, n, problems = 0, 0, []
+    for line in (ROOT / "build" / "evidence" / "proofs.jsonl").read_text().splitlines():
+        if not line.strip():
+            continue
+        p = json.loads(line)
+        n += 1
+        layers = [(p["receipt"]["root_ref"]["size"], len(p["receipt"]["root_ref"]["path"])),
+                  (p["cross"]["size"], len(p["cross"]["path"])), (p["hour"]["size"], len(p["hour"]["path"]))]
+        hashes = 0
+        for size, got in layers:
+            bound = math.ceil(math.log2(size)) if size > 1 else 0
+            if got > bound:
+                problems.append(f"proof {n}: {got} hashes in a layer of {size} leaves, bound {bound}")
+            hashes += got
+        worst = max(worst, hashes)
+    return {"proofs": n, "max_path_hashes": worst, "max_path_bytes": worst * HASH_B, "problems": problems}
+
+
+# ---------------------------------------------------------------- 3. README
+
+def pytest_count() -> int:
+    out = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q"], cwd=ROOT, capture_output=True, text=True,
+                         env={**os.environ, "PYTHONPATH": str(ROOT / "src")}).stdout
+    m = re.search(r"(\d+) tests? collected", out)
+    if not m:
+        raise SystemExit(f"could not read the pytest count:\n{out[-500:]}")
+    return int(m.group(1))
+
+
+def fmt(n: float) -> str:
+    return f"{n:,.0f}" if float(n).is_integer() else f"{n:,}"
+
+
+def render(results: Path) -> str:
+    m = load(results / "manifest.json")
+    r = {name: load(results / f"{name}.json") for name in SOURCES if (results / f"{name}.json").exists()}
+    link = {name: f"[{name}.json](results/{name}.json)" for name in r}
+    leg, can, att, tam, rev, cr, eco = (r["legit"], r["canary"], r["attenuation"], r["tamper"], r["revocation"], r["crash"], r["economics"])
+    base = next(s for s in rev["scenarios"] if s["scenario"] == "baseline")
+    viol = sum(s["violations"] for s in rev["scenarios"])
+    bd, bc, bf = r["bench-decision"]["latency"], r["bench-commit"]["commit"]["curve"], r["bench"]
+    hw_b = bf["hardware"]
+    hw = f"{hw_b['cpu']}, {hw_b['cores']} cores"
+    load_d = r["bench-decision"]["hardware"]["load_average_at_start"][0]
+    seed = leg["seed"]
+    lab = f"synthetic, generator seed {seed}"
+    bseed = re.search(r"seed (\d+)", bf["label"])
+    blab = f"synthetic, bench seed {bseed.group(1) if bseed else '?'}"
+    classes = len(can["classes"])
+    verdicts = sum(c["decisions"] for c in can["classes"].values())
+    confirmed = sum(c["confirmed"] for c in can["classes"].values())
+    lat_ok = bd["p99_ms"] <= 5 and bd["p999_ms"] <= 20
+    pv = bf["proof_verify"]
+    th = bf["throughput"]
+    worst_commit = max(bc, key=lambda x: x["offered_per_s"])
+    amended = [row["row"] for row in eco["rows"] if "amended_by" in row]
+    rows = [
+        ("Frozen scenarios (SPEC Part F)", "all match", f"{r['scenarios']['matches']}/{r['scenarios']['steps']} steps", "any", "`make scenarios`", link["scenarios"]),
+        ("False denies on the legitimate corpus", "0", f"{leg['false_denies']} of {fmt(leg['actions'])} actions ({lab}; {fmt(leg['edge_actions'])} on an exact limit)",
+         "any", "`make legit`", link["legit"]),
+        ("Executed without a valid allow receipt", "0", f"{leg['executed_without_proven_allow']} of {fmt(leg['rail_executed'])} (local simulated rail, {lab})", "any", "`make legit`", link["legit"]),
+        ("Canary detection, every class", "100%, at least 10,000 a class", f"{classes} classes, {fmt(confirmed)}/{fmt(verdicts)} verdicts confirmed by proof", "any", "`make canaries`", link["canary"]),
+        ("Attenuation: no grant chain wider than its parent", "0 violations in at least 100,000 chains", f"{len(att['violations'])} in {fmt(att['chains'])}", "any", "`make attenuation`", link["attenuation"]),
+        ("Tamper: every one-bit change to a receipt, root or proof detected", "100% of at least 1,000,000", f"{fmt(tam['mutations'] - tam['survived'])}/{fmt(tam['mutations'])}", "any", "`make tamper`", link["tamper"]),
+        ("Proof size", "at most 32 x ceil(log2 n) B a layer", f"{eco['proof_size']['max_path_bytes']} B worst case in the frozen run", "any", "`make numbers`", link["economics"]),
+        ("Unit economics match the SPEC table", "every row", f"{len(eco['rows'])} rows, {len(amended)} amended by decision 0001", "any", "`make numbers`", link["economics"]),
+        ("Revocation visible in all 12 regions", "p99 at most 2 s", f"p99 {fmt(base['visibility_ms']['p99'])} ms (baseline, simulated delays)", hw, "`make revocation`", link["revocation"]),
+        ("Allows after a revocation's effective time", "0", f"{viol} across baseline, partition and forged records", "any", "`make revocation`", link["revocation"]),
+        ("Crash: lost, doubled or over-limit decisions", "0", f"{cr['lost_answers']} lost, {cr['allowed_twice']} doubled, {len(cr['limits_exceeded'])} over a limit in {cr['lives']} kill -9 lives", hw, "`make crash`", link["crash"]),
+        ("Single proof verification", "p99 at most 1 ms", f"p99 {pv['p99_ms']} ms{'' if pv['p99_ms'] <= 1 else ' (not met on this run)'}", hw, "`make bench`", link["bench"]),
+        ("Decision latency, sustained load, one node", "p99 at most 5 ms, p99.9 at most 20 ms",
+         f"p99 {bd['p99_ms']} ms, p99.9 {bd['p999_ms']} ms at {fmt(bd['offered_per_s'])}/s offered, {blab}{'' if lat_ok else f' (not met: load average {load_d} during the run; a quiet run is pending)'}",
+         hw, "`make bench BENCH_ARGS=\"--only latency\"`", link["bench-decision"]),
+        ("Durable commit (decision plus full flush)", "published, no target (decision 0006)",
+         f"p99 {worst_commit['p99_ms']} ms at {fmt(worst_commit['offered_per_s'])}/s offered, {blab}", hw, "`make bench BENCH_ARGS=\"--only commit\"`", link["bench-commit"]),
+        ("Durable decisions per node", "measured and published", f"{fmt(th['node_per_s'])}/s ({blab}); the 50,000/s design assumption would need {th['nodes_for_50000_per_s']} such nodes (arithmetic, not measured)",
+         hw, "`make bench`", link["bench"]),
+        ("`make verify` on a clean clone", "at most 10 minutes on a GitHub standard runner", "not yet run on a runner (needs the first push)", "", "`make verify`", ""),
+    ]
+    out = [BEGIN, "",
+           f"Reference run: commit `{m['commit']}`, {m['date']}. Every number below is from a local harness on synthetic load, not production; "
+           f"the raw output for each row is committed under `results/`. Tests: **{m['tests']} tests**.", "",
+           "| Measure | Target | Measured | Hardware | Command | Raw output |", "|---|---|---|---|---|---|"]
+    for row in rows:
+        out.append("| " + " | ".join(row) + " |")
+    out += ["", END]
+    return "\n".join(out)
+
+
+def readme_checks(results: Path) -> list[str]:
+    problems = []
+    readme = (ROOT / "README.md").read_text() if (ROOT / "README.md").exists() else ""
+    if BEGIN not in readme or END not in readme:
+        return ["README.md has no results block"]
+    block = BEGIN + readme.split(BEGIN, 1)[1].split(END, 1)[0] + END
+    if block != render(results):
+        problems.append("README results block differs from what results/ renders (run tools/numbers.py --refresh after make verify)")
+    claimed = [int(x.replace(",", "")) for x in re.findall(r"\*\*([\d,]+) tests\*\*", readme)]
+    live = pytest_count()
+    if not claimed:
+        problems.append("README states no test count")
+    for c in claimed:
+        if c != live:
+            problems.append(f"README says {c} tests, pytest collects {live}")
+    for i, line in enumerate(readme.splitlines(), 1):
+        if re.search(r"\d[\d,]*\s*/s\b", line) and not re.search(r"synthetic|seed", line):
+            problems.append(f"README line {i} quotes a rate without saying it is synthetic (G13)")
+    return problems
+
+
+# ---------------------------------------------------------------- fresh-run drift
+
+def fresh_checks(results: Path) -> list[str]:
+    problems = []
+    for name, fields in EXACT.items():
+        ref, cur = load(results / f"{name}.json"), load(ROOT / SOURCES[name][0])
+        for f in fields:
+            if ref.get(f) != cur.get(f):
+                problems.append(f"{name}.{f}: reference {json.dumps(ref.get(f))[:80]}, fresh run {json.dumps(cur.get(f))[:80]}")
+    rev = load(ROOT / SOURCES["revocation"][0])
+    for s in rev["scenarios"]:
+        if s["violations"]:
+            problems.append(f"revocation {s['scenario']}: {s['violations']} allows after the effective time")
+    base = next(s for s in rev["scenarios"] if s["scenario"] == "baseline")
+    if base["visibility_ms"]["p99"] > load(ROOT / "frozen" / "policy.json")["targets"]["revocation_visible_p99_ms"]:
+        problems.append("revocation baseline p99 over target")
+    cr = load(ROOT / SOURCES["crash"][0])
+    for f in ("lost_answers", "allowed_twice", "nonces_reused", "replay_divergence"):
+        if cr[f]:
+            problems.append(f"crash {f} = {cr[f]}")
+    if cr["limits_exceeded"] or cr["problems"]:
+        problems.append("crash limits exceeded or problems reported")
+    return problems
+
+
+# ---------------------------------------------------------------- refresh
+
+def scrub(text: str) -> str:
+    return text.replace(str(ROOT), ".").replace(str(Path.home()), "~")
+
+
+def refresh(results: Path, eco_report: dict[str, Any]) -> None:
+    results.mkdir(exist_ok=True)
+    for name, (src, _cmd) in SOURCES.items():
+        if name == "economics":
+            continue
+        path = ROOT / src
+        if not path.exists():
+            raise SystemExit(f"missing {src}: run make verify (and the bench runs) first")
+        (results / f"{name}.json").write_text(scrub(path.read_text()))
+    (results / "economics.json").write_text(json.dumps(eco_report, indent=2, sort_keys=True) + "\n")
+    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    dirty = bool(subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT, capture_output=True, text=True).stdout.strip())
+    manifest = {
+        "schema": "anumati.results-manifest/0",
+        "commit": commit + ("+uncommitted" if dirty else ""),
+        "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        "tests": pytest_count(),
+        "machine": {"system": f"{platform.system()} {platform.release()}", "machine": platform.machine(), "python": platform.python_version(),
+                    "cores": os.cpu_count()},
+        "sources": {name: {"build_report": src, "command": cmd, "in_make_verify": name in IN_VERIFY,
+                           "produced_utc": datetime.fromtimestamp((ROOT / src).stat().st_mtime, timezone.utc).strftime("%Y-%m-%dT%H:%MZ")}
+                    for name, (src, cmd) in SOURCES.items()},
+        "note": "Reference outputs from the machine above; each source records when it was produced (the bench runs are not part of make verify and keep their own dates). Deterministic fields are re-checked against a fresh run by tools/numbers.py --fresh; timing fields are checked against their targets.",
+    }
+    (results / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    readme_path = ROOT / "README.md"
+    readme = readme_path.read_text()
+    if BEGIN not in readme:
+        raise SystemExit("README.md has no results block to rewrite")
+    head, rest = readme.split(BEGIN, 1)
+    readme_path.write_text(head + render(results) + rest.split(END, 1)[1])
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="The number gate.")
+    ap.add_argument("--fresh", action="store_true", help="also compare fresh build reports with the committed references")
+    ap.add_argument("--refresh", action="store_true", help="copy build reports into results/ and rewrite the README block")
+    args = ap.parse_args(argv)
+    results = ROOT / "results"
+
+    eco = economics()
+    sizes = proof_sizes()
+    report = {"schema": "anumati.numbers-report/0", **eco, "proof_size": sizes}
+    (ROOT / "build" / "numbers").mkdir(parents=True, exist_ok=True)
+    (ROOT / "build" / "numbers" / "report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+    for row in eco["rows"]:
+        note = f"  (amended: {row['amended_by']})" if "amended_by" in row else ""
+        print(f"{row['row']}: table {fmt(row['table'])}, table working {fmt(row['table_working'])}, as built {fmt(row['built'])}{note}")
+    print(f"proof size: {sizes['proofs']} proofs, worst {sizes['max_path_hashes']} hashes = {sizes['max_path_bytes']} B, every layer within ceil(log2 n)"
+          if not sizes["problems"] else f"proof size problems: {sizes['problems'][:3]}")
+
+    if args.refresh:
+        refresh(results, report)
+        print("results/ and the README block refreshed")
+
+    problems = eco["problems"] + sizes["problems"] + readme_checks(results)
+    if args.fresh:
+        problems += fresh_checks(results)
+    for p in problems:
+        print(f"FAIL {p}")
+    print("PASS" if not problems else f"FAIL ({len(problems)})")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

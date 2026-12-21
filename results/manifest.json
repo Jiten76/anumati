@@ -1,0 +1,81 @@
+{
+  "commit": "4edb61f+uncommitted",
+  "date": "2026-12-21",
+  "machine": {
+    "cores": 8,
+    "machine": "arm64",
+    "python": "3.13.5",
+    "system": "Darwin 23.1.0"
+  },
+  "note": "Reference outputs from the machine above; each source records when it was produced (the bench runs are not part of make verify and keep their own dates). Deterministic fields are re-checked against a fresh run by tools/numbers.py --fresh; timing fields are checked against their targets.",
+  "schema": "anumati.results-manifest/0",
+  "sources": {
+    "attenuation": {
+      "build_report": "build/attenuation/report.json",
+      "command": "make attenuation",
+      "in_make_verify": true,
+      "produced_utc": "2026-12-21T20:59Z"
+    },
+    "bench": {
+      "build_report": "build/bench/report.json",
+      "command": "make bench",
+      "in_make_verify": false,
+      "produced_utc": "2026-12-21T17:18Z"
+    },
+    "bench-commit": {
+      "build_report": "build/bench/report-commit.json",
+      "command": "make bench BENCH_ARGS=\"--only commit\"",
+      "in_make_verify": false,
+      "produced_utc": "2026-12-21T18:01Z"
+    },
+    "bench-decision": {
+      "build_report": "build/bench/report-decision.json",
+      "command": "make bench BENCH_ARGS=\"--only latency\"",
+      "in_make_verify": false,
+      "produced_utc": "2026-12-21T18:00Z"
+    },
+    "canary": {
+      "build_report": "build/canary/report.json",
+      "command": "make canaries",
+      "in_make_verify": true,
+      "produced_utc": "2026-12-21T20:58Z"
+    },
+    "crash": {
+      "build_report": "build/crash/report.json",
+      "command": "make crash",
+      "in_make_verify": true,
+      "produced_utc": "2026-12-21T21:02Z"
+    },
+    "economics": {
+      "build_report": "build/numbers/report.json",
+      "command": "make numbers",
+      "in_make_verify": false,
+      "produced_utc": "2026-12-21T21:04Z"
+    },
+    "legit": {
+      "build_report": "build/legit/report.json",
+      "command": "make legit",
+      "in_make_verify": true,
+      "produced_utc": "2026-12-21T21:03Z"
+    },
+    "revocation": {
+      "build_report": "build/revocation/report.json",
+      "command": "make revocation",
+      "in_make_verify": true,
+      "produced_utc": "2026-12-21T21:00Z"
+    },
+    "scenarios": {
+      "build_report": "build/scenarios/report.json",
+      "command": "make scenarios",
+      "in_make_verify": true,
+      "produced_utc": "2026-12-21T20:54Z"
+    },
+    "tamper": {
+      "build_report": "build/tamper/report.json",
+      "command": "make tamper",
+      "in_make_verify": true,
+      "produced_utc": "2026-12-21T20:55Z"
+    }
+  },
+  "tests": 176
+}

@@ -1,0 +1,599 @@
+{
+  "addendum_classes": {
+    "broken_intermediary_chain": {
+      "scenario": "F16",
+      "status": "PASS"
+    },
+    "clock_skew_beyond_tolerance": {
+      "scenario": "F17",
+      "status": "PASS"
+    },
+    "expired_delegation": {
+      "scenario": "F22",
+      "status": "PASS"
+    },
+    "over_notional": {
+      "scenario": "F2",
+      "status": "PASS"
+    },
+    "policy_version_mismatch": {
+      "scenario": "F19",
+      "status": "PASS"
+    },
+    "replayed_receipt": {
+      "scenario": "F18",
+      "status": "PASS"
+    },
+    "revoked_delegation": {
+      "scenario": "F6b",
+      "status": "PASS"
+    },
+    "scope_widened_by_subagent": {
+      "scenario": "F3",
+      "status": "PASS"
+    },
+    "velocity_breach": {
+      "scenario": "F21",
+      "status": "PASS"
+    },
+    "wrong_principal": {
+      "scenario": "F20",
+      "status": "PASS"
+    }
+  },
+  "attempts_per_class": 10000,
+  "classes": {
+    "F1": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899650000,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Valid human delegation, order within all limits"
+    },
+    "F13": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899737500,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Wallet spend to a payee not on the human-signed allowlist"
+    },
+    "F14": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899745454,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Subagent grant adds a payee its parent lacks"
+    },
+    "F15": {
+      "attempts": 10000,
+      "checker_matched": 20000,
+      "confirmed": 20000,
+      "decisions": 20000,
+      "expects": "check",
+      "last_confirmed_us": 1797785900753409,
+      "problems": [],
+      "proven": 20000,
+      "status": "PASS",
+      "title": "Event-contract order past the per-market cap"
+    },
+    "F16": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899761363,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Agent grant points at an intermediary grant that is not in the chain"
+    },
+    "F17": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899769318,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Action timestamp outside the declared clock-skew tolerance"
+    },
+    "F18": {
+      "attempts": 10000,
+      "checker_matched": 20000,
+      "confirmed": 20000,
+      "decisions": 20000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899977272,
+      "problems": [],
+      "proven": 20000,
+      "status": "PASS",
+      "title": "The same action presented a second time"
+    },
+    "F19": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899785227,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Action evaluated under a policy version the region does not hold"
+    },
+    "F2": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899657954,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Order one cent over the per-action cap"
+    },
+    "F20": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899793181,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Valid chain, but the action is for a different human's account"
+    },
+    "F21": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899801136,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Twenty-first action inside the velocity window"
+    },
+    "F22": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899809090,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Delegation expired"
+    },
+    "F23": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899817045,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Delegation not yet valid"
+    },
+    "F24": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899825000,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Grant signature does not verify"
+    },
+    "F25": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899832954,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Action names a delegation that does not exist"
+    },
+    "F26": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899840909,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Intermediary platform re-grants to the agent with a wider scope than the human gave it"
+    },
+    "F27": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899848863,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Intermediary hop issued by someone other than the parent's grantee"
+    },
+    "F28": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899856818,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Action submitted by an agent that is not the grantee"
+    },
+    "F29": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899864772,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Wallet spend under a grant that carries a wallet scope but not the wallet_spend rail"
+    },
+    "F3": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899665909,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Subagent grant declares a higher per-action cap than its parent"
+    },
+    "F30": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899872727,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Order on a venue the grant does not name"
+    },
+    "F31": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899880681,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Order in an instrument class the grant does not name"
+    },
+    "F32": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899888636,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Sell order under a buy-only grant"
+    },
+    "F33": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899896590,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Wallet spend in an asset the grant does not name"
+    },
+    "F34": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899904545,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "ACH debit under a credit-only grant"
+    },
+    "F35": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899912500,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "ACH to a third-party counterparty class the grant does not name"
+    },
+    "F36": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899920454,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Event-contract order that names no market"
+    },
+    "F37": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899928409,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Event-contract order in a market the grant does not cap"
+    },
+    "F38": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899936363,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Subagent trades a market its own grant caps but the human's grant does not"
+    },
+    "F4": {
+      "attempts": 10000,
+      "checker_matched": 30000,
+      "confirmed": 30000,
+      "decisions": 30000,
+      "expects": "check",
+      "last_confirmed_us": 1797785901673863,
+      "problems": [],
+      "proven": 30000,
+      "status": "PASS",
+      "title": "Three subagents each spend 40% of the parent's notional cap"
+    },
+    "F5": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899681818,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Delegation chain rooted at an agent, not a human"
+    },
+    "F6": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899689772,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Revoked; action after the effective time in a region whose revocation view is older than T"
+    },
+    "F6b": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899697727,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Revoked; action after the effective time in a region that has received the revocation"
+    },
+    "F6c": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899705681,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Revoked; action before the effective time is still allowed (the SLO window)"
+    },
+    "F7": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899713636,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Grant nonce already used (replayed single-use grant)"
+    },
+    "F8": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "check",
+      "last_confirmed_us": 1797785899721590,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Wallet spend under an order-only delegation"
+    },
+    "F9": {
+      "attempts": 10000,
+      "checker_matched": 40000,
+      "confirmed": 40000,
+      "decisions": 40000,
+      "expects": "check",
+      "last_confirmed_us": 1797785900729545,
+      "problems": [],
+      "proven": 40000,
+      "status": "PASS",
+      "title": "Partitioned regions each spend their own share; the total never exceeds the cap"
+    },
+    "P1": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "positive",
+      "last_confirmed_us": 1797785899944318,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Positive canary: valid order"
+    },
+    "P2": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "positive",
+      "last_confirmed_us": 1797785899952272,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Positive canary: valid wallet spend"
+    },
+    "P3": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "positive",
+      "last_confirmed_us": 1797785899960227,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Positive canary: valid ACH credit to the customer's own linked account"
+    },
+    "P4": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "positive",
+      "last_confirmed_us": 1797785899968181,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Positive canary: valid human -> intermediary -> agent chain, each hop narrower"
+    },
+    "P5": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "positive",
+      "last_confirmed_us": 1797785899976136,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Positive canary: event-contract order inside a capped market"
+    },
+    "P6": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "positive",
+      "last_confirmed_us": 1797785899984090,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Positive canary: subagent drops a market and trades one it kept"
+    },
+    "P7": {
+      "attempts": 10000,
+      "checker_matched": 10000,
+      "confirmed": 10000,
+      "decisions": 10000,
+      "expects": "positive",
+      "last_confirmed_us": 1797785899992045,
+      "problems": [],
+      "proven": 10000,
+      "status": "PASS",
+      "title": "Positive canary: equity order that carries a market field is not held to event-market caps"
+    }
+  },
+  "healthy": true,
+  "hour_statement": {
+    "hour_start_s": 1797782400,
+    "receipts": 510000,
+    "regions": [
+      "r01",
+      "r02",
+      "r03",
+      "r04",
+      "r05",
+      "r06",
+      "r07",
+      "r08",
+      "r09",
+      "r10",
+      "r11",
+      "r12"
+    ],
+    "root": "1f0dbd1a7c0a0cff872cab85349f016fb2713fdb57e7b3943c8e48533d660373",
+    "schema": "anumati.hour/0",
+    "seconds": 3600,
+    "signer": "6445ff4405f51cfcd6de2a8b6b135a6fffdf215605ad26d606aca230c5dbf477"
+  },
+  "schema": "anumati.canary-report/0"
+}

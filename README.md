@@ -1,0 +1,87 @@
+# Anumati
+
+**Before an AI agent moves money, check that a human said it could, and keep proof anyone can verify.**
+
+An agent asks to place an order, pay an invoice or send an ACH transfer. Anumati answers allow or deny in milliseconds, inline, before the money moves. It allows the action only if a chain of signed delegations leads back to a human, and every link in that chain permits it: the rail, the venue, the payee, the amount, the running totals, the time window, and whether anyone has revoked it.
+
+Every decision, allow or deny, becomes a receipt. Receipts go into Merkle trees, and the trees are signed once an hour. Anyone holding one receipt and its proof can check it offline, without our logs or our systems, and any edit to a receipt breaks the proof.
+
+Status: **milestone 1 of 6, local and offline.** Everything here runs on one machine on synthetic traffic. There are no live rail adapters yet; those are milestones 2 to 5, against public sandboxes and testnets only. Nothing here has run in production.
+
+## What it checks
+
+- **A human at the root.** A chain that starts with an agent is denied. Each subagent can only narrow what its parent holds: a wider cap, an extra payee or an extra market is denied (100,000 generated chains, zero violations).
+- **Limits as running totals.** Per-action caps, notional caps shared by every subagent under a parent, per-market caps for event contracts, velocity windows, and per-region shares, so each region can decide on its own, even when cut off from the others.
+- **Revocation that fails closed.** A revocation takes effect 2 seconds after it is issued in every region. A region that cannot prove its view is that fresh denies instead of guessing.
+- **No answer before it is on disk.** A region releases an answer only after the receipt is flushed to its log. Killing a node 200 times at random and exact points loses nothing and allows nothing twice.
+- **Continuous control testing.** Canary agents hold deliberately wrong delegations and must be denied with the right reason; valid ones must be allowed, so a checker that denies everything is caught too. Each verdict is confirmed from its proven receipt, not from the checker's word.
+
+## Results
+
+<!-- results:begin (tools/numbers.py --refresh writes this block) -->
+
+Reference run: commit `4edb61f+uncommitted`, 2026-12-21. Every number below is from a local harness on synthetic load, not production; the raw output for each row is committed under `results/`. Tests: **176 tests**.
+
+| Measure | Target | Measured | Hardware | Command | Raw output |
+|---|---|---|---|---|---|
+| Frozen scenarios (SPEC Part F) | all match | 51/51 steps | any | `make scenarios` | [scenarios.json](results/scenarios.json) |
+| False denies on the legitimate corpus | 0 | 0 of 88,837 actions (synthetic, generator seed 2026; 5,469 on an exact limit) | any | `make legit` | [legit.json](results/legit.json) |
+| Executed without a valid allow receipt | 0 | 0 of 88,837 (local simulated rail, synthetic, generator seed 2026) | any | `make legit` | [legit.json](results/legit.json) |
+| Canary detection, every class | 100%, at least 10,000 a class | 44 classes, 510,000/510,000 verdicts confirmed by proof | any | `make canaries` | [canary.json](results/canary.json) |
+| Attenuation: no grant chain wider than its parent | 0 violations in at least 100,000 chains | 0 in 100,000 | any | `make attenuation` | [attenuation.json](results/attenuation.json) |
+| Tamper: every one-bit change to a receipt, root or proof detected | 100% of at least 1,000,000 | 1,420,208/1,420,208 | any | `make tamper` | [tamper.json](results/tamper.json) |
+| Proof size | at most 32 x ceil(log2 n) B a layer | 704 B worst case in the frozen run | any | `make numbers` | [economics.json](results/economics.json) |
+| Unit economics match the SPEC table | every row | 6 rows, 2 amended by decision 0001 | any | `make numbers` | [economics.json](results/economics.json) |
+| Revocation visible in all 12 regions | p99 at most 2 s | p99 1,702.9 ms (baseline, simulated delays) | Apple M2, 8 cores | `make revocation` | [revocation.json](results/revocation.json) |
+| Allows after a revocation's effective time | 0 | 0 across baseline, partition and forged records | any | `make revocation` | [revocation.json](results/revocation.json) |
+| Crash: lost, doubled or over-limit decisions | 0 | 0 lost, 0 doubled, 0 over a limit in 201 kill -9 lives | Apple M2, 8 cores | `make crash` | [crash.json](results/crash.json) |
+| Single proof verification | p99 at most 1 ms | p99 1.1682 ms (not met on this run) | Apple M2, 8 cores | `make bench` | [bench.json](results/bench.json) |
+| Decision latency, sustained load, one node | p99 at most 5 ms, p99.9 at most 20 ms | p99 188.649 ms, p99.9 248.619 ms at 8,000/s offered, synthetic, bench seed 20261221 (not met: load average 9.42 during the run; a quiet run is pending) | Apple M2, 8 cores | `make bench BENCH_ARGS="--only latency"` | [bench-decision.json](results/bench-decision.json) |
+| Durable commit (decision plus full flush) | published, no target (decision 0006) | p99 118.557 ms at 2,000/s offered, synthetic, bench seed 20261221 | Apple M2, 8 cores | `make bench BENCH_ARGS="--only commit"` | [bench-commit.json](results/bench-commit.json) |
+| Durable decisions per node | measured and published | 4,223/s (synthetic, bench seed 20261221); the 50,000/s design assumption would need 12 such nodes (arithmetic, not measured) | Apple M2, 8 cores | `make bench` | [bench.json](results/bench.json) |
+| `make verify` on a clean clone | at most 10 minutes on a GitHub standard runner | not yet run on a runner (needs the first push) |  | `make verify` |  |
+
+<!-- results:end -->
+
+The number gate (`make numbers`) fails if this table drifts from the committed outputs, if the test count above is not the live count, or if the SPEC's unit-economics arithmetic does not match what the build computes.
+
+## Check it yourself
+
+```bash
+git clone <this repository> && cd anumati
+python3 -m venv .venv && . .venv/bin/activate && pip install -e '.[dev]'
+make verify
+```
+
+`make verify` needs no network and no keys once installed. It reruns every frozen scenario, rebuilds every tree and proof, flips over a million single bits in the committed receipts, roots and proofs, runs the canaries, the attenuation properties, the twelve-region revocation harness, the crash harness and the legitimate corpus, then the tests. [docs/reperform.md](docs/reperform.md) walks through each step and what to look for.
+
+## How it is held honest
+
+- **Expectations frozen first.** The expected verdict for every scenario was committed and sealed in a signed tag before the checker was written. Later additions say when and why ([docs/decisions](docs/decisions)).
+- **Every harness is shown to fail.** Each one has a switch that turns off one safeguard (the revocation watermark, the record signature, the write-ahead order, recovery, one microsecond of the skew rule), and the harness must then report failures. A test that cannot fail proves nothing.
+- **No model in the decision.** The allow/deny path is plain code; a test fails if anything in it imports a language-model client.
+- **Synthetic is labeled.** Every rate shown here says synthetic and names its seed.
+
+## Honest limits
+
+- A reference build on synthetic load. It shows the design and the unit economics, not production operation.
+- Tamper evidence to outsiders is hour-level (the signed hour); inside, each second is committed.
+- Fail-closed revocation trades availability for correctness while a region lags. That is a choice.
+- The checker is only as good as the delegation signing keys. Key custody is out of scope.
+- The decision-latency target is not yet met on the reference laptop, which was under heavy load from other work during every run so far. A quiet run is pending.
+- A process kill cannot show what a power cut does to the disk. That test is not built yet ([docs/durability.md](docs/durability.md)).
+- The second line (Yukti, Sakshi and Pramana) is meant to consume these receipts and not take them on trust. That handoff is milestone 6.
+
+## Where things are
+
+| | |
+|---|---|
+| Design and frozen expectations | [SPEC.md](SPEC.md), [frozen/](frozen) |
+| Decisions | [docs/decisions/](docs/decisions) |
+| Receipt and proof encoding | [docs/receipt-encoding.md](docs/receipt-encoding.md) |
+| Revocation protocol | [docs/revocation.md](docs/revocation.md) |
+| Durability and the crash harness | [docs/durability.md](docs/durability.md) |
+| Benchmarks | [docs/benchmarks.md](docs/benchmarks.md) |
+| Gateway contract | [docs/gateway-contract.md](docs/gateway-contract.md) |
+
+Author: Jitendraa Joshii. License: Apache-2.0.

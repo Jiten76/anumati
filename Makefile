@@ -1,7 +1,7 @@
 # Anumati. Standard library plus pytest; no network needed.
 PY ?= python3
 
-.PHONY: test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract bench verify
+.PHONY: test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench verify
 
 test:
 	$(PY) -m pytest -q
@@ -10,7 +10,7 @@ freeze-check:
 	$(PY) -I tools/freeze.py --check
 
 scenarios:
-	PYTHONPATH=src $(PY) -m anumati.harness
+	PYTHONPATH=src $(PY) -m anumati.harness --report build/scenarios/report.json
 
 # Build the trees and the signed hour over every frozen receipt, then check every
 # proof with the self-contained verifier (python -I: it cannot import the package).
@@ -56,6 +56,25 @@ crash:
 contract:
 	@PYTHONPATH=src $(PY) -m anumati.contract --check
 
+# Addendum correctness: false denies on the legitimate corpus, exactly 0. A seeded,
+# byte-replayable corpus (synthetic: market open overlapping a crypto spike, 50,000/s
+# simulated peak, subagent bursts, skewed regions, a feed stall, a revocation storm),
+# about 15% of it sitting exactly on a limit, decided by the real check() in all
+# twelve regions, every receipt proven by the standalone verifier. Fails on any deny,
+# an edge tag that is not exact, or a rail execution without a proven allow.
+# Report: build/legit/report.json
+LEGIT_ARGS ?=
+legit:
+	@mkdir -p build/legit
+	@PYTHONPATH=src $(PY) -m anumati.generator $(LEGIT_ARGS) > build/legit/run.log; s=$$?; cat build/legit/run.log; exit $$s
+
+# SPEC G6 and G13, addendum reperformance: the unit-economics table recomputed from
+# the build, proof sizes against 32 x ceil(log2 n), the README results block against
+# the committed outputs in results/, the README test count against pytest, and every
+# deterministic number in results/ against this run's reports. tools/numbers.py
+numbers:
+	@PYTHONPATH=src $(PY) tools/numbers.py --fresh
+
 # Addendum performance measures and SPEC B3, local harness only: decision
 # latency at sustained load (open loop, every core), per-node throughput,
 # cold single-proof verification and tree build, every decision flushed to its
@@ -77,8 +96,8 @@ attenuation:
 	@mkdir -p build/attenuation
 	@PYTHONPATH=src $(PY) tools/attenuation.py > build/attenuation/run.log; s=$$?; grep -E "chains \(|^P[1-4] |note" build/attenuation/run.log; exit $$s
 
-# Grows with each M1 step. Today: the lock check, every frozen scenario through
-# the real checker, the evidence trees with offline proof checks, the tamper
-# sweep, the canary suite, the attenuation properties, the twelve-region
-# revocation harness, the crash harness, the gateway contract, and the tests.
-verify: freeze-check scenarios evidence tamper canaries attenuation revocation crash contract test
+# Everything in M1: the lock check, every frozen scenario through the real checker,
+# the evidence trees with offline proof checks, the tamper sweep, the canary suite,
+# the attenuation properties, the twelve-region revocation harness, the crash
+# harness, the gateway contract, the legitimate corpus, the number gate, the tests.
+verify: freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers test

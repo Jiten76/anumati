@@ -1,0 +1,83 @@
+# Reperform it yourself
+
+This page takes you from a fresh clone to every M1 number rechecked on your own machine, trusting nothing in this repository but the code you can read. It is Tier A of the addendum: offline replay, nothing to sign up for. Tiers B (a public testnet) and C (free sandbox accounts) arrive with milestones 2 to 5 and are not available yet.
+
+Everything here is a local harness on synthetic load. No number on this page or in the README is a production measurement.
+
+## 1. Install (the only step that needs the network)
+
+You need Python 3.11 or newer, `make` and `git`.
+
+```bash
+git clone <this repository> && cd anumati
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e '.[dev]'
+```
+
+That installs the one runtime dependency (`cryptography`, for Ed25519) and `pytest`. From here on nothing touches the network, and nothing needs a key: the harness generates its own signing keys from a published seed, and the one public key you verify against is committed in `keys/hour-signer.json`.
+
+## 2. Run everything
+
+```bash
+make verify
+```
+
+It stops at the first failure. Each step writes a report to `build/<step>/report.json`; the README links the committed copy of each from the reference run in `results/`.
+
+| Step | What it recomputes | Look for | Fails if |
+|---|---|---|---|
+| `freeze-check` | the hashes of the frozen policy and expected outcomes | `lock matches 2 frozen file(s)` | a frozen file changed without a new lock |
+| `scenarios` | every frozen scenario (SPEC Part F) through the real checker | `51/51 steps match` | any verdict or reason code differs |
+| `evidence` | every receipt's leaf hash, the region, cross-region and hour trees, the signed hour, then every proof with the self-contained verifier (`python -I`, so it cannot import the package) | `51/51 proofs verify` | any proof fails |
+| `tamper` | flips every bit of every byte of every proof, one at a time, through the verifier | `0 survived` | any change still verifies, or fewer than 1,000,000 mutations |
+| `canaries` | 44 canary classes, 10,000 renamed attempts each, each verdict confirmed from its proven receipt | `healthy` | any class misses its expected verdict or proof |
+| `attenuation` | 100,000 generated delegation chains against four properties written from the SPEC text | `0 violations` | any chain wider than its parent is allowed |
+| `revocation` | twelve region processes, revocations over a published delay distribution, a partition, forged records | `0 violations` in all three scenarios | any allow after a revocation's effective time, or baseline p99 over 2 s |
+| `crash` | 200 lives of a node ended by `kill -9`, then an audit of the log against every answer the callers got | all zeros | a lost answer, a double allow, an exceeded limit, a reused nonce, a replay that differs |
+| `contract` | the gateway contract cases through the real checker and durable log | `PASS` | the output differs from `contract/gateway-contract.json` |
+| `legit` | a seeded legitimate corpus (synthetic, generator seed 2026), decided in all twelve regions, every receipt proven | `false denies 0`, `PASS` | any deny, an edge tag that is not exact, a rail execution without a proven allow |
+| `numbers` | the SPEC unit-economics table, proof sizes, the README table and test count, and every deterministic number in `results/` against this run | `PASS` | any drift |
+| `test` | the unit and property tests | all passed | any failure |
+
+On the reference laptop the whole run takes about ten minutes; the slowest steps are the crash harness, the revocation harness and the legitimate corpus.
+
+## 3. Check one decision by hand
+
+Pick any receipt and verify its proof with nothing but the verifier and the committed public key:
+
+```bash
+head -1 build/evidence/proofs.jsonl > /tmp/one.jsonl
+python3 -I src/anumati/verify.py /tmp/one.jsonl --key keys/hour-signer.json
+```
+
+Now change one character of the receipt (an amount, a reason code, a timestamp) in `/tmp/one.jsonl` with any editor and run it again. It fails, and says which check broke.
+
+## 4. Make each harness fail on purpose
+
+A check that cannot fail proves nothing. Each harness has a switch that removes one safeguard; each of these runs must end in `FAIL`:
+
+```bash
+PYTHONPATH=src python3 -m anumati.crash --weaken ack-before-write   # answers before writing: lost answers
+PYTHONPATH=src python3 -m anumati.crash --weaken no-recovery        # restarts with empty state: double allows, exceeded limits
+PYTHONPATH=src python3 -m anumati.generator --weaken skew-1us       # skew rule one microsecond tighter: false denies
+PYTHONPATH=src python3 -m anumati.generator --weaken slo-1us        # T one microsecond shorter: false denies
+PYTHONPATH=src python3 -m anumati.generator --weaken deny-all       # a checker that denies everything (SPEC F12)
+```
+
+The revocation harness takes `--weaken` too (watermark, contiguity, signature); see `docs/revocation.md`.
+
+## 5. Compare with the reference run
+
+```bash
+PYTHONPATH=src python3 tools/numbers.py --fresh
+```
+
+Fields that are deterministic (the corpus hash, the receipts digest, canary counts and the signed canary hour, attenuation statistics, tamper counts) must match the committed reference exactly on any machine. Timing fields (revocation visibility, crash counts) vary by machine and are checked against their targets instead.
+
+## What this does not cover
+
+- Performance numbers come from `make bench`, which is not part of `make verify`: tail latency needs a quiet machine. `docs/benchmarks.md` has the method; the README shows the reference run, its load average and whether it met the target.
+- A process kill does not show what a power cut does to the disk (`docs/durability.md`).
+- Live sandboxes and testnets (Tiers B and C) are milestones 2 to 5.
+
+If a step fails on your machine, the report under `build/` says which check and which item. Please report it with that file.

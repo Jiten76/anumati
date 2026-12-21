@@ -186,6 +186,8 @@ Honest note: a second root is committed within a second but only becomes **tampe
 
 Raw logs can then age out on normal retention. The proof does not depend on them. `⊨ bench_economics_matches_table` fails if any computed row drifts from the sealed table (same idea as the portfolio's number gates).
 
+> **As built (M1):** `tools/numbers.py`, run by `make numbers` inside `make verify`. Each row is recomputed twice: from the table's own working, and from the build (real trees of 50,000, 12 and 3,600 leaves; the signed hour statements in `build/evidence`). Two rows differ from the table above because decision 0001 C6 changed the design after it was written, and the gate accepts them only with that decision named and the build's value matching: **signatures per day are 24** (one signed hour statement covers all twelve regions), and **the full proof is 1,024 B** (the cross-region layer adds ceil(log2 12) = 4 hashes: 16 + 4 + 12 = 32). The table is kept as written.
+
 ---
 
 ## Part D: the 1.5 line, continuous control testing
@@ -267,6 +269,8 @@ F36 to F38 and positive P5 (an order inside a capped market) came in frozen revi
 
 Emits agents, delegations and actions shaped like an equity market open overlapping a crypto volatility spike: a load ramp to 50,000/s, subagent spawn bursts, 12 regions with skewed traffic, revocation storms, partitions. Seeded and replayable. Every page or README that shows a scale number labels it "synthetic, generator seed N". `⊨ test_generator_replay_is_byte_identical`
 
+> **As built (M1):** `src/anumati/generator.py`, run by `make legit` inside `make verify`. The corpus is legitimate by construction: the generator plans each grant's actions and then sizes the grant to fit, so it never asks the checker what is allowed. About 15% of families sit exactly on every limit (caps and shares spent to the unit, velocity filled to the maximum, first action at `not_before`, last one microsecond before `expires`, client time exactly the skew tolerance away, a revocation taking effect one microsecond after the last action, an action at exactly watermark + T in a region whose feed stalled), and every such tag is re-checked by arithmetic on the grant bodies. The run fails on any deny (the addendum's "false denies on the legitimate corpus: 0"). A partition that outlasts T is not legitimate traffic (fail closed denies it by design); it is exercised by `make revocation`. Weakening the skew rule or T by one microsecond, or patching the checker to deny everything, makes the run fail.
+
 ---
 
 ## Regulatory hooks (to verify before citing; no compliance claims)
@@ -308,6 +312,8 @@ Found by reading the current snapshot gate. Recommended for this repo from day o
 - **T2. Secret patterns, not just terms.** Add a pattern scan for private-key headers, 12-digit AWS account IDs in ARNs and ECR URLs, cloud load-balancer hostnames and `.env` files. The EAP tree had all of these.
 - **T3. Scan names and the message too.** The term grep reads file contents only. Also scan file and folder names and the release commit message.
 - **T4. A denylist self-test.** A test plants each term class in a temporary tree and asserts the gate blocks it, so the gate cannot silently stop working.
+
+> **As built (M1):** `tools/publish_gate.py` (T1 to T3, G3, G14) and `tools/make-public-snapshot.sh` (G1, G2, G8), with the self-test in `tests/test_publish_gate.py` (T4). The gate never prints a term, only its position in the denylist. T2 also covers access-key IDs and absolute home-directory paths. The snapshot script never pushes: with `PUBLIC_PUSH_OK=1` it prints the commands for the owner. G6 and G13 are `tools/numbers.py`; the CI job is `.github/workflows/ci.yml` (not yet run: it needs the first push). G7 (release consistency), G10 (facts workflow) and G12 (ruff and `mypy --strict`) are not built in M1.
 
 ## Honest limits (README, verbatim intent)
 

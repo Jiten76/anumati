@@ -1,0 +1,37 @@
+# Addendum "Reperformance": on a clean clone, make verify runs offline with no keys and
+# finishes in 10 minutes or less on a GitHub Actions standard runner; CI reruns every
+# README number on every push and fails on drift (make numbers is part of make verify).
+name: verify
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install (the only networked step)
+        run: python -m pip install -e '.[dev]'
+      - name: make verify, timed against the 10-minute target
+        run: |
+          start=$(date +%s)
+          make verify
+          took=$(( $(date +%s) - start ))
+          echo "make verify took ${took}s"
+          echo "make verify took ${took}s on $(nproc) cores" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$took" -gt 600 ]; then echo "over the 10-minute target"; exit 1; fi
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-reports
+          path: build/*/report.json

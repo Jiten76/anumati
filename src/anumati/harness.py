@@ -189,6 +189,7 @@ def main(argv: list[str] | None = None) -> int:
 
     ap = argparse.ArgumentParser(description="Run the frozen scenarios through the checker.")
     ap.add_argument("--evidence", metavar="DIR", help="also build the trees, sign the hour and write proofs to DIR")
+    ap.add_argument("--report", metavar="PATH", help="also write a JSON summary (steps, matches, scenarios) to PATH")
     args = ap.parse_args(argv)
     outcomes = run_all()
     bad = [o for o in outcomes if not o.matches]
@@ -196,6 +197,13 @@ def main(argv: list[str] | None = None) -> int:
         mark = "ok  " if o.matches else "FAIL"
         print(f"{mark} {o.scenario:<4} step {o.step}: expected {o.expected[0]}/{o.expected[1]}, got {o.got[0]}/{o.got[1]}  {o.result.detail}")
     print(f"\n{len(outcomes) - len(bad)}/{len(outcomes)} steps match the frozen expectations")
+    if args.report:
+        import json
+
+        rep = {"schema": "anumati.scenarios-report/0", "steps": len(outcomes), "matches": len(outcomes) - len(bad),
+               "scenarios": len({o.scenario for o in outcomes}), "mismatches": [f"{o.scenario} step {o.step}" for o in bad]}
+        Path(args.report).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.report).write_text(json.dumps(rep, indent=2, sort_keys=True) + "\n")
     if args.evidence:
         hours = write_evidence(outcomes, Path(args.evidence))
         n = sum(len(h.proofs) for h in hours)
