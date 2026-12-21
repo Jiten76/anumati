@@ -18,7 +18,8 @@ executable from Anumati's side:
 
 The cases cover what the gateway is responsible for: the fields it builds, the
 null grant, market scope, its clock, the policy version, and above all retries.
-The retry rules (interface v0.2.2, proposed 2026-12-21, owner approval pending):
+The retry rules (gateway interface section 9, "Proposed for money-moving calls", no
+version assigned; proposed 2026-12-21, owner approval pending):
 
 * one ``action_id`` per money-moving call for its whole life, derived from the
   authenticated principal and the agent's idempotency key (``derive_action_id``);
@@ -166,7 +167,7 @@ def build() -> dict[str, Any]:
     return {
         "schema": SCHEMA,
         "about": "What Anumati promises a gateway, generated from the real check() and durable log. Synthetic keys and clock.",
-        "interface": "reference-stack docs/gateway-interface.md v0.2.2 (proposed 2026-12-21; owner approval pending on both sides)",
+        "interface": "reference-stack docs/gateway-interface.md: section 2 as built (v0.2.2 on that side); the retry rules are its section 9, proposed for money-moving calls, no version assigned, owner approval pending on both sides",
         "policy_ref": out_cases[0]["receipt"]["policy_ref"],
         "region": REGION,
         "fields": {"region": "selects which region's decider receives the call (one decider per region); it is not a field of the action",

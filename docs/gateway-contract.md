@@ -23,7 +23,8 @@ from here: its session wires the file into its tests.
   decider and is not an action field);
 - the deny reasons for the gateway's fields: per-action cap, null grant, uncapped or
   missing market, wrong principal account, clock skew, policy version;
-- the retry rules (interface v0.2.2, proposed, owner approval pending):
+- the retry rules (gateway interface section 9, proposed for money-moving calls,
+  no version assigned, owner approval pending):
   - `action_id` is derived from the authenticated principal and the agent's
     idempotency key (64 lowercase hex, with vectors);
   - the same id after an allow, or after a deny, is `replayed`;
