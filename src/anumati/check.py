@@ -39,6 +39,7 @@ the total under the cap when regions cannot talk to each other.
 
 from __future__ import annotations
 
+from bisect import bisect_right, insort
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -88,6 +89,42 @@ class RegionState:
     nonce_bindings: dict[str, str] = field(default_factory=dict)  # nonce -> grant hash
     decided_action_ids: set[str] = field(default_factory=set)
     ledger: list[SpendEntry] = field(default_factory=list)
+    _index: SpendIndex = field(default_factory=lambda: SpendIndex(), repr=False, compare=False)
+
+    def spend(self) -> SpendIndex:
+        """The ledger's per-grant totals, brought up to date with any newly appended entries."""
+        self._index.sync(self.ledger)
+        return self._index
+
+
+class SpendIndex:
+    """Per-grant running totals over an append-only ledger.
+
+    A cache, not state: every number here is a sum or count over ``ledger`` and
+    can be rebuilt from it. It answers the three questions check() asks without
+    scanning the ledger: total spend under a grant, spend under a grant in one
+    market, and how many actions under a grant fall after a given time.
+    """
+
+    def __init__(self) -> None:
+        self.indexed = 0
+        self.spent: dict[str, int] = {}
+        self.market_spent: dict[tuple[str, str], int] = {}
+        self.times: dict[str, list[int]] = {}
+
+    def sync(self, ledger: list[SpendEntry]) -> None:
+        for e in ledger[self.indexed:]:
+            for g in set(e.chain):
+                self.spent[g] = self.spent.get(g, 0) + e.amount_minor
+                if e.market is not None:
+                    k = (g, e.market)
+                    self.market_spent[k] = self.market_spent.get(k, 0) + e.amount_minor
+                insort(self.times.setdefault(g, []), e.at_us)
+        self.indexed = len(ledger)
+
+    def count_after(self, grant_hash: str, since_us: int) -> int:
+        ts = self.times.get(grant_hash, [])
+        return len(ts) - bisect_right(ts, since_us)
 
 
 @dataclass(frozen=True)
@@ -104,10 +141,6 @@ class CheckResult:
 
 def _deny(reason: ReasonCode, chain: list[Grant], detail: str) -> CheckResult:
     return CheckResult(Decision.DENY, reason, tuple(chain), detail)
-
-
-def _in_subtree(entry: SpendEntry, grant_hash: str) -> bool:
-    return grant_hash in entry.chain
 
 
 def check(action: Mapping[str, Any], now_us: int, state: RegionState, registry: Registry, policy: Policy) -> CheckResult:
@@ -207,31 +240,32 @@ def check(action: Mapping[str, Any], now_us: int, state: RegionState, registry: 
     if any(amount > g.body["limits"]["per_action_cap_minor"] for g in chain):
         return _deny(ReasonCode.OVER_NOTIONAL, chain, "over the per-action cap")
 
+    spend = state.spend()
     market = action.get("market") if action.get("instrument_class") == "event_contract" else None  # caps are for event contracts (A6)
     if market is not None:
         for g in chain:
             cap = g.body["scope"].get(rail, {}).get("market_caps_minor", {}).get(market)
             if cap is not None:
-                held = sum(e.amount_minor for e in state.ledger if e.market == market and _in_subtree(e, g.grant_hash))
+                held = spend.market_spent.get((g.grant_hash, market), 0)
                 if held + amount > cap:
                     return _deny(ReasonCode.OVER_MARKET_CAP, chain, f"market {market} cap {cap}")
 
     for g in chain:
         v = g.body["limits"]["velocity"]
         since = now_us - v["per_seconds"] * 1_000_000
-        count = sum(1 for e in state.ledger if e.at_us > since and _in_subtree(e, g.grant_hash))
+        count = spend.count_after(g.grant_hash, since)
         if count >= v["max_actions"]:
             return _deny(ReasonCode.VELOCITY, chain, f"{count} actions in {v['per_seconds']} s")
 
     for g in chain:
-        spent = sum(e.amount_minor for e in state.ledger if _in_subtree(e, g.grant_hash))
+        spent = spend.spent.get(g.grant_hash, 0)
         if spent + amount > g.body["limits"]["notional_cap_minor"]:
             reason = ReasonCode.OVER_NOTIONAL if g is leaf_g else ReasonCode.ANCESTOR_CAP_EXHAUSTED
             return _deny(reason, chain, f"notional cap of grant to {g.grantee}")
 
     for g in chain:
         share = g.body["region_shares_minor"].get(state.region, 0)
-        spent = sum(e.amount_minor for e in state.ledger if _in_subtree(e, g.grant_hash))
+        spent = spend.spent.get(g.grant_hash, 0)
         if spent + amount > share:
             return _deny(ReasonCode.REGION_SHARE_EXHAUSTED, chain, f"{state.region} share {share}")
 

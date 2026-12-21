@@ -1,7 +1,7 @@
 # Anumati. Standard library plus pytest; no network needed.
 PY ?= python3
 
-.PHONY: test freeze-check scenarios evidence tamper canaries attenuation revocation verify
+.PHONY: test freeze-check scenarios evidence tamper canaries attenuation revocation bench verify
 
 test:
 	$(PY) -m pytest -q
@@ -37,6 +37,15 @@ CANARY_ARGS ?=
 revocation:
 	@mkdir -p build/revocation
 	@PYTHONPATH=src $(PY) -m anumati.regions > build/revocation/run.log; s=$$?; cat build/revocation/run.log; exit $$s
+
+# Addendum performance measures and SPEC B3, local harness only: decision
+# latency at sustained load (open loop, every core), per-node throughput,
+# cold single-proof verification and tree build. Fails if a measured number
+# misses its frozen target. Not yet part of verify: tail latency needs a quiet
+# machine (docs/benchmarks.md). Report: build/bench/report.json
+bench:
+	@mkdir -p build/bench
+	@PYTHONPATH=src $(PY) -m anumati.bench $(BENCH_ARGS) > build/bench/run.log; s=$$?; cat build/bench/run.log; exit $$s
 
 canaries:
 	@mkdir -p build/canary

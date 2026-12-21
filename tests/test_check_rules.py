@@ -103,3 +103,26 @@ def test_event_contract_with_no_market_says_so() -> None:
     # the explicit rule exists for a clear reason, pinned here by its text.
     reason, detail = _run("F36")
     assert reason is ReasonCode.SCOPE_NOT_GRANTED and "names no market" in detail
+
+
+def test_spend_index_matches_a_full_ledger_scan() -> None:
+    """The per-grant index is a cache over the ledger: same answers as scanning it, in any append order."""
+    import random as _r
+
+    from anumati.check import RegionState, SpendEntry
+
+    rng = _r.Random(5)
+    grants = [f"{i:064x}" for i in range(6)]
+    st = RegionState(region="r01", policy_versions={"p1"}, revocation_watermark_us=0)
+    for step in range(400):
+        chain = tuple(grants[: rng.randint(1, 4)]) if rng.random() < 0.8 else (grants[4], grants[5])
+        st.ledger.append(SpendEntry(chain, rng.randrange(0, 10_000), rng.randrange(1, 500), rng.choice([None, "MKT-A", "MKT-B"])))
+        if step % 37:
+            continue
+        idx = st.spend()
+        for g in grants:
+            assert idx.spent.get(g, 0) == sum(e.amount_minor for e in st.ledger if g in e.chain)
+            for m in ("MKT-A", "MKT-B"):
+                assert idx.market_spent.get((g, m), 0) == sum(e.amount_minor for e in st.ledger if g in e.chain and e.market == m)
+            for since in (-1, 0, 2500, 5000, 9999):
+                assert idx.count_after(g, since) == sum(1 for e in st.ledger if g in e.chain and e.at_us > since)
