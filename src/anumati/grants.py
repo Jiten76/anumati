@@ -17,6 +17,7 @@ the recordings. A real deployment would hold keys elsewhere (out of scope).
 
 from __future__ import annotations
 
+import copy
 import functools
 import hashlib
 from collections.abc import Mapping
@@ -59,9 +60,17 @@ class Grant:
     body: Mapping[str, Any]
     signature: bytes
 
+    def __post_init__(self) -> None:
+        # The grant keeps its own copy of the body, so a caller who later edits the
+        # dict it passed in cannot change the grant, and the identity hash is
+        # computed once. Recomputing it on every read made each ledger scan in
+        # check() re-hash the grant per ledger entry (found by the revocation harness).
+        object.__setattr__(self, "body", copy.deepcopy(dict(self.body)))
+        object.__setattr__(self, "_hash", leaf_hash(self.body))
+
     @property
     def grant_hash(self) -> str:
-        return leaf_hash(dict(self.body))
+        return self._hash  # type: ignore[attr-defined, no-any-return]
 
     @property
     def grantor(self) -> str:

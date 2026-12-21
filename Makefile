@@ -1,7 +1,7 @@
 # Anumati. Standard library plus pytest; no network needed.
 PY ?= python3
 
-.PHONY: test freeze-check scenarios evidence tamper canaries attenuation verify
+.PHONY: test freeze-check scenarios evidence tamper canaries attenuation revocation verify
 
 test:
 	$(PY) -m pytest -q
@@ -30,6 +30,14 @@ tamper: evidence
 # attempts each (the frozen local target), every verdict confirmed by its
 # inclusion proof. Fails unless every class passes. Report: build/canary/report.json
 CANARY_ARGS ?=
+# SPEC B6 to B8 and the addendum's revocation rule: twelve region processes,
+# the published delay distribution, a partition and forged records. Fails on
+# any allow after a revocation's effective time, or a p99 visibility over 2 s
+# in the baseline. Report: build/revocation/report.json
+revocation:
+	@mkdir -p build/revocation
+	@PYTHONPATH=src $(PY) -m anumati.regions > build/revocation/run.log; s=$$?; cat build/revocation/run.log; exit $$s
+
 canaries:
 	@mkdir -p build/canary
 	@PYTHONPATH=src $(PY) -m anumati.canary $(CANARY_ARGS) > build/canary/run.log; s=$$?; tail -2 build/canary/run.log; exit $$s
@@ -43,5 +51,6 @@ attenuation:
 
 # Grows with each M1 step. Today: the lock check, every frozen scenario through
 # the real checker, the evidence trees with offline proof checks, the tamper
-# sweep, the canary suite, the attenuation properties, and the tests.
-verify: freeze-check scenarios evidence tamper canaries attenuation test
+# sweep, the canary suite, the attenuation properties, the twelve-region
+# revocation harness, and the tests.
+verify: freeze-check scenarios evidence tamper canaries attenuation revocation test

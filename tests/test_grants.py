@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 
+from anumati.canonical import leaf_hash
 from anumati.grants import Grant, Registry, harness_private_key, sign_grant, signature_ok
 
 BODY = {
@@ -53,3 +54,12 @@ def test_chain_walk_detects_missing_parent_and_loops() -> None:
     chain, ok = reg.chain("e" * 64)
     assert not ok
     del looped
+
+
+def test_grant_owns_its_body() -> None:
+    # The identity hash is computed once, so the grant must not share the caller's dict.
+    body = dict(BODY, nonce="own")
+    g = Grant(body=body, signature=b"")
+    h = g.grant_hash
+    body["nonce"] = "changed"
+    assert g.body["nonce"] == "own" and g.grant_hash == h == leaf_hash(dict(g.body))
