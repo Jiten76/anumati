@@ -23,10 +23,16 @@ with every allow for the whole run.
 
 Measures (targets from frozen/policy.json):
 
-* latency: open loop. Each worker gets Poisson arrivals at a fixed rate, all
-  workers at once, so the node runs at sustained load. Latency is completion
-  minus *scheduled* arrival, so time spent queued behind a slow decision counts.
-  Targets: p99 <= decision_p99_ms, p99.9 <= decision_p999_ms.
+* latency (the decision, owner decision 2026-12-21 to split B3): open loop.
+  Each worker gets Poisson arrivals at a fixed rate, all workers at once, so the
+  node runs at sustained load. Latency is completion minus *scheduled* arrival,
+  so time spent queued behind a slow decision counts. A decision here is check,
+  seal, log append and state update, without the flush. Targets: p99 <=
+  decision_p99_ms, p99.9 <= decision_p999_ms.
+* commit (the durable commit, published, no frozen target): the same open loop
+  with every answer held until its full flush, at several offered loads, so the
+  report shows where durable latency bends. It is the budget a caller must allow
+  on top of the decision on the machine named in the report.
 * throughput: closed loop, every worker deciding as fast as it can. Published,
   with no target; the 50,000/s peak is a design assumption, never a measurement.
 * proof_verify: one region-second of 50,000 receipts closed into a signed hour;
@@ -352,7 +358,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--rate", type=float, default=1000, help="open-loop arrivals per second per worker")
     ap.add_argument("--gc", choices=["default", "freeze"], default="default")
     ap.add_argument("--flush", choices=["full", "os", "none"], default="full", help="full is the real thing; os and none only show what the flush costs")
-    ap.add_argument("--only", choices=["latency", "throughput", "proof", "tree"])
+    ap.add_argument("--only", choices=["latency", "commit", "throughput", "proof", "tree"])
+    ap.add_argument("--commit-rates", default="25,50,125,250", help="per-worker offered rates for the durable commit curve")
     ap.add_argument("--report", default="build/bench/report.json")
     args = ap.parse_args(argv)
     pol, _ = load_frozen()
@@ -374,17 +381,25 @@ def main(argv: list[str] | None = None) -> int:
               f"{th['flushes_per_s_node']} flushes/s); "
               f"{th['nodes_for_50000_per_s']} such nodes for the 50,000/s design peak (arithmetic, not measured)")
     if args.only in (None, "latency"):
-        la = out["latency"] = bench_latency(args.workers, args.rate, args.seconds, args.gc, args.flush)
-        print(f"latency at {la['offered_per_s']:.0f}/s offered, flush {la['flush']} ({la['workers']} x {la['rate_per_worker']:.0f}/s, open loop, {la['decisions']} decisions, "
-              f"mean batch {la['batch_size_mean']}, batch service p50 {la['batch_service_ms']['p50']} ms p99 {la['batch_service_ms']['p99']} ms): "
+        la = out["latency"] = bench_latency(args.workers, args.rate, args.seconds, args.gc, "none")
+        la["measures"] = "the decision: check, seal, log append, state update; the flush is the commit, measured separately"
+        print(f"decision latency at {la['offered_per_s']:.0f}/s offered ({la['workers']} x {la['rate_per_worker']:.0f}/s, open loop, {la['decisions']} decisions, no flush): "
               f"p50 {la['p50_ms']} ms, p99 {la['p99_ms']} ms, p99.9 {la['p999_ms']} ms, max {la['max_ms']} ms; "
               f"targets p99 <= {tg['decision_p99_ms']}, p99.9 <= {tg['decision_p999_ms']}")
-        if args.flush != "full":
-            print(f"note: flush {args.flush} is not durable; this latency run does not gate")
-        elif la["p99_ms"] > tg["decision_p99_ms"]:
+        if la["p99_ms"] > tg["decision_p99_ms"]:
             problems.append(f"decision p99 {la['p99_ms']} ms over {tg['decision_p99_ms']} ms")
-        if args.flush == "full" and la["p999_ms"] > tg["decision_p999_ms"]:
+        if la["p999_ms"] > tg["decision_p999_ms"]:
             problems.append(f"decision p99.9 {la['p999_ms']} ms over {tg['decision_p999_ms']} ms")
+    if args.only in (None, "commit"):
+        curve = []
+        for r in [float(x) for x in args.commit_rates.split(",")]:
+            c = bench_latency(args.workers, r, max(5.0, args.seconds / 2), args.gc, args.flush)
+            curve.append({k: c[k] for k in ("flush", "offered_per_s", "decisions", "p50_ms", "p99_ms", "p999_ms", "max_ms",
+                                            "batch_size_mean", "batch_service_ms")})
+            print(f"durable commit at {c['offered_per_s']:.0f}/s offered, flush {c['flush']}: answer p50 {c['p50_ms']} ms, p99 {c['p99_ms']} ms, "
+                  f"p99.9 {c['p999_ms']} ms (mean batch {c['batch_size_mean']}, batch service p99 {c['batch_service_ms']['p99']} ms); published, no target")
+        out["commit"] = {"measures": "decision plus the full flush of its log before the answer (group commit); published budget, no frozen target",
+                         "curve": curve}
     out["problems"] = problems
     p = Path(args.report)
     p.parent.mkdir(parents=True, exist_ok=True)

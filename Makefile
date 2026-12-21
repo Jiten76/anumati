@@ -1,7 +1,7 @@
 # Anumati. Standard library plus pytest; no network needed.
 PY ?= python3
 
-.PHONY: test freeze-check scenarios evidence tamper canaries attenuation revocation crash bench verify
+.PHONY: test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract bench verify
 
 test:
 	$(PY) -m pytest -q
@@ -49,6 +49,13 @@ crash:
 	@mkdir -p build/crash
 	@PYTHONPATH=src $(PY) -m anumati.crash $(CRASH_ARGS) > build/crash/run.log; s=$$?; cat build/crash/run.log; exit $$s
 
+# The gateway contract: ordered cases run through the real check() and durable log
+# (including a region restart), written to contract/gateway-contract.json with its
+# SHA-256. Fails if the checker now produces anything different, so a change the
+# gateway relies on cannot land silently. docs/gateway-contract.md
+contract:
+	@PYTHONPATH=src $(PY) -m anumati.contract --check
+
 # Addendum performance measures and SPEC B3, local harness only: decision
 # latency at sustained load (open loop, every core), per-node throughput,
 # cold single-proof verification and tree build, every decision flushed to its
@@ -73,5 +80,5 @@ attenuation:
 # Grows with each M1 step. Today: the lock check, every frozen scenario through
 # the real checker, the evidence trees with offline proof checks, the tamper
 # sweep, the canary suite, the attenuation properties, the twelve-region
-# revocation harness, the crash harness, and the tests.
-verify: freeze-check scenarios evidence tamper canaries attenuation revocation crash test
+# revocation harness, the crash harness, the gateway contract, and the tests.
+verify: freeze-check scenarios evidence tamper canaries attenuation revocation crash contract test

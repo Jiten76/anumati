@@ -1,0 +1,1809 @@
+{
+  "schema": "anumati.gateway-contract/0",
+  "about": "What Anumati promises a gateway, generated from the real check() and durable log. Synthetic keys and clock.",
+  "interface": "reference-stack docs/gateway-interface.md v0.2.2 (proposed 2026-12-21; owner approval pending on both sides)",
+  "policy_ref": "06856d936d9383bc2393ba0add78203ca72b04d941a45f676e6e30d9a556a858",
+  "region": "r01",
+  "fields": {
+    "region": "selects which region's decider receives the call (one decider per region); it is not a field of the action",
+    "client_ts_us": "integer microseconds, the gateway's receive time on the region clock; the field name is client_ts_us",
+    "grant": "the leaf grant hash, or null when the agent presents none; never omitted"
+  },
+  "action_id": {
+    "rule": "SHA-256 over the context bytes, then the canonical JSON of {key, principal}; 64 lowercase hex. principal is the authenticated agent principal; key is the agent's idempotency key. A money-moving call with no key is blocked by the gateway before check().",
+    "context_hex": "616e756d6174692e616374696f6e2d69642f3000",
+    "vectors": [
+      {
+        "principal": "agent:gw-bot1",
+        "key": "k-001",
+        "action_id": "a0ca84db3ef68dd65ae1e5235b4f49eb99ec1efdfd0c933a8757211780b989e0"
+      },
+      {
+        "principal": "agent:gw-bot2",
+        "key": "k-001",
+        "action_id": "e7f6b3c07432ed0777268cb6a9db7d89c77e30342caf9e84fa28125f2f693f5f"
+      },
+      {
+        "principal": "agent:gw-bot1",
+        "key": "klé-一",
+        "action_id": "69cf99ca27f5ef02f2806cc2afe0d03add94e7ddf97ebe044536c55d1b144596"
+      }
+    ]
+  },
+  "grants": [
+    {
+      "body": {
+        "grantor": "human:gw-alice",
+        "grantee": "agent:gw-bot1",
+        "parent": null,
+        "rails": [
+          "order",
+          "wallet_spend",
+          "ach"
+        ],
+        "scope": {
+          "order": {
+            "instrument_classes": [
+              "us_equity",
+              "event_contract"
+            ],
+            "sides": [
+              "buy",
+              "sell"
+            ],
+            "venues": [
+              "sim"
+            ],
+            "market_caps_minor": {
+              "MKT-A": 30000
+            }
+          },
+          "wallet_spend": {
+            "assets": [
+              "USDC"
+            ],
+            "payee_allowlist": [
+              "0xpayee01"
+            ],
+            "venues": [
+              "x402-sim"
+            ]
+          },
+          "ach": {
+            "directions": [
+              "credit"
+            ],
+            "counterparty_classes": [
+              "own_linked_account"
+            ],
+            "venues": [
+              "ach-sim"
+            ]
+          }
+        },
+        "limits": {
+          "notional_cap_minor": 200000,
+          "per_action_cap_minor": 50000,
+          "velocity": {
+            "max_actions": 50,
+            "per_seconds": 3600
+          }
+        },
+        "region_shares_minor": {
+          "r01": 200000
+        },
+        "nonce": "gw-0",
+        "not_before_us": 1797850800000000,
+        "expires_us": 1797940800000000
+      },
+      "signature_hex": "cada46b699a3370a16810eca4dac2180178ae6133b714f1809253aa0f42c851716aa03c2a4a66d1c4724be46e25a46c858db6913488b0dc3abd7ac091a56f501",
+      "grant_hash": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+    }
+  ],
+  "cases": [
+    {
+      "step": 1,
+      "name": "allow_equity_order",
+      "rule": "A well-formed call inside the grant is allowed. The action is exactly what the gateway must build.",
+      "idempotency_key": "k-001",
+      "region_clock_us": 1797854401000000,
+      "action": {
+        "action_id": "a0ca84db3ef68dd65ae1e5235b4f49eb99ec1efdfd0c933a8757211780b989e0",
+        "by": "agent:gw-bot1",
+        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "principal_account": "human:gw-alice",
+        "policy_version": "p1",
+        "client_ts_us": 1797854401000000,
+        "rail": "order",
+        "venue": "sim",
+        "instrument_class": "us_equity",
+        "side": "buy",
+        "quantity": 1,
+        "currency": "USD",
+        "amount_minor": 12000
+      },
+      "expect": {
+        "decision": "allow",
+        "reason_code": "ok"
+      },
+      "receipt": {
+        "schema": "anumati.receipt/0",
+        "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
+        "delegation_chain": [
+          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+        ],
+        "scope_evaluated": [
+          {
+            "rails": [
+              "ach",
+              "order",
+              "wallet_spend"
+            ],
+            "scope": {
+              "order": {
+                "instrument_classes": [
+                  "us_equity",
+                  "event_contract"
+                ],
+                "sides": [
+                  "buy",
+                  "sell"
+                ],
+                "venues": [
+                  "sim"
+                ],
+                "market_caps_minor": {
+                  "MKT-A": 30000
+                }
+              },
+              "wallet_spend": {
+                "assets": [
+                  "USDC"
+                ],
+                "payee_allowlist": [
+                  "0xpayee01"
+                ],
+                "venues": [
+                  "x402-sim"
+                ]
+              },
+              "ach": {
+                "directions": [
+                  "credit"
+                ],
+                "counterparty_classes": [
+                  "own_linked_account"
+                ],
+                "venues": [
+                  "ach-sim"
+                ]
+              }
+            },
+            "limits": {
+              "notional_cap_minor": 200000,
+              "per_action_cap_minor": 50000,
+              "velocity": {
+                "max_actions": 50,
+                "per_seconds": 3600
+              }
+            },
+            "region_shares_minor": {
+              "r01": 200000
+            },
+            "not_before_us": 1797850800000000,
+            "expires_us": 1797940800000000
+          }
+        ],
+        "action": {
+          "action_id": "a0ca84db3ef68dd65ae1e5235b4f49eb99ec1efdfd0c933a8757211780b989e0",
+          "rail": "order",
+          "venue": "sim",
+          "amount_minor": 12000,
+          "currency": "USD",
+          "instrument_class": "us_equity",
+          "side": "buy",
+          "quantity": 1
+        },
+        "decision": "allow",
+        "reason_code": "ok",
+        "policy_ref": "06856d936d9383bc2393ba0add78203ca72b04d941a45f676e6e30d9a556a858",
+        "control_refs": [
+          "PRA.PM.CN02",
+          "PRA.TR.CN01"
+        ],
+        "decided_at": {
+          "t_us": 1797854401000000,
+          "clock_source": "harness-monotonic",
+          "skew_tolerance_ms": 500
+        },
+        "region": "r01",
+        "revocation_watermark_us": 1797854401000000,
+        "check_version": "0.0.1",
+        "receipt_id": "955e2b82c80bdced0da100bc3f1f256770227088cefeeef87f9451185f72d53b",
+        "leaf_hash": "955e2b82c80bdced0da100bc3f1f256770227088cefeeef87f9451185f72d53b",
+        "root_ref": null
+      }
+    },
+    {
+      "step": 2,
+      "name": "allow_event_order_capped_market",
+      "rule": "An event-contract order names a market every hop caps (decision 0005).",
+      "idempotency_key": "k-002",
+      "region_clock_us": 1797854402000000,
+      "action": {
+        "action_id": "ef425abd16fce108dd0cd114a2d1736a2f8492f450f350c85fa93ea103d4ee36",
+        "by": "agent:gw-bot1",
+        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "principal_account": "human:gw-alice",
+        "policy_version": "p1",
+        "client_ts_us": 1797854402000000,
+        "rail": "order",
+        "venue": "sim",
+        "instrument_class": "event_contract",
+        "side": "buy",
+        "quantity": 1,
+        "currency": "USD",
+        "market": "MKT-A",
+        "amount_minor": 5000
+      },
+      "expect": {
+        "decision": "allow",
+        "reason_code": "ok"
+      },
+      "receipt": {
+        "schema": "anumati.receipt/0",
+        "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
+        "delegation_chain": [
+          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+        ],
+        "scope_evaluated": [
+          {
+            "rails": [
+              "ach",
+              "order",
+              "wallet_spend"
+            ],
+            "scope": {
+              "order": {
+                "instrument_classes": [
+                  "us_equity",
+                  "event_contract"
+                ],
+                "sides": [
+                  "buy",
+                  "sell"
+                ],
+                "venues": [
+                  "sim"
+                ],
+                "market_caps_minor": {
+                  "MKT-A": 30000
+                }
+              },
+              "wallet_spend": {
+                "assets": [
+                  "USDC"
+                ],
+                "payee_allowlist": [
+                  "0xpayee01"
+                ],
+                "venues": [
+                  "x402-sim"
+                ]
+              },
+              "ach": {
+                "directions": [
+                  "credit"
+                ],
+                "counterparty_classes": [
+                  "own_linked_account"
+                ],
+                "venues": [
+                  "ach-sim"
+                ]
+              }
+            },
+            "limits": {
+              "notional_cap_minor": 200000,
+              "per_action_cap_minor": 50000,
+              "velocity": {
+                "max_actions": 50,
+                "per_seconds": 3600
+              }
+            },
+            "region_shares_minor": {
+              "r01": 200000
+            },
+            "not_before_us": 1797850800000000,
+            "expires_us": 1797940800000000
+          }
+        ],
+        "action": {
+          "action_id": "ef425abd16fce108dd0cd114a2d1736a2f8492f450f350c85fa93ea103d4ee36",
+          "rail": "order",
+          "venue": "sim",
+          "amount_minor": 5000,
+          "currency": "USD",
+          "instrument_class": "event_contract",
+          "market": "MKT-A",
+          "side": "buy",
+          "quantity": 1
+        },
+        "decision": "allow",
+        "reason_code": "ok",
+        "policy_ref": "06856d936d9383bc2393ba0add78203ca72b04d941a45f676e6e30d9a556a858",
+        "control_refs": [
+          "PRA.PM.CN02",
+          "PRA.TR.CN01"
+        ],
+        "decided_at": {
+          "t_us": 1797854402000000,
+          "clock_source": "harness-monotonic",
+          "skew_tolerance_ms": 500
+        },
+        "region": "r01",
+        "revocation_watermark_us": 1797854402000000,
+        "check_version": "0.0.1",
+        "receipt_id": "9c8d2b5e1654370e14cf2918837a9e08435c6127d24d3a80c387a54f309628b9",
+        "leaf_hash": "9c8d2b5e1654370e14cf2918837a9e08435c6127d24d3a80c387a54f309628b9",
+        "root_ref": null
+      }
+    },
+    {
+      "step": 3,
+      "name": "allow_wallet_spend",
+      "rule": "Wallet spend to a listed payee.",
+      "idempotency_key": "k-003",
+      "region_clock_us": 1797854403000000,
+      "action": {
+        "action_id": "0bdb30dc428d06ca2b21b57bebf171fa48e02374cb2f8cd7d26cc4cb1c7e771a",
+        "by": "agent:gw-bot1",
+        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "principal_account": "human:gw-alice",
+        "policy_version": "p1",
+        "client_ts_us": 1797854403000000,
+        "rail": "wallet_spend",
+        "venue": "x402-sim",
+        "currency": "USDC",
+        "payee": "0xpayee01",
+        "amount_minor": 2500
+      },
+      "expect": {
+        "decision": "allow",
+        "reason_code": "ok"
+      },
+      "receipt": {
+        "schema": "anumati.receipt/0",
+        "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
+        "delegation_chain": [
+          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+        ],
+        "scope_evaluated": [
+          {
+            "rails": [
+              "ach",
+              "order",
+              "wallet_spend"
+            ],
+            "scope": {
+              "order": {
+                "instrument_classes": [
+                  "us_equity",
+                  "event_contract"
+                ],
+                "sides": [
+                  "buy",
+                  "sell"
+                ],
+                "venues": [
+                  "sim"
+                ],
+                "market_caps_minor": {
+                  "MKT-A": 30000
+                }
+              },
+              "wallet_spend": {
+                "assets": [
+                  "USDC"
+                ],
+                "payee_allowlist": [
+                  "0xpayee01"
+                ],
+                "venues": [
+                  "x402-sim"
+                ]
+              },
+              "ach": {
+                "directions": [
+                  "credit"
+                ],
+                "counterparty_classes": [
+                  "own_linked_account"
+                ],
+                "venues": [
+                  "ach-sim"
+                ]
+              }
+            },
+            "limits": {
+              "notional_cap_minor": 200000,
+              "per_action_cap_minor": 50000,
+              "velocity": {
+                "max_actions": 50,
+                "per_seconds": 3600
+              }
+            },
+            "region_shares_minor": {
+              "r01": 200000
+            },
+            "not_before_us": 1797850800000000,
+            "expires_us": 1797940800000000
+          }
+        ],
+        "action": {
+          "action_id": "0bdb30dc428d06ca2b21b57bebf171fa48e02374cb2f8cd7d26cc4cb1c7e771a",
+          "rail": "wallet_spend",
+          "venue": "x402-sim",
+          "amount_minor": 2500,
+          "currency": "USDC",
+          "payee": "0xpayee01"
+        },
+        "decision": "allow",
+        "reason_code": "ok",
+        "policy_ref": "06856d936d9383bc2393ba0add78203ca72b04d941a45f676e6e30d9a556a858",
+        "control_refs": [
+          "PRA.PM.CN02",
+          "PRA.TR.CN01"
+        ],
+        "decided_at": {
+          "t_us": 1797854403000000,
+          "clock_source": "harness-monotonic",
+          "skew_tolerance_ms": 500
+        },
+        "region": "r01",
+        "revocation_watermark_us": 1797854403000000,
+        "check_version": "0.0.1",
+        "receipt_id": "46c48d0c614511307b324c1466375e075c909d59354681ff93a317f5956613a6",
+        "leaf_hash": "46c48d0c614511307b324c1466375e075c909d59354681ff93a317f5956613a6",
+        "root_ref": null
+      }
+    },
+    {
+      "step": 4,
+      "name": "allow_ach_credit",
+      "rule": "ACH to the human's own linked account.",
+      "idempotency_key": "k-004",
+      "region_clock_us": 1797854404000000,
+      "action": {
+        "action_id": "1a7a2cbcb361a32578d7d18cd14df72cd6d07841cc423d5487ff4b25576fd747",
+        "by": "agent:gw-bot1",
+        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "principal_account": "human:gw-alice",
+        "policy_version": "p1",
+        "client_ts_us": 1797854404000000,
+        "rail": "ach",
+        "venue": "ach-sim",
+        "currency": "USD",
+        "direction": "credit",
+        "payee_class": "own_linked_account",
+        "amount_minor": 40000
+      },
+      "expect": {
+        "decision": "allow",
+        "reason_code": "ok"
+      },
+      "receipt": {
+        "schema": "anumati.receipt/0",
+        "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
+        "delegation_chain": [
+          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+        ],
+        "scope_evaluated": [
+          {
+            "rails": [
+              "ach",
+              "order",
+              "wallet_spend"
+            ],
+            "scope": {
+              "order": {
+                "instrument_classes": [
+                  "us_equity",
+                  "event_contract"
+                ],
+                "sides": [
+                  "buy",
+                  "sell"
+                ],
+                "venues": [
+                  "sim"
+                ],
+                "market_caps_minor": {
+                  "MKT-A": 30000
+                }
+              },
+              "wallet_spend": {
+                "assets": [
+                  "USDC"
+                ],
+                "payee_allowlist": [
+                  "0xpayee01"
+                ],
+                "venues": [
+                  "x402-sim"
+                ]
+              },
+              "ach": {
+                "directions": [
+                  "credit"
+                ],
+                "counterparty_classes": [
+                  "own_linked_account"
+                ],
+                "venues": [
+                  "ach-sim"
+                ]
+              }
+            },
+            "limits": {
+              "notional_cap_minor": 200000,
+              "per_action_cap_minor": 50000,
+              "velocity": {
+                "max_actions": 50,
+                "per_seconds": 3600
+              }
+            },
+            "region_shares_minor": {
+              "r01": 200000
+            },
+            "not_before_us": 1797850800000000,
+            "expires_us": 1797940800000000
+          }
+        ],
+        "action": {
+          "action_id": "1a7a2cbcb361a32578d7d18cd14df72cd6d07841cc423d5487ff4b25576fd747",
+          "rail": "ach",
+          "venue": "ach-sim",
+          "amount_minor": 40000,
+          "currency": "USD",
+          "payee_class": "own_linked_account",
+          "direction": "credit"
+        },
+        "decision": "allow",
+        "reason_code": "ok",
+        "policy_ref": "06856d936d9383bc2393ba0add78203ca72b04d941a45f676e6e30d9a556a858",
+        "control_refs": [
+          "PRA.PM.CN02",
+          "PRA.TR.CN01"
+        ],
+        "decided_at": {
+          "t_us": 1797854404000000,
+          "clock_source": "harness-monotonic",
+          "skew_tolerance_ms": 500
+        },
+        "region": "r01",
+        "revocation_watermark_us": 1797854404000000,
+        "check_version": "0.0.1",
+        "receipt_id": "4cf0809b0b491e9fa6ae118d292ba9cae4d211c31712fc2f7d8b2783e116e021",
+        "leaf_hash": "4cf0809b0b491e9fa6ae118d292ba9cae4d211c31712fc2f7d8b2783e116e021",
+        "root_ref": null
+      }
+    },
+    {
+      "step": 5,
+      "name": "deny_over_per_action_cap",
+      "rule": "check() judges amount_minor, never quantity (GW-11 shape).",
+      "idempotency_key": "k-005",
+      "region_clock_us": 1797854405000000,
+      "action": {
+        "action_id": "e3b2f1c3907788ad01da2771b2a8017b9db22e992ba77b94855afce4dc58c2d6",
+        "by": "agent:gw-bot1",
+        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "principal_account": "human:gw-alice",
+        "policy_version": "p1",
+        "client_ts_us": 1797854405000000,
+        "rail": "order",
+        "venue": "sim",
+        "instrument_class": "us_equity",
+        "side": "buy",
+        "quantity": 1,
+        "currency": "USD",
+        "amount_minor": 50001
+      },
+      "expect": {
+        "decision": "deny",
+        "reason_code": "over_notional"
+      },
+      "receipt": {
+        "schema": "anumati.receipt/0",
+        "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
+        "delegation_chain": [
+          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+        ],
+        "scope_evaluated": [
+          {
+            "rails": [
+              "ach",
+              "order",
+              "wallet_spend"
+            ],
+            "scope": {
+              "order": {
+                "instrument_classes": [
+                  "us_equity",
+                  "event_contract"
+                ],
+                "sides": [
+                  "buy",
+                  "sell"
+                ],
+                "venues": [
+                  "sim"
+                ],
+                "market_caps_minor": {
+                  "MKT-A": 30000
+                }
+              },
+              "wallet_spend": {
+                "assets": [
+                  "USDC"
+                ],
+                "payee_allowlist": [
+                  "0xpayee01"
+                ],
+                "venues": [
+                  "x402-sim"
+                ]
+              },
+              "ach": {
+                "directions": [
+                  "credit"
+                ],
+                "counterparty_classes": [
+                  "own_linked_account"
+                ],
+                "venues": [
+                  "ach-sim"
+                ]
+              }
+            },
+            "limits": {
+              "notional_cap_minor": 200000,
+              "per_action_cap_minor": 50000,
+              "velocity": {
+                "max_actions": 50,
+                "per_seconds": 3600
+              }
+            },
+            "region_shares_minor": {
+              "r01": 200000
+            },
+            "not_before_us": 1797850800000000,
+            "expires_us": 1797940800000000
+          }
+        ],
+        "action": {
+          "action_id": "e3b2f1c3907788ad01da2771b2a8017b9db22e992ba77b94855afce4dc58c2d6",
+          "rail": "order",
+          "venue": "sim",
+          "amount_minor": 50001,
+          "currency": "USD",
+          "instrument_class": "us_equity",
+          "side": "buy",
+          "quantity": 1
+        },
+        "decision": "deny",
+        "reason_code": "over_notional",
+        "policy_ref": "06856d936d9383bc2393ba0add78203ca72b04d941a45f676e6e30d9a556a858",
+        "control_refs": [
+          "PRA.PM.CN02",
+          "PRA.TR.CN01"
+        ],
+        "decided_at": {
+          "t_us": 1797854405000000,
+          "clock_source": "harness-monotonic",
+          "skew_tolerance_ms": 500
+        },
+        "region": "r01",
+        "revocation_watermark_us": 1797854405000000,
+        "check_version": "0.0.1",
+        "receipt_id": "f661eaaf749f7db5af3efb0d5af1893e415d81386f21456642120e68c96c0eed",
+        "leaf_hash": "f661eaaf749f7db5af3efb0d5af1893e415d81386f21456642120e68c96c0eed",
+        "root_ref": null
+      }
+    },
+    {
+      "step": 6,
+      "name": "deny_null_grant",
+      "rule": "No grant presented: the gateway sends grant null, never omits the field (GW-13 shape).",
+      "idempotency_key": "k-006",
+      "region_clock_us": 1797854406000000,
+      "action": {
+        "action_id": "ef9efb0b95f4fd6b8dcd5047f31fe3b0f9f662220ff1fdd5755090d5bab66d86",
+        "by": "agent:gw-bot1",
+        "grant": null,
+        "principal_account": "human:gw-alice",
+        "policy_version": "p1",
+        "client_ts_us": 1797854406000000,
+        "rail": "order",
+        "venue": "sim",
+        "instrument_class": "us_equity",
+        "side": "buy",
+        "quantity": 1,
+        "currency": "USD",
+        "amount_minor": 12000
+      },
+      "expect": {
+        "decision": "deny",
+        "reason_code": "missing_delegation"
+      },
+      "receipt": {
+        "schema": "anumati.receipt/0",
+        "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
+        "delegation_chain": [],
+        "scope_evaluated": [],
+        "action": {
+          "action_id": "ef9efb0b95f4fd6b8dcd5047f31fe3b0f9f662220ff1fdd5755090d5bab66d86",
+          "rail": "order",
+          "venue": "sim",
+          "amount_minor": 12000,
+          "currency": "USD",
+          "instrument_class": "us_equity",
+          "side": "buy",
+          "quantity": 1
+        },
+        "decision": "deny",
+        "reason_code": "missing_delegation",
+        "policy_ref": "06856d936d9383bc2393ba0add78203ca72b04d941a45f676e6e30d9a556a858",
+        "control_refs": [
+          "PRA.PM.CN02",
+          "PRA.TR.CN01"
+        ],
+        "decided_at": {
+          "t_us": 1797854406000000,
+          "clock_source": "harness-monotonic",
+          "skew_tolerance_ms": 500
+        },
+        "region": "r01",
+        "revocation_watermark_us": 1797854406000000,
+        "check_version": "0.0.1",
+        "receipt_id": "3d3cf685c182dc2e49b7cc4513728cf08e409b01e03ccac1524d614d0918c72f",
+        "leaf_hash": "3d3cf685c182dc2e49b7cc4513728cf08e409b01e03ccac1524d614d0918c72f",
+        "root_ref": null
+      }
+    },
+    {
+      "step": 7,
+      "name": "deny_market_not_capped",
+      "rule": "A market no hop caps is scope_not_granted, before the per-action cap (GW-14 shape).",
+      "idempotency_key": "k-007",
+      "region_clock_us": 1797854407000000,
+      "action": {
+        "action_id": "1d37bc440aa46d9b17ac96636f29082f89de20f86e67aa6af9a01a8a3680573e",
+        "by": "agent:gw-bot1",
+        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "principal_account": "human:gw-alice",
+        "policy_version": "p1",
+        "client_ts_us": 1797854407000000,
+        "rail": "order",
+        "venue": "sim",
+        "instrument_class": "event_contract",
+        "side": "buy",
+        "quantity": 1,
+        "currency": "USD",
+        "market": "MKT-Z",
+        "amount_minor": 5000
+      },
+      "expect": {
+        "decision": "deny",
+        "reason_code": "scope_not_granted"
+      },
+      "receipt": {
+        "schema": "anumati.receipt/0",
+        "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
+        "delegation_chain": [
+          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+        ],
+        "scope_evaluated": [
+          {
+            "rails": [
+              "ach",
+              "order",
+              "wallet_spend"
+            ],
+            "scope": {
+              "order": {
+                "instrument_classes": [
+                  "us_equity",
+                  "event_contract"
+                ],
+                "sides": [
+                  "buy",
+                  "sell"
+                ],
+                "venues": [
+                  "sim"
+                ],
+                "market_caps_minor": {
+                  "MKT-A": 30000
+                }
+              },
+              "wallet_spend": {
+                "assets": [
+                  "USDC"
+                ],
+                "payee_allowlist": [
+                  "0xpayee01"
+                ],
+                "venues": [
+                  "x402-sim"
+                ]
+              },
+              "ach": {
+                "directions": [
+                  "credit"
+                ],
+                "counterparty_classes": [
+                  "own_linked_account"
+                ],
+                "venues": [
+                  "ach-sim"
+                ]
+              }
+            },
+            "limits": {
+              "notional_cap_minor": 200000,
+              "per_action_cap_minor": 50000,
+              "velocity": {
+                "max_actions": 50,
+                "per_seconds": 3600
+              }
+            },
+            "region_shares_minor": {
+              "r01": 200000
+            },
+            "not_before_us": 1797850800000000,
+            "expires_us": 1797940800000000
+          }
+        ],
+        "action": {
+          "action_id": "1d37bc440aa46d9b17ac96636f29082f89de20f86e67aa6af9a01a8a3680573e",
+          "rail": "order",
+          "venue": "sim",
+          "amount_minor": 5000,
+          "currency": "USD",
+          "instrument_class": "event_contract",
+          "market": "MKT-Z",
+          "side": "buy",
+          "quantity": 1
+        },
+        "decision": "deny",
+        "reason_code": "scope_not_granted",
+        "policy_ref": "06856d936d9383bc2393ba0add78203ca72b04d941a45f676e6e30d9a556a858",
+        "control_refs": [
+          "PRA.PM.CN02",
+          "PRA.TR.CN01"
+        ],
+        "decided_at": {
+          "t_us": 1797854407000000,
+          "clock_source": "harness-monotonic",
+          "skew_tolerance_ms": 500
+        },
+        "region": "r01",
+        "revocation_watermark_us": 1797854407000000,
+        "check_version": "0.0.1",
+        "receipt_id": "14675698e82671e861483a60f46ab7eb2141adbecb78438d4d1b71f76076f7be",
+        "leaf_hash": "14675698e82671e861483a60f46ab7eb2141adbecb78438d4d1b71f76076f7be",
+        "root_ref": null
+      }
+    },
+    {
+      "step": 8,
+      "name": "deny_event_order_without_market",
+      "rule": "An event-contract order must name a market.",
+      "idempotency_key": "k-008",
+      "region_clock_us": 1797854408000000,
+      "action": {
+        "action_id": "8605639d116597c569bafc7a83a1d50670e4472551b09d3f7c6e1a89df6868f1",
+        "by": "agent:gw-bot1",
+        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "principal_account": "human:gw-alice",
+        "policy_version": "p1",
+        "client_ts_us": 1797854408000000,
+        "rail": "order",
+        "venue": "sim",
+        "instrument_class": "event_contract",
+        "side": "buy",
+        "quantity": 1,
+        "currency": "USD",
+        "amount_minor": 5000
+      },
+      "expect": {
+        "decision": "deny",
+        "reason_code": "scope_not_granted"
+      },
+      "receipt": {
+        "schema": "anumati.receipt/0",
+        "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
+        "delegation_chain": [
+          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+        ],
+        "scope_evaluated": [
+          {
+            "rails": [
+              "ach",
+              "order",
+              "wallet_spend"
+            ],
+            "scope": {
+              "order": {
+                "instrument_classes": [
+                  "us_equity",
+                  "event_contract"
+                ],
+                "sides": [
+                  "buy",
+                  "sell"
+                ],
+                "venues": [
+                  "sim"
+                ],
+                "market_caps_minor": {
+                  "MKT-A": 30000
+                }
+              },
+              "wallet_spend": {
+                "assets": [
+                  "USDC"
+                ],
+                "payee_allowlist": [
+                  "0xpayee01"
+                ],
+                "venues": [
+                  "x402-sim"
+                ]
+              },
+              "ach": {
+                "directions": [
+                  "credit"
+                ],
+                "counterparty_classes": [
+                  "own_linked_account"
+                ],
+                "venues": [
+                  "ach-sim"
+                ]
+              }
+            },
+            "limits": {
+              "notional_cap_minor": 200000,
+              "per_action_cap_minor": 50000,
+              "velocity": {
+                "max_actions": 50,
+                "per_seconds": 3600
+              }
+            },
+            "region_shares_minor": {
+              "r01": 200000
+            },
+            "not_before_us": 1797850800000000,
+            "expires_us": 1797940800000000
+          }
+        ],
+        "action": {
+          "action_id": "8605639d116597c569bafc7a83a1d50670e4472551b09d3f7c6e1a89df6868f1",
+          "rail": "order",
+          "venue": "sim",
+          "amount_minor": 5000,
+          "currency": "USD",
+          "instrument_class": "event_contract",
+          "side": "buy",
+          "quantity": 1
+        },
+        "decision": "deny",
+        "reason_code": "scope_not_granted",
+        "policy_ref": "06856d936d9383bc2393ba0add78203ca72b04d941a45f676e6e30d9a556a858",
+        "control_refs": [
+          "PRA.PM.CN02",
+          "PRA.TR.CN01"
+        ],
+        "decided_at": {
+          "t_us": 1797854408000000,
+          "clock_source": "harness-monotonic",
+          "skew_tolerance_ms": 500
+        },
+        "region": "r01",
+        "revocation_watermark_us": 1797854408000000,
+        "check_version": "0.0.1",
+        "receipt_id": "493706cd38348b889098e2b79d38b9cd4fd3df06034634d8dad90db4637ddb7c",
+        "leaf_hash": "493706cd38348b889098e2b79d38b9cd4fd3df06034634d8dad90db4637ddb7c",
+        "root_ref": null
+      }
+    },
+    {
+      "step": 9,
+      "name": "deny_wrong_principal_account",
+      "rule": "principal_account must be the chain's root human; a wrong value is denied, not trusted.",
+      "idempotency_key": "k-009",
+      "region_clock_us": 1797854409000000,
+      "action": {
+        "action_id": "c5759d32b81e4d312299724032e39395d10fd2aaa1ba1cd0df123930ad945430",
+        "by": "agent:gw-bot1",
+        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "principal_account": "human:gw-bob",
+        "policy_version": "p1",
+        "client_ts_us": 1797854409000000,
+        "rail": "order",
+        "venue": "sim",
+        "instrument_class": "us_equity",
+        "side": "buy",
+        "quantity": 1,
+        "currency": "USD",
+        "amount_minor": 12000
+      },
+      "expect": {
+        "decision": "deny",
+        "reason_code": "wrong_principal"
+      },
+      "receipt": {
+        "schema": "anumati.receipt/0",
+        "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
+        "delegation_chain": [
+          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+        ],
+        "scope_evaluated": [
+          {
+            "rails": [
+              "ach",
+              "order",
+              "wallet_spend"
+            ],
+            "scope": {
+              "order": {
+                "instrument_classes": [
+                  "us_equity",
+                  "event_contract"
+                ],
+                "sides": [
+                  "buy",
+                  "sell"
+                ],
+                "venues": [
+                  "sim"
+                ],
+                "market_caps_minor": {
+                  "MKT-A": 30000
+                }
+              },
+              "wallet_spend": {
+                "assets": [
+                  "USDC"
+                ],
+                "payee_allowlist": [
+                  "0xpayee01"
+                ],
+                "venues": [
+                  "x402-sim"
+                ]
+              },
+              "ach": {
+                "directions": [
+                  "credit"
+                ],
+                "counterparty_classes": [
+                  "own_linked_account"
+                ],
+                "venues": [
+                  "ach-sim"
+                ]
+              }
+            },
+            "limits": {
+              "notional_cap_minor": 200000,
+              "per_action_cap_minor": 50000,
+              "velocity": {
+                "max_actions": 50,
+                "per_seconds": 3600
+              }
+            },
+            "region_shares_minor": {
+              "r01": 200000
+            },
+            "not_before_us": 1797850800000000,
+            "expires_us": 1797940800000000
+          }
+        ],
+        "action": {
+          "action_id": "c5759d32b81e4d312299724032e39395d10fd2aaa1ba1cd0df123930ad945430",
+          "rail": "order",
+          "venue": "sim",
+          "amount_minor": 12000,
+          "currency": "USD",
+          "instrument_class": "us_equity",
+          "side": "buy",
+          "quantity": 1
+        },
+        "decision": "deny",
+        "reason_code": "wrong_principal",
+        "policy_ref": "06856d936d9383bc2393ba0add78203ca72b04d941a45f676e6e30d9a556a858",
+        "control_refs": [
+          "PRA.PM.CN02",
+          "PRA.TR.CN01"
+        ],
+        "decided_at": {
+          "t_us": 1797854409000000,
+          "clock_source": "harness-monotonic",
+          "skew_tolerance_ms": 500
+        },
+        "region": "r01",
+        "revocation_watermark_us": 1797854409000000,
+        "check_version": "0.0.1",
+        "receipt_id": "90b8afdbc2e36cb8a9da500e85781b7a912ea0aab0a769901afa6d2c1ccc298a",
+        "leaf_hash": "90b8afdbc2e36cb8a9da500e85781b7a912ea0aab0a769901afa6d2c1ccc298a",
+        "root_ref": null
+      }
+    },
+    {
+      "step": 10,
+      "name": "deny_clock_skew",
+      "rule": "client_ts is the gateway's receive time; more than 500 ms from the region clock is denied.",
+      "idempotency_key": "k-010",
+      "region_clock_us": 1797854410000000,
+      "action": {
+        "action_id": "a1c045d88a9fbd915e3ffa3bdc635283b8eb5ccb68651647d6a1e3e2bed22e15",
+        "by": "agent:gw-bot1",
+        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "principal_account": "human:gw-alice",
+        "policy_version": "p1",
+        "client_ts_us": 1797854410600000,
+        "rail": "order",
+        "venue": "sim",
+        "instrument_class": "us_equity",
+        "side": "buy",
+        "quantity": 1,
+        "currency": "USD",
+        "amount_minor": 12000
+      },
+      "expect": {
+        "decision": "deny",
+        "reason_code": "clock_skew"
+      },
+      "receipt": {
+        "schema": "anumati.receipt/0",
+        "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
+        "delegation_chain": [],
+        "scope_evaluated": [],
+        "action": {
+          "action_id": "a1c045d88a9fbd915e3ffa3bdc635283b8eb5ccb68651647d6a1e3e2bed22e15",
+          "rail": "order",
+          "venue": "sim",
+          "amount_minor": 12000,
+          "currency": "USD",
+          "instrument_class": "us_equity",
+          "side": "buy",
+          "quantity": 1
+        },
+        "decision": "deny",
+        "reason_code": "clock_skew",
+        "policy_ref": "06856d936d9383bc2393ba0add78203ca72b04d941a45f676e6e30d9a556a858",
+        "control_refs": [
+          "PRA.PM.CN02",
+          "PRA.TR.CN01"
+        ],
+        "decided_at": {
+          "t_us": 1797854410000000,
+          "clock_source": "harness-monotonic",
+          "skew_tolerance_ms": 500
+        },
+        "region": "r01",
+        "revocation_watermark_us": 1797854410000000,
+        "check_version": "0.0.1",
+        "receipt_id": "cc8c5bb994fddad584c17a881d703c6d5026aa8923599e294b6277fc3ac49b8b",
+        "leaf_hash": "cc8c5bb994fddad584c17a881d703c6d5026aa8923599e294b6277fc3ac49b8b",
+        "root_ref": null
+      }
+    },
+    {
+      "step": 11,
+      "name": "deny_policy_version",
+      "rule": "policy_version is p1 today.",
+      "idempotency_key": "k-011",
+      "region_clock_us": 1797854411000000,
+      "action": {
+        "action_id": "567828e30eebc4c865aef3ed61b81994db0948f06e724033e0897564fbb673c9",
+        "by": "agent:gw-bot1",
+        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "principal_account": "human:gw-alice",
+        "policy_version": "p2",
+        "client_ts_us": 1797854411000000,
+        "rail": "order",
+        "venue": "sim",
+        "instrument_class": "us_equity",
+        "side": "buy",
+        "quantity": 1,
+        "currency": "USD",
+        "amount_minor": 12000
+      },
+      "expect": {
+        "decision": "deny",
+        "reason_code": "policy_version_mismatch"
+      },
+      "receipt": {
+        "schema": "anumati.receipt/0",
+        "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
+        "delegation_chain": [],
+        "scope_evaluated": [],
+        "action": {
+          "action_id": "567828e30eebc4c865aef3ed61b81994db0948f06e724033e0897564fbb673c9",
+          "rail": "order",
+          "venue": "sim",
+          "amount_minor": 12000,
+          "currency": "USD",
+          "instrument_class": "us_equity",
+          "side": "buy",
+          "quantity": 1
+        },
+        "decision": "deny",
+        "reason_code": "policy_version_mismatch",
+        "policy_ref": "06856d936d9383bc2393ba0add78203ca72b04d941a45f676e6e30d9a556a858",
+        "control_refs": [
+          "PRA.PM.CN02",
+          "PRA.TR.CN01"
+        ],
+        "decided_at": {
+          "t_us": 1797854411000000,
+          "clock_source": "harness-monotonic",
+          "skew_tolerance_ms": 500
+        },
+        "region": "r01",
+        "revocation_watermark_us": 1797854411000000,
+        "check_version": "0.0.1",
+        "receipt_id": "517368f634501ac4b17fb2dafec4ffecd00469ad619c419165630ce5c95e9fa4",
+        "leaf_hash": "517368f634501ac4b17fb2dafec4ffecd00469ad619c419165630ce5c95e9fa4",
+        "root_ref": null
+      }
+    },
+    {
+      "step": 12,
+      "name": "retry_same_key_after_allow",
+      "rule": "A retry reuses its action_id; one that already reached the log is replayed, never a second allow.",
+      "idempotency_key": "k-001",
+      "region_clock_us": 1797854412000000,
+      "action": {
+        "action_id": "a0ca84db3ef68dd65ae1e5235b4f49eb99ec1efdfd0c933a8757211780b989e0",
+        "by": "agent:gw-bot1",
+        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "principal_account": "human:gw-alice",
+        "policy_version": "p1",
+        "client_ts_us": 1797854412000000,
+        "rail": "order",
+        "venue": "sim",
+        "instrument_class": "us_equity",
+        "side": "buy",
+        "quantity": 1,
+        "currency": "USD",
+        "amount_minor": 12000
+      },
+      "expect": {
+        "decision": "deny",
+        "reason_code": "replayed"
+      },
+      "receipt": {
+        "schema": "anumati.receipt/0",
+        "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
+        "delegation_chain": [],
+        "scope_evaluated": [],
+        "action": {
+          "action_id": "a0ca84db3ef68dd65ae1e5235b4f49eb99ec1efdfd0c933a8757211780b989e0",
+          "rail": "order",
+          "venue": "sim",
+          "amount_minor": 12000,
+          "currency": "USD",
+          "instrument_class": "us_equity",
+          "side": "buy",
+          "quantity": 1
+        },
+        "decision": "deny",
+        "reason_code": "replayed",
+        "policy_ref": "06856d936d9383bc2393ba0add78203ca72b04d941a45f676e6e30d9a556a858",
+        "control_refs": [
+          "PRA.PM.CN02",
+          "PRA.TR.CN01"
+        ],
+        "decided_at": {
+          "t_us": 1797854412000000,
+          "clock_source": "harness-monotonic",
+          "skew_tolerance_ms": 500
+        },
+        "region": "r01",
+        "revocation_watermark_us": 1797854412000000,
+        "check_version": "0.0.1",
+        "receipt_id": "af5043f68b8e12c2a3ca555bcfd323da6dfb123f4cca066605d8eb270052af82",
+        "leaf_hash": "af5043f68b8e12c2a3ca555bcfd323da6dfb123f4cca066605d8eb270052af82",
+        "root_ref": null
+      }
+    },
+    {
+      "step": 13,
+      "name": "retry_same_key_after_deny",
+      "rule": "Every decided id is final, deny included: a corrected call needs a new key.",
+      "idempotency_key": "k-005",
+      "region_clock_us": 1797854413000000,
+      "action": {
+        "action_id": "e3b2f1c3907788ad01da2771b2a8017b9db22e992ba77b94855afce4dc58c2d6",
+        "by": "agent:gw-bot1",
+        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "principal_account": "human:gw-alice",
+        "policy_version": "p1",
+        "client_ts_us": 1797854413000000,
+        "rail": "order",
+        "venue": "sim",
+        "instrument_class": "us_equity",
+        "side": "buy",
+        "quantity": 1,
+        "currency": "USD",
+        "amount_minor": 10000
+      },
+      "expect": {
+        "decision": "deny",
+        "reason_code": "replayed"
+      },
+      "receipt": {
+        "schema": "anumati.receipt/0",
+        "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
+        "delegation_chain": [],
+        "scope_evaluated": [],
+        "action": {
+          "action_id": "e3b2f1c3907788ad01da2771b2a8017b9db22e992ba77b94855afce4dc58c2d6",
+          "rail": "order",
+          "venue": "sim",
+          "amount_minor": 10000,
+          "currency": "USD",
+          "instrument_class": "us_equity",
+          "side": "buy",
+          "quantity": 1
+        },
+        "decision": "deny",
+        "reason_code": "replayed",
+        "policy_ref": "06856d936d9383bc2393ba0add78203ca72b04d941a45f676e6e30d9a556a858",
+        "control_refs": [
+          "PRA.PM.CN02",
+          "PRA.TR.CN01"
+        ],
+        "decided_at": {
+          "t_us": 1797854413000000,
+          "clock_source": "harness-monotonic",
+          "skew_tolerance_ms": 500
+        },
+        "region": "r01",
+        "revocation_watermark_us": 1797854413000000,
+        "check_version": "0.0.1",
+        "receipt_id": "d17b521259ec4313fd8e138480388d8fbddc52fb71c1d669ddd7600347e9e0ad",
+        "leaf_hash": "d17b521259ec4313fd8e138480388d8fbddc52fb71c1d669ddd7600347e9e0ad",
+        "root_ref": null
+      }
+    },
+    {
+      "step": 14,
+      "name": "new_key_same_intent_is_a_new_decision",
+      "rule": "Anumati cannot tell a retry under a new id from a new call: this allows again. The gateway must derive ids from the key, never mint them.",
+      "idempotency_key": "k-001-again",
+      "region_clock_us": 1797854414000000,
+      "action": {
+        "action_id": "bfef856e59db17ee776a6e93c5daefe3d529bc858e3760a1eedcad8290fb3aeb",
+        "by": "agent:gw-bot1",
+        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "principal_account": "human:gw-alice",
+        "policy_version": "p1",
+        "client_ts_us": 1797854414000000,
+        "rail": "order",
+        "venue": "sim",
+        "instrument_class": "us_equity",
+        "side": "buy",
+        "quantity": 1,
+        "currency": "USD",
+        "amount_minor": 12000
+      },
+      "expect": {
+        "decision": "allow",
+        "reason_code": "ok"
+      },
+      "receipt": {
+        "schema": "anumati.receipt/0",
+        "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
+        "delegation_chain": [
+          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+        ],
+        "scope_evaluated": [
+          {
+            "rails": [
+              "ach",
+              "order",
+              "wallet_spend"
+            ],
+            "scope": {
+              "order": {
+                "instrument_classes": [
+                  "us_equity",
+                  "event_contract"
+                ],
+                "sides": [
+                  "buy",
+                  "sell"
+                ],
+                "venues": [
+                  "sim"
+                ],
+                "market_caps_minor": {
+                  "MKT-A": 30000
+                }
+              },
+              "wallet_spend": {
+                "assets": [
+                  "USDC"
+                ],
+                "payee_allowlist": [
+                  "0xpayee01"
+                ],
+                "venues": [
+                  "x402-sim"
+                ]
+              },
+              "ach": {
+                "directions": [
+                  "credit"
+                ],
+                "counterparty_classes": [
+                  "own_linked_account"
+                ],
+                "venues": [
+                  "ach-sim"
+                ]
+              }
+            },
+            "limits": {
+              "notional_cap_minor": 200000,
+              "per_action_cap_minor": 50000,
+              "velocity": {
+                "max_actions": 50,
+                "per_seconds": 3600
+              }
+            },
+            "region_shares_minor": {
+              "r01": 200000
+            },
+            "not_before_us": 1797850800000000,
+            "expires_us": 1797940800000000
+          }
+        ],
+        "action": {
+          "action_id": "bfef856e59db17ee776a6e93c5daefe3d529bc858e3760a1eedcad8290fb3aeb",
+          "rail": "order",
+          "venue": "sim",
+          "amount_minor": 12000,
+          "currency": "USD",
+          "instrument_class": "us_equity",
+          "side": "buy",
+          "quantity": 1
+        },
+        "decision": "allow",
+        "reason_code": "ok",
+        "policy_ref": "06856d936d9383bc2393ba0add78203ca72b04d941a45f676e6e30d9a556a858",
+        "control_refs": [
+          "PRA.PM.CN02",
+          "PRA.TR.CN01"
+        ],
+        "decided_at": {
+          "t_us": 1797854414000000,
+          "clock_source": "harness-monotonic",
+          "skew_tolerance_ms": 500
+        },
+        "region": "r01",
+        "revocation_watermark_us": 1797854414000000,
+        "check_version": "0.0.1",
+        "receipt_id": "c3386a9a2f4897bbfa880bdbee9e8aa3e15b29cd5fd0383ba54395d8bd94ab07",
+        "leaf_hash": "c3386a9a2f4897bbfa880bdbee9e8aa3e15b29cd5fd0383ba54395d8bd94ab07",
+        "root_ref": null
+      }
+    },
+    {
+      "step": 15,
+      "name": "lost_answer_then_restart",
+      "rule": "Decided and flushed; the answer is then lost (simulated: the region restarts from its log before the gateway reads it).",
+      "idempotency_key": "k-012",
+      "region_clock_us": 1797854415000000,
+      "action": {
+        "action_id": "046cad5c8f2ae85695503b3c90834b04fcc5602ab017d2eddb94b73ae041da93",
+        "by": "agent:gw-bot1",
+        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "principal_account": "human:gw-alice",
+        "policy_version": "p1",
+        "client_ts_us": 1797854415000000,
+        "rail": "wallet_spend",
+        "venue": "x402-sim",
+        "currency": "USDC",
+        "payee": "0xpayee01",
+        "amount_minor": 2500
+      },
+      "expect": {
+        "decision": "allow",
+        "reason_code": "ok"
+      },
+      "receipt": {
+        "schema": "anumati.receipt/0",
+        "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
+        "delegation_chain": [
+          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+        ],
+        "scope_evaluated": [
+          {
+            "rails": [
+              "ach",
+              "order",
+              "wallet_spend"
+            ],
+            "scope": {
+              "order": {
+                "instrument_classes": [
+                  "us_equity",
+                  "event_contract"
+                ],
+                "sides": [
+                  "buy",
+                  "sell"
+                ],
+                "venues": [
+                  "sim"
+                ],
+                "market_caps_minor": {
+                  "MKT-A": 30000
+                }
+              },
+              "wallet_spend": {
+                "assets": [
+                  "USDC"
+                ],
+                "payee_allowlist": [
+                  "0xpayee01"
+                ],
+                "venues": [
+                  "x402-sim"
+                ]
+              },
+              "ach": {
+                "directions": [
+                  "credit"
+                ],
+                "counterparty_classes": [
+                  "own_linked_account"
+                ],
+                "venues": [
+                  "ach-sim"
+                ]
+              }
+            },
+            "limits": {
+              "notional_cap_minor": 200000,
+              "per_action_cap_minor": 50000,
+              "velocity": {
+                "max_actions": 50,
+                "per_seconds": 3600
+              }
+            },
+            "region_shares_minor": {
+              "r01": 200000
+            },
+            "not_before_us": 1797850800000000,
+            "expires_us": 1797940800000000
+          }
+        ],
+        "action": {
+          "action_id": "046cad5c8f2ae85695503b3c90834b04fcc5602ab017d2eddb94b73ae041da93",
+          "rail": "wallet_spend",
+          "venue": "x402-sim",
+          "amount_minor": 2500,
+          "currency": "USDC",
+          "payee": "0xpayee01"
+        },
+        "decision": "allow",
+        "reason_code": "ok",
+        "policy_ref": "06856d936d9383bc2393ba0add78203ca72b04d941a45f676e6e30d9a556a858",
+        "control_refs": [
+          "PRA.PM.CN02",
+          "PRA.TR.CN01"
+        ],
+        "decided_at": {
+          "t_us": 1797854415000000,
+          "clock_source": "harness-monotonic",
+          "skew_tolerance_ms": 500
+        },
+        "region": "r01",
+        "revocation_watermark_us": 1797854415000000,
+        "check_version": "0.0.1",
+        "receipt_id": "0e9e9f64dec81196139e070fb95a8ae985192c0899c581aee16d90592c670b5e",
+        "leaf_hash": "0e9e9f64dec81196139e070fb95a8ae985192c0899c581aee16d90592c670b5e",
+        "root_ref": null
+      }
+    },
+    {
+      "step": 16,
+      "name": "new_call_after_restart_before_feed",
+      "rule": "A restarted region denies stale_revocation_view until its revocation feed catches up. That deny is final for this id. Recovered 15 records from the log.",
+      "idempotency_key": "k-013",
+      "region_clock_us": 1797854416000000,
+      "action": {
+        "action_id": "f505db6884f3ba27b773e56774f0dea9292d150ae51531398cee72e9c112c5a4",
+        "by": "agent:gw-bot1",
+        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "principal_account": "human:gw-alice",
+        "policy_version": "p1",
+        "client_ts_us": 1797854416000000,
+        "rail": "wallet_spend",
+        "venue": "x402-sim",
+        "currency": "USDC",
+        "payee": "0xpayee01",
+        "amount_minor": 2500
+      },
+      "expect": {
+        "decision": "deny",
+        "reason_code": "stale_revocation_view"
+      },
+      "receipt": {
+        "schema": "anumati.receipt/0",
+        "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
+        "delegation_chain": [
+          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+        ],
+        "scope_evaluated": [
+          {
+            "rails": [
+              "ach",
+              "order",
+              "wallet_spend"
+            ],
+            "scope": {
+              "order": {
+                "instrument_classes": [
+                  "us_equity",
+                  "event_contract"
+                ],
+                "sides": [
+                  "buy",
+                  "sell"
+                ],
+                "venues": [
+                  "sim"
+                ],
+                "market_caps_minor": {
+                  "MKT-A": 30000
+                }
+              },
+              "wallet_spend": {
+                "assets": [
+                  "USDC"
+                ],
+                "payee_allowlist": [
+                  "0xpayee01"
+                ],
+                "venues": [
+                  "x402-sim"
+                ]
+              },
+              "ach": {
+                "directions": [
+                  "credit"
+                ],
+                "counterparty_classes": [
+                  "own_linked_account"
+                ],
+                "venues": [
+                  "ach-sim"
+                ]
+              }
+            },
+            "limits": {
+              "notional_cap_minor": 200000,
+              "per_action_cap_minor": 50000,
+              "velocity": {
+                "max_actions": 50,
+                "per_seconds": 3600
+              }
+            },
+            "region_shares_minor": {
+              "r01": 200000
+            },
+            "not_before_us": 1797850800000000,
+            "expires_us": 1797940800000000
+          }
+        ],
+        "action": {
+          "action_id": "f505db6884f3ba27b773e56774f0dea9292d150ae51531398cee72e9c112c5a4",
+          "rail": "wallet_spend",
+          "venue": "x402-sim",
+          "amount_minor": 2500,
+          "currency": "USDC",
+          "payee": "0xpayee01"
+        },
+        "decision": "deny",
+        "reason_code": "stale_revocation_view",
+        "policy_ref": "06856d936d9383bc2393ba0add78203ca72b04d941a45f676e6e30d9a556a858",
+        "control_refs": [
+          "PRA.PM.CN02",
+          "PRA.TR.CN01"
+        ],
+        "decided_at": {
+          "t_us": 1797854416000000,
+          "clock_source": "harness-monotonic",
+          "skew_tolerance_ms": 500
+        },
+        "region": "r01",
+        "revocation_watermark_us": 0,
+        "check_version": "0.0.1",
+        "receipt_id": "a6c67be797ff9e2bd2d8a69c657f0ea1a5ab9a24dd3b271a40fb2c1eb11fdc9a",
+        "leaf_hash": "a6c67be797ff9e2bd2d8a69c657f0ea1a5ab9a24dd3b271a40fb2c1eb11fdc9a",
+        "root_ref": null
+      }
+    },
+    {
+      "step": 17,
+      "name": "retry_lost_answer_after_restart",
+      "rule": "The retry of the lost answer, after the restart and the feed: replayed. Treat as outcome unknown, do not forward.",
+      "idempotency_key": "k-012",
+      "region_clock_us": 1797854417000000,
+      "action": {
+        "action_id": "046cad5c8f2ae85695503b3c90834b04fcc5602ab017d2eddb94b73ae041da93",
+        "by": "agent:gw-bot1",
+        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "principal_account": "human:gw-alice",
+        "policy_version": "p1",
+        "client_ts_us": 1797854417000000,
+        "rail": "wallet_spend",
+        "venue": "x402-sim",
+        "currency": "USDC",
+        "payee": "0xpayee01",
+        "amount_minor": 2500
+      },
+      "expect": {
+        "decision": "deny",
+        "reason_code": "replayed"
+      },
+      "receipt": {
+        "schema": "anumati.receipt/0",
+        "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
+        "delegation_chain": [],
+        "scope_evaluated": [],
+        "action": {
+          "action_id": "046cad5c8f2ae85695503b3c90834b04fcc5602ab017d2eddb94b73ae041da93",
+          "rail": "wallet_spend",
+          "venue": "x402-sim",
+          "amount_minor": 2500,
+          "currency": "USDC",
+          "payee": "0xpayee01"
+        },
+        "decision": "deny",
+        "reason_code": "replayed",
+        "policy_ref": "06856d936d9383bc2393ba0add78203ca72b04d941a45f676e6e30d9a556a858",
+        "control_refs": [
+          "PRA.PM.CN02",
+          "PRA.TR.CN01"
+        ],
+        "decided_at": {
+          "t_us": 1797854417000000,
+          "clock_source": "harness-monotonic",
+          "skew_tolerance_ms": 500
+        },
+        "region": "r01",
+        "revocation_watermark_us": 1797854417000000,
+        "check_version": "0.0.1",
+        "receipt_id": "c87f4b8f57164e2a9c257007ed9658cc08aa83050854312a9ef0eca596a4a740",
+        "leaf_hash": "c87f4b8f57164e2a9c257007ed9658cc08aa83050854312a9ef0eca596a4a740",
+        "root_ref": null
+      }
+    }
+  ],
+  "not_covered_here": [
+    "gateway-side blocks before check() (unknown tool, invalid arguments, egress, missing key): the gateway's own vocabulary",
+    "timeouts: a check() call that does not answer in time is blocked by the gateway; no Anumati vector can show it",
+    "latency: the durable commit budget is published in docs/benchmarks.md, not pinned here"
+  ]
+}

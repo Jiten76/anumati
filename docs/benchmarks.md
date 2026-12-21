@@ -52,7 +52,7 @@ otherwise idle. Every decision waits for at least one flush, so on this drive th
 machine noise. This is a property of a consumer SSD without power-loss protection,
 not of the checker.
 
-What would meet it, for the owner to decide (none is built):
+Decision 0006 (owner, 2026-12-21): split. `make bench` now gates the decision (check, seal, log append, state update, no flush) against B3, and publishes a durable commit curve at several offered loads with no frozen target. Replication is the production design, for a later milestone. The options weighed were:
 
 - **A drive with power-loss protection** (enterprise NVMe), where a flush returns
   from the drive's protected cache in tens of microseconds.
@@ -62,6 +62,35 @@ What would meet it, for the owner to decide (none is built):
   of a minority of replicas", which is the usual trade in payment systems.
 - **Changing the target**: keep B3 for the decision itself and publish a separate,
   larger budget for the durable commit.
+
+## Results after the split (decision 0006), 2026-12-21
+
+Same machine, load average 9 to 14 during the runs.
+
+| Measure | Measured | Target | Status |
+|---|---|---|---|
+| Decision latency at 8,000/s offered (check, seal, log append, state update; no flush) | p50 2.6 ms, p99 189 ms, p99.9 249 ms | p99 <= 5, p99.9 <= 20 | **misses on this run** |
+
+The decision now includes writing the log frame, which costs CPU: one process went
+from 4,229 decisions/s (no log) to about 2,550/s (log written, not flushed). On a
+machine already at load 10, 8,000/s offered is close to what eight processes can
+serve, so arrivals queue. Whether B3 holds for the decision on a quiet machine is
+still open. The quiet reference run (owner's machine with the other stack paused,
+or a CI runner) is the next measurement this needs, and `make bench` stays out of
+`make verify` until then.
+
+Durable commit curve (published, no target; every answer waits for its full flush):
+
+| Offered | Answer p50 | p99 | p99.9 | Mean batch |
+|---|---|---|---|---|
+| 200/s | 7.7 ms | 23 ms | 39 ms | 1.1 |
+| 400/s | 11.3 ms | 84 ms | 106 ms | 1.2 |
+| 1,000/s | 25.9 ms | 146 ms | 216 ms | 2.2 |
+| 2,000/s | 37.5 ms | 119 ms | 150 ms | 5.3 |
+
+So on this laptop, a caller should allow tens of milliseconds, and up to a few
+hundred at the tail, for a durable answer. That is the budget the gateway's
+`check()` timeout has to respect.
 
 ## Results without durable records (superseded), 2026-12-21
 
