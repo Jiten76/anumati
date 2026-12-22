@@ -1,6 +1,6 @@
 # 0011: Signing faster than once an hour
 
-Status: **PROPOSED 2026-12-22, for the owner to confirm at the end of M7.** Written and committed, with `expectations/signing-periods.json`, before any M7 code. No file under `frozen/` changes, and neither do the receipt schema, the hourly statement, the hourly proof or the gateway contract.
+Status: **DECIDED 2026-12-22: confirmed by the owner as built in M7, known limits accepted.** Written and committed, with `expectations/signing-periods.json`, before any M7 code. No file under `frozen/` changes, and neither do the receipt schema, the hourly statement, the hourly proof or the gateway contract.
 
 ## Why
 
