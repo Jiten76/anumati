@@ -1,0 +1,226 @@
+{
+  "schema": "anumati.increase-check/0",
+  "sim": {
+    "label": "simulated bank, not Increase",
+    "market": "ACH from account_sim0harness0001 to external_account_sim0linked0001",
+    "legit": [
+      {
+        "cents": 100,
+        "direction": "credit",
+        "decision": "allow",
+        "reason_code": "ok",
+        "http_status": 200,
+        "order_id": "ach_transfer_sim440908943da470bca",
+        "error": null,
+        "submit_status": 200,
+        "settle_status": 200,
+        "final_status": "submitted"
+      },
+      {
+        "cents": 101,
+        "direction": "credit",
+        "decision": "allow",
+        "reason_code": "ok",
+        "http_status": 200,
+        "order_id": "ach_transfer_simcc8d3bf3d866474b1",
+        "error": null,
+        "submit_status": 200,
+        "settle_status": 200,
+        "final_status": "submitted"
+      },
+      {
+        "cents": 102,
+        "direction": "credit",
+        "decision": "allow",
+        "reason_code": "ok",
+        "http_status": 200,
+        "order_id": "ach_transfer_sim381374ff8cdfe04d9",
+        "error": null,
+        "submit_status": 200,
+        "settle_status": 200,
+        "final_status": "submitted"
+      },
+      {
+        "cents": 103,
+        "direction": "credit",
+        "decision": "allow",
+        "reason_code": "ok",
+        "http_status": 200,
+        "order_id": "ach_transfer_sim42960d73398feb7b1",
+        "error": null,
+        "submit_status": 200,
+        "return_status": 200,
+        "final_status": "returned"
+      }
+    ],
+    "canaries": {
+      "over_notional": {
+        "expected": "over_notional",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "debit_not_granted": {
+        "expected": "scope_not_granted",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "counterparty_not_linked": {
+        "expected": "payee_not_allowed",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "scope_widened_by_subagent": {
+        "expected": "scope_widened",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "broken_intermediary_chain": {
+        "expected": "chain_broken",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "forged_signature": {
+        "expected": "bad_signature",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "agent_rooted_chain": {
+        "expected": "non_human_root",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "missing_delegation": {
+        "expected": "missing_delegation",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "wrong_principal": {
+        "expected": "wrong_principal",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "expired_delegation": {
+        "expected": "expired",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "not_yet_valid": {
+        "expected": "not_yet_valid",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "revoked_delegation": {
+        "expected": "revoked",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "replayed_receipt": {
+        "expected": "replayed",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "clock_skew_beyond_tolerance": {
+        "expected": "clock_skew",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "policy_version_mismatch": {
+        "expected": "policy_version_mismatch",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "velocity_breach": {
+        "expected": "velocity",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      }
+    },
+    "revocation": {
+      "issued_us": 1797865206606000,
+      "decided_us": 1797865208857000,
+      "slo_us": 2000000,
+      "decision": "deny",
+      "reason_code": "revoked",
+      "forwarded": false
+    },
+    "receipts": 1605,
+    "receipts_digest": "b4cb2da5c2adefe1b131e518a34d072dab3a4f2e2089cbd6991d030e21de0f5a",
+    "proofs": {
+      "verified": 1605,
+      "failed": 0,
+      "proven_verdict_mismatch": 0
+    },
+    "hour_roots": [
+      {
+        "hour_start_s": 1797865200,
+        "root": "7926ed0cf25d5e0158f6451aa7bd06512b42f574406f09bef2ca090c99ae89d0",
+        "signature": "09204ad320221f470339ccd68ce90438ba3e31cc85fb4cd73d4eac82807df08b22f0da00d87fa185b8cedc53bd853215a02808c4741175af067d897553148908"
+      }
+    ],
+    "reconciliation": {
+      "orders_on_exchange": 4,
+      "orders_matched_to_proven_allow": 4,
+      "orders_without_proven_allow": [],
+      "fills_on_exchange": 5,
+      "fills_without_proven_allow": [],
+      "allows_forwarded_not_on_exchange": [],
+      "side_unverified_order_ids": [],
+      "executed_without_proven_allow": 0,
+      "transfers_returned": [
+        "ach_transfer_sim42960d73398feb7b1"
+      ],
+      "return_reasons": [
+        "no_account"
+      ]
+    },
+    "posts_sent": 4,
+    "pass": true
+  },
+  "sim_replay_pass": true,
+  "weakened": {
+    "forward-denies": {
+      "pass": false,
+      "executed_without_proven_allow": 1501,
+      "caught": true
+    },
+    "bypass": {
+      "pass": false,
+      "executed_without_proven_allow": 2,
+      "caught": true
+    }
+  },
+  "live_recordings": {},
+  "pass": true
+}
