@@ -6,6 +6,7 @@ Nothing has been released or published yet.
 
 ## [Unreleased]
 
+- M10: settlement watcher, offline: alerts on USDC that leaves the wallet without a proven allow, through reorganizations and incomplete answers (decision 0014, `make watch`).
 - M9: options on Alpaca paper, offline: buy to open only, contract rules held by the gateway, and positions and exercises reconciled (decision 0013, `make options`).
 - M8: an append-only log of signed statements, witness processes that co-sign only what extends the last state they signed, a split-view detector, and `--witnessed` in the verifier (decision 0012, `make witness`).
 - M7: the signing period is a parameter: hour (default, unchanged byte for byte), minute or second, with linked statements, a chain check and `make periods` (decision 0011). The verifier now refuses an hourly statement that does not cover 3,600 seconds.

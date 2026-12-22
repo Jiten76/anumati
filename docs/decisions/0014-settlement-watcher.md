@@ -28,9 +28,18 @@ The M4 run reads the chain once, after it has finished. A stolen key does not wa
 8. **A watcher that cannot see says so.** No new block read for 60 seconds is an alert, `stalled`. A finalized mark that changes is an alert, `finality_violated`, and the watcher stops.
 9. **State is one file, replaced atomically, and saved after each read.** A restart continues from the last mark and reads everything since. With the state missing or damaged the watcher refuses to start, rather than starting at the newest block and skipping the gap.
 
+## Added while building (the frozen expectations did not change)
+
+The random schedules found three ways the first version was wrong, all while the endpoint was leaving logs out:
+
+- **Nothing is concluded from a missing log until the read adds up.** Seeing half of a payment, the watcher had called it a mismatch. It had also called one payment, seen before and after a reorganization, a double payment.
+- **A mark that is off the chain is dropped even when the read fails.** Otherwise the watcher misjudged which logs were still in doubt.
+- **Every block is read a second time once it is final.** The balance check cannot notice a left-out log that moves no money, such as an approval. If the second read finds the authorization behind an earlier `transfer_without_authorization`, that alert is marked `explained`.
+
 ## Known limits, for the owner
 
 - **One endpoint is trusted not to lie consistently.** An endpoint that hides a transfer *and* reports a matching false balance is not caught. The harness plants this case and shows it passing. The fix is a second, independent endpoint, or checking Merkle proofs against block headers; neither is built.
+- **A log that moves no money can still be missed,** if the endpoint leaves it out both when the block is new and when it is final.
 - **It detects, it does not stop.** Money that left is gone. The alert tells a person to revoke the grant and move what is left. The watcher does neither.
 - **USDC only, one wallet.** Other tokens and native ETH leaving the wallet are not watched. They were never in a grant either.
 - **The alert goes to a file and the screen.** No paging or messaging is connected.

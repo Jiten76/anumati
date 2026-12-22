@@ -82,6 +82,19 @@ Checked 2026-12-21. Sources read: `https://x402.org/facilitator/supported` (the 
 | Chain | Base Sepolia, chain id 84532, public RPC `https://sepolia.base.org` ("free, rate limited, and best effort"; no number given), explorer `https://sepolia.basescan.org`. A block every 200 ms | `RPC_URL`, the only RPC `LiveTransport` accepts |
 | Log reads | docs.base.org advises keeping `eth_getLogs` ranges under 2,000 blocks | `get_logs` reads 1,000 blocks at a time |
 
+### Following the chain (M10)
+
+Checked 2026-12-22. Sources: `docs.base.org/base-chain/network-information/block-building`, `docs.base.org/get-started/connect-to-base.md`, `docs.optimism.io/stack/transactions/transaction-finality`, `ethereum.org/en/developers/docs/apis/json-rpc/`, `eips.ethereum.org/EIPS/eip-3009`, and Circle's `stablecoin-evm` source (`FiatTokenV1`, `V2_1`, `V2_2`).
+
+| Fact | As read | Used in |
+|---|---|---|
+| Blocks | "Base builds a complete canonical block every 200ms" | the simulator |
+| Finality | On the OP Stack, blocks behind `latest` can be reorganized until their data is on Ethereum; `finalized` ones cannot without breaking Ethereum's own finality. OP Mainnet's docs give 15 to 30 minutes. **Not found:** Base's own times, or how often it reorganizes | settled means finalized; the simulator's 120 s is invented |
+| Removed logs | The `removed` flag is documented for filters and subscriptions. The watcher does not rely on it | block hash marks |
+| Public endpoint | "free, rate limited, and best effort", and "not suitable for production apps". **Not found:** the limits as numbers | `LiveTransport` pacing, the balance check |
+| Ways USDC leaves a wallet | `transfer`, `transferFrom`, the two authorization functions, and `burn` by a minter. `burn` also emits `Transfer`. **Not read:** `FiatTokenV2`, `Rescuable` and the other parents | every `Transfer` out is judged, and the balance check covers paths not read |
+| Events | `AuthorizationUsed` and `AuthorizationCanceled` (EIP-3009), `Approval` and `Transfer` (ERC-20) | the topics |
+
 **Terms of use: NOT FOUND.** No terms page was found for x402.org or its facilitator, and Base's and Circle's faucet terms were not read. Before the first live run the owner should look for current terms (x402 Foundation, Circle faucet, Base public RPC) and record what was found here, with dates.
 
 **What a recorded run claims:** that Anumati allowed, denied, receipted, proved and revoked correctly in front of a real payment protocol on a public testnet, and that the USDC contract's own event logs show no payment without a proven allow. Every settled payment has a transaction hash anyone can look up on the explorer without trusting this repository. It claims nothing about mainnet, real money, fees or the facilitator's reliability.

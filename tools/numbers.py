@@ -65,6 +65,7 @@ SOURCES: dict[str, tuple[str, str]] = {
     "tamper": ("build/tamper/report.json", "make tamper"),
     "periods": ("build/periods/report.json", "make periods"),
     "witness": ("build/witness/report.json", "make witness"),
+    "watch": ("build/watch/report.json", "make watch"),
     "revocation": ("build/revocation/report.json", "make revocation"),
     "crash": ("build/crash/report.json", "make crash"),
     "kalshi": ("build/kalshi/report.json", "make kalshi"),
@@ -77,7 +78,7 @@ SOURCES: dict[str, tuple[str, str]] = {
     "bench-decision": ("build/bench/report-decision.json", "make bench BENCH_ARGS=\"--only latency\""),
     "bench-commit": ("build/bench/report-commit.json", "make bench BENCH_ARGS=\"--only commit\""),
 }
-IN_VERIFY = ("scenarios", "legit", "canary", "attenuation", "tamper", "periods", "witness", "revocation", "crash", "kalshi", "alpaca", "x402", "increase", "options")
+IN_VERIFY = ("scenarios", "legit", "canary", "attenuation", "tamper", "periods", "witness", "watch", "revocation", "crash", "kalshi", "alpaca", "x402", "increase", "options")
 
 # Deterministic fields: a fresh run must reproduce them exactly.
 EXACT: dict[str, tuple[str, ...]] = {
@@ -89,6 +90,7 @@ EXACT: dict[str, tuple[str, ...]] = {
     "tamper": ("mutations", "survived", "proofs", "bytes"),
     "periods": ("receipts", "periods", "planted", "tamper", "pass"),
     "witness": ("witnesses", "needed", "logs", "planted", "consistency", "tamper", "pass"),
+    "watch": ("planted", "refusals", "schedules", "weakened", "pass"),
     "kalshi": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
     "alpaca": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
     "options": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
@@ -258,6 +260,9 @@ def render(results: Path) -> str:
     pcases = [p for p in per["planted"].values() if not p["expected"].startswith("not caught")]
     wit = r["witness"]
     wcases = [p for p in wit["planted"].values() if not p["by"].startswith("nobody")]
+    wat = r["watch"]
+    wats = [c for c in wat["planted"].values() if not c.get("known_limit")]
+    sch = wat["schedules"]
     rows = [
         ("Frozen scenarios (SPEC Part F)", "all match", f"{r['scenarios']['matches']}/{r['scenarios']['steps']} steps", "any", "`make scenarios`", link["scenarios"]),
         ("False denies on the legitimate corpus", "0", f"{leg['false_denies']} of {fmt(leg['actions'])} actions ({lab}; {fmt(leg['edge_actions'])} on an exact limit)",
@@ -272,6 +277,10 @@ def render(results: Path) -> str:
          " / ".join(fmt(pers[p]["signatures_per_day"]) for p in ("3600", "60", "1")) + " signatures a day; "
          + " / ".join(f"{pers[p]['statement_bytes_per_day'] / 1e6:.2f}" for p in ("3600", "60", "1")) + " MB of statements a day; "
          + f"{pcost['1']['chain_verify_s_per_day']:.1f} s to check a day of one-second statements (one measured synthetic hour x 24)", hw, "`make periods`", link["periods"]),
+        ("Settlement watcher: planted thefts, reorganizations and endpoint faults (SIMULATED chain, not Base Sepolia)", "every planted case",
+         f"{sum(c['pass'] for c in wats)}/{len(wats)} as expected, plus one known limit not caught", "any", "`make watch`", link["watch"]),
+        ("Settlement watcher against random schedules (SIMULATED chain)", "0 missed, 0 false alerts",
+         f"{sch['missed']} missed and {sch['false_alerts']} false alerts in {sch['count']} schedules with {sch['thefts']} unauthorized actions and {sch['reorgs']} reorganizations", "any", "`make watch`", link["watch"]),
         ("Witnessed log: forks, rollbacks and split views caught", "every planted case", f"{sum(p['as_expected'] for p in wcases)}/{len(wcases)}, with {wit['witnesses']} witness processes on one machine (the protocol, not independence)", "any", "`make witness`", link["witness"]),
         ("Witnessed log: one-bit changes detected", "100%", f"{fmt(wit['tamper']['mutations'] - wit['tamper']['survived'])}/{fmt(wit['tamper']['mutations'])}", "any", "`make witness`", link["witness"]),
         ("Cost of one witness co-signature", "published, no target", f"median {wit['cost']['3600']['cosign_ms_p50']} ms, including a full flush of the witness's state", hw, "`make witness`", link["witness"]),
