@@ -1,0 +1,38 @@
+{
+  "schema": "anumati.witness-expectations/0",
+  "frozen": "2026-12-22, committed before any M8 code (decision 0012)",
+  "witnesses": 3,
+  "needed": 2,
+  "logs": {
+    "3600": {"statements": 24, "inclusion_path_hashes": 5},
+    "60": {"statements": 60, "inclusion_path_hashes": 6}
+  },
+  "honest": {"refusals": 0, "unwitnessed_statements": 0, "detector_findings": 0},
+  "consistency_proofs": {"every_pair_up_to_size": 65, "wrong_verdicts": 0},
+  "tamper": {"survived": 0, "min_mutations": 25000},
+  "planted": {
+    "history_rewritten_to_its_end_and_resigned": {"by": "witness", "reason": "does not extend"},
+    "same_size_different_root": {"by": "witness", "reason": "same size, different root"},
+    "log_rolled_back": {"by": "witness", "reason": "smaller than the last one signed"},
+    "checkpoint_not_signed_by_the_operator": {"by": "witness", "reason": "signature does not verify"},
+    "checkpoint_of_another_log": {"by": "witness", "reason": "another log"},
+    "fork_after_the_witness_is_killed_and_restarted": {"by": "witness", "reason": "does not extend"},
+    "witness_state_missing": {"by": "witness", "reason": "no state"},
+    "witness_state_damaged": {"by": "witness", "reason": "state is unreadable"},
+    "one_cosignature_only": {"by": "verifier", "reason": "1 of 2 needed witnesses"},
+    "one_witness_counted_twice": {"by": "verifier", "reason": "1 of 2 needed witnesses"},
+    "cosignature_from_an_unknown_witness": {"by": "verifier", "reason": "1 of 2 needed witnesses"},
+    "cosignature_moved_from_another_checkpoint": {"by": "verifier", "reason": "0 of 2 needed witnesses"},
+    "rewritten_statement_with_the_old_log_proof": {"by": "verifier", "reason": "does not climb to the checkpoint root"},
+    "one_hour_missing_from_the_log": {"by": "verifier", "reason": "place in the log does not match its time"},
+    "split_view_same_size": {"by": "detector", "reason": "two histories"},
+    "split_view_different_sizes": {"by": "detector", "reason": "two histories"},
+    "operator_offers_no_consistency_proof": {"by": "detector", "reason": "no proof that one extends the other"},
+    "careless_witness_signed_both_histories": {"by": "detector", "reason": "signed both"}
+  },
+  "must_not_be_caught_by_the_verifier_alone": {
+    "enough_careless_witnesses_and_nobody_compares": "verifies; only comparing checkpoints shows it"
+  },
+  "weakened_runs_must_fail": ["witness-no-check", "witness-forgets"],
+  "measured_no_target": ["cosign_ms", "witnessed_proof_bytes", "consistency_proof_hashes_worst"]
+}
