@@ -1,6 +1,6 @@
 # 0010: The ACH sandbox, and how an Increase transfer becomes an Anumati action
 
-Status: **AS BUILT 2026-12-21 for M5; owner review pending.** No frozen file changes and no checker change: the adapter builds an `ach` action the checker already understands (F34, F35).
+Status: **DECIDED 2026-12-21 by the owner: Increase chosen and the mapping confirmed as built for M5, known limits accepted.** No frozen file changes and no checker change: the adapter builds an `ach` action the checker already understands (F34, F35).
 
 ## Which sandbox
 
