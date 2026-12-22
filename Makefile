@@ -1,7 +1,7 @@
 # Anumati. Standard library plus pytest; no network needed.
 PY ?= python3
 
-.PHONY: test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi verify
+.PHONY: test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca verify
 
 test:
 	$(PY) -m pytest -q
@@ -75,7 +75,15 @@ legit:
 # docs/kalshi.md. Report: build/kalshi/report.json
 kalshi:
 	@mkdir -p build/kalshi
-	@PYTHONPATH=src $(PY) tools/kalshi_check.py > build/kalshi/run.log; s=$$?; cat build/kalshi/run.log; exit $$s
+	@PYTHONPATH=src $(PY) tools/adapter_check.py kalshi > build/kalshi/run.log; s=$$?; cat build/kalshi/run.log; exit $$s
+
+# M3, offline: the Alpaca paper adapter against a SIMULATED broker (not Alpaca),
+# the same checks as make kalshi, and a replay of every committed live recording
+# under recordings/alpaca-paper/. No network, no keys. docs/alpaca.md.
+# Report: build/alpaca/report.json
+alpaca:
+	@mkdir -p build/alpaca
+	@PYTHONPATH=src $(PY) tools/adapter_check.py alpaca > build/alpaca/run.log; s=$$?; cat build/alpaca/run.log; exit $$s
 
 # SPEC G6 and G13, addendum reperformance: the unit-economics table recomputed from
 # the build, proof sizes against 32 x ceil(log2 n), the README results block against
@@ -109,5 +117,5 @@ attenuation:
 # the evidence trees with offline proof checks, the tamper sweep, the canary suite,
 # the attenuation properties, the twelve-region revocation harness, the crash
 # harness, the gateway contract, the legitimate corpus, the number gate, the tests;
-# from M2, the Kalshi adapter offline and every committed live recording replayed.
-verify: freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit kalshi numbers test
+# from M2 and M3, each adapter offline and every committed live recording replayed.
+verify: freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit kalshi alpaca numbers test

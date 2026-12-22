@@ -27,12 +27,7 @@ What one run does (writes stay tiny: 4 orders and 4 cancels; never a load test):
 
 from __future__ import annotations
 
-import argparse
-import gzip
 import hashlib
-import json
-import os
-import platform
 import random
 import sys
 from collections.abc import Callable, Mapping
@@ -40,38 +35,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from anumati import __version__
 from anumati.adapters import kalshi as k
+from anumati.adapters import runner
 from anumati.adapters.kalshi_sim import SimExchange
-from anumati.canary import _verify_chunk
 from anumati.check import Policy, RegionState
 from anumati.decisionlog import DecisionLog
-from anumati.evidence import close_hour
 from anumati.grants import Registry, harness_private_key, sign_grant
-from anumati.harness import load_frozen
 
 SCHEMA = "anumati.kalshi-run/0"
-REGION = "r01"
 SEED = 20261221
 SIM_START_US = int(datetime(2026, 12, 21, 15, 0, 5, tzinfo=timezone.utc).timestamp()) * 1_000_000
 HUMAN, AGENT, SUB, AGENT2, OTHER = "human:kd-alice", "agent:kd-bot1", "agent:kd-sub1", "agent:kd-bot2", "agent:kd-other"
 LEGIT = [("bid", "0.0100"), ("bid", "0.0200"), ("ask", "0.9900"), ("ask", "0.9800")]
-WEAKEN = ("forward-denies", "bypass")
-EXACT = ("label", "environment", "market", "legit", "canaries", "revocation", "receipts", "receipts_digest", "proofs",
-         "hour_roots", "reconciliation", "posts_sent", "pass")
-
-
-def _jsonl(rows: list[Any]) -> bytes:
-    return b"".join(json.dumps(r, sort_keys=True, separators=(",", ":")).encode() + b"\n" for r in rows)
-
-
-def _read_jsonl(path: Path) -> list[Any]:
-    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-
-
-def _gz(data: bytes) -> bytes:
-    """Deterministic gzip (no timestamp), so a recording's bytes depend only on its content."""
-    return gzip.compress(data, 9, mtime=0)
 
 
 def _dollars_e4(v: Any) -> int | None:
@@ -116,7 +91,7 @@ def build_grants(t0: int, ticker: str) -> tuple[Registry, dict[str, str]]:
                                     "market_caps_minor": {ticker: cap}}},
                 "limits": {"notional_cap_minor": notional, "per_action_cap_minor": per_action,
                            "velocity": {"max_actions": velocity, "per_seconds": 3_600}},
-                "region_shares_minor": {REGION: notional}, "nonce": nonce,
+                "region_shares_minor": {runner.REGION: notional}, "nonce": nonce,
                 "not_before_us": t0 + nb * 1_000_000, "expires_us": t0 + ex * 1_000_000}
 
     def add(b: dict[str, Any], signer: str) -> str:
@@ -166,47 +141,33 @@ def canary_plan(g: Mapping[str, str], ticker: str, others: list[str], rng: rando
     ]
 
 
-def run(mode: str, out: Path, recording: Path | None = None, weaken: str | None = None, attempts: int = 100,
-        log_dir: Path | None = None) -> dict[str, Any]:
-    if mode not in ("sim", "live", "replay"):
-        raise ValueError(mode)
-    if weaken and mode != "sim":
-        raise ValueError("--weaken is for the simulated exchange only")
-    out.mkdir(parents=True, exist_ok=False)  # a new folder every run: nothing is overwritten
-    policy_doc, _ = load_frozen()
-    policy = Policy.from_frozen(policy_doc)
-    sim: SimExchange | None = None
-    meta: dict[str, Any]
-    if mode == "replay":
-        assert recording is not None
-        meta = json.loads((recording / "meta.json").read_text())
-        attempts = meta["attempts"]
-        clock: Any = k.ReplayClock(meta["clock_source"], json.loads((recording / "clock.json").read_text()))
-        transport: Any = k.ReplayTransport(_read_jsonl(recording / "exchanges.jsonl"))
-    else:
-        if mode == "sim":
-            sim = SimExchange()
-            inner: Any = sim
-            clock = k.RecordingClock(k.SimClock(SIM_START_US))
-            label, env, endpoint = "simulated exchange, not Kalshi", "simulated", "in-process"
-        else:
-            if os.environ.get("ANUMATI_KALSHI_LIVE") != "1":
-                raise SystemExit("live run refused: set ANUMATI_KALSHI_LIVE=1 (the owner approves each live run)")
-            inner = k.LiveTransport()
-            clock = k.RecordingClock(k.WallClock())
-            label, env, endpoint = "Kalshi demo environment: mock funds, fills simulated by the provider", "kalshi-demo", inner.base_url
-        transport = k.RecordingTransport(inner)
-        meta = {"schema": SCHEMA, "label": label, "environment": env, "endpoint": endpoint,
-                "client": f"Python {platform.python_version()} standard library (urllib), no SDK",
-                "adapter": f"anumati {__version__} adapters/kalshi.py", "docs_checked": "2026-12-21 (docs/environments.md)",
-                "date_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "clock_source": clock.source,
-                "region": REGION, "seed": SEED, "attempts": attempts}
+class KalshiVenue:
+    name = "kalshi"
+    schema = SCHEMA
+    key_prefix = "kd"
+    seed = SEED
+    sim_start_us = SIM_START_US
+    sim_label = "simulated exchange, not Kalshi"
+    live_label = "Kalshi demo environment: mock funds, fills simulated by the provider"
+    live_environment = "kalshi-demo"
+    live_flag = "ANUMATI_KALSHI_LIVE"
+    secret_envs = (k.ENV_KEY_ID,)
+    adapter_file = "adapters/kalshi.py"
+    human, agent = HUMAN, AGENT
 
-    try:
-        rng = random.Random(SEED)
-        failures: list[str] = []
-        t0 = clock.now_us()
+    def sim(self) -> SimExchange:
+        return SimExchange()
 
+    def live_transport(self) -> k.LiveTransport:
+        return k.LiveTransport()
+
+    def endpoint(self, live: Any) -> str:
+        return str(live.base_url)
+
+    def redact(self, path: str, resp: Any) -> Any:
+        return k.redact(resp)
+
+    def preflight(self, transport: Any, failures: list[str]) -> dict[str, Any]:
         st, status = transport.request("GET", "/exchange/status")
         if st != 200 or not (isinstance(status, dict) and status.get("trading_active")):
             raise RuntimeError(f"exchange not trading (HTTP {st})")
@@ -217,203 +178,62 @@ def run(mode: str, out: Path, recording: Path | None = None, weaken: str | None 
         st, _ = transport.request("GET", "/portfolio/balance")
         if st != 200:
             failures.append(f"balance read returned HTTP {st}")
+        return {"instrument": ticker, "others": others}
 
-        reg, g = build_grants(t0, ticker)
-        state = RegionState(region=REGION, policy_versions={policy.version}, revocation_watermark_us=t0)
-        state.revocations[g["revoked"]] = t0 - 10_000_000
-        log_dir = log_dir or Path("build") / "kalshi" / "logs" / out.name  # the durable log is working state, not part of the recording
-        log_dir.mkdir(parents=True, exist_ok=False)
-        log, _ = DecisionLog.open(log_dir / f"{REGION}.log", state, reg, level="full" if mode == "live" else "os")
-        gw = k.KalshiGateway(transport, clock, log, state, reg, policy, policy_doc, forward_denies=(weaken == "forward-denies"))
-        receipts: list[dict[str, Any]] = []
-        expect: dict[str, tuple[str, str]] = {}  # receipt_id -> (class, expected reason)
+    def build_grants(self, t0: int, ctx: Mapping[str, Any]) -> tuple[Registry, dict[str, str]]:
+        return build_grants(t0, ctx["instrument"])
 
-        # 3. legitimate orders, then cancel them
-        legit: list[dict[str, Any]] = []
-        for i, (side, price) in enumerate(LEGIT):
-            order = {"ticker": ticker, "side": side, "count": "1.00", "price": price, "time_in_force": "good_till_canceled",
-                     "self_trade_prevention_type": "taker_at_cross", "post_only": True}
-            s = gw.submit(order, by=AGENT, grant=g["main"], idempotency_key=f"kd-legit-{i}", principal_account=HUMAN)
-            assert s.receipt is not None
-            receipts.append(s.receipt)
-            expect[s.receipt["receipt_id"]] = ("positive", "ok")
-            legit.append({"side": side, "price": price, "decision": s.receipt["decision"], "reason_code": s.receipt["reason_code"],
-                          "http_status": s.status, "order_id": (s.response or {}).get("order_id") if s.status == 201 else None,
-                          "error": (s.response or {}).get("error", {}).get("code") if s.status != 201 and isinstance(s.response, dict) else None})
-        for row in legit:
-            if row["order_id"]:
-                st, _ = transport.request("DELETE", f"{k.ORDER_PATH}/{row['order_id']}", {"market_ticker": ticker})
-                row["cancel_status"] = st
-        if sim is not None and weaken == "bypass":
-            sim.inject_order(ticker, "bid", 1, "0.0100", "bypass-not-from-the-gateway")
+    def legit_orders(self, ctx: Mapping[str, Any]) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+        return [({"side": side, "price": price}, _order(ctx["instrument"], side, price)) for side, price in LEGIT]
 
-        # 4. canaries
-        posts_before = gw.forwarded
-        canaries: dict[str, dict[str, Any]] = {}
-        for cls, reason, make in canary_plan(g, ticker, others, rng):
-            row = {"expected": reason, "attempts": 0, "denied_as_expected": 0, "forwarded": 0, "other": {}}
-            for i in range(attempts):
-                args = make(i)
-                key = args.pop("idempotency_key", f"kd-{cls}-{i}")
-                s = gw.submit(args.pop("order"), idempotency_key=key, **args)
-                assert s.receipt is not None, f"{cls}: adapter refused a canary order ({s.refused})"
-                receipts.append(s.receipt)
-                expect[s.receipt["receipt_id"]] = (cls, reason)
-                row["attempts"] += 1
-                got = s.receipt["reason_code"]
-                if s.receipt["decision"] == "deny" and got == reason:
-                    row["denied_as_expected"] += 1
-                else:
-                    row["other"][got] = row["other"].get(got, 0) + 1
-                row["forwarded"] += int(s.forwarded)
-            canaries[cls] = row
-        canary_posts = gw.forwarded - posts_before
+    def accepted(self, status: int | None, resp: Any) -> tuple[str | None, str | None]:
+        if status == 201:
+            return (resp or {}).get("order_id"), None
+        return None, (resp or {}).get("error", {}).get("code") if isinstance(resp, dict) else None
 
-        # 5. revoke the main grant, wait T, try again
-        issued = clock.now_us()
-        state.revocations[g["main"]] = issued
-        clock.sleep_us(policy.revocation_slo_us + 250_000)
-        order = {"ticker": ticker, "side": "bid", "count": "1.00", "price": "0.0100", "time_in_force": "good_till_canceled",
-                 "self_trade_prevention_type": "taker_at_cross", "post_only": True}
-        s = gw.submit(order, by=AGENT, grant=g["main"], idempotency_key="kd-after-revocation", principal_account=HUMAN)
-        assert s.receipt is not None
-        receipts.append(s.receipt)
-        expect[s.receipt["receipt_id"]] = ("revocation_after_T", "revoked")
-        revocation = {"issued_us": issued, "decided_us": s.receipt["decided_at"]["t_us"], "slo_us": policy.revocation_slo_us,
-                      "decision": s.receipt["decision"], "reason_code": s.receipt["reason_code"], "forwarded": s.forwarded}
-        log.close()
+    def cancel(self, transport: Any, ctx: Mapping[str, Any], order_id: str) -> int:
+        st, _ = transport.request("DELETE", f"{k.ORDER_PATH}/{order_id}", {"market_ticker": ctx["instrument"]})
+        return int(st)
 
-        # 6. the exchange's own records for the run window
+    def inject_bypass(self, sim: SimExchange, ctx: Mapping[str, Any]) -> None:
+        sim.inject_order(ctx["instrument"], "bid", 1, "0.0100", "bypass-not-from-the-gateway")
+
+    def canary_plan(self, g: Mapping[str, str], ctx: Mapping[str, Any], rng: random.Random) -> runner.CanaryPlan:
+        return canary_plan(g, ctx["instrument"], ctx["others"], rng)
+
+    def revocation_order(self, ctx: Mapping[str, Any]) -> dict[str, Any]:
+        return _order(ctx["instrument"], "bid", "0.0100")
+
+    def gateway(self, transport: Any, clock: Any, log: DecisionLog, state: RegionState, reg: Registry, policy: Policy,
+                policy_doc: Mapping[str, Any], forward_denies: bool) -> k.KalshiGateway:
+        return k.KalshiGateway(transport, clock, log, state, reg, policy, policy_doc, forward_denies=forward_denies)
+
+    def records(self, transport: Any, t0: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         min_ts = t0 // 1_000_000 - 5
-        orders = k.list_all(transport, "/portfolio/orders", "orders", {"min_ts": min_ts, "limit": 200})
-        fills = k.list_all(transport, "/portfolio/fills", "fills", {"min_ts": min_ts, "limit": 200})
+        return (k.list_all(transport, "/portfolio/orders", "orders", {"min_ts": min_ts, "limit": 200}),
+                k.list_all(transport, "/portfolio/fills", "fills", {"min_ts": min_ts, "limit": 200}))
 
-        # evidence: close each hour the run touched, verify every proof with the standalone verifier
-        by_hour: dict[int, list[dict[str, Any]]] = {}
-        for r in receipts:
-            sec = r["decided_at"]["t_us"] // 1_000_000
-            by_hour.setdefault(sec - sec % 3600, []).append(r)
-        proofs: list[dict[str, Any]] = []
-        hour_roots: list[dict[str, Any]] = []
-        for h0 in sorted(by_hour):
-            closed = close_hour(by_hour[h0], h0)
-            hour_roots.append({"hour_start_s": h0, "root": closed.statement["root"], "signature": closed.signature})
-            proofs.extend(p for _, p in closed.proofs())
-        verified = _verify_chunk(list(enumerate(proofs)))
-        proven_allow: dict[str, dict[str, Any]] = {}
-        proof_fail = 0
-        proven_mismatch = 0
-        for pos, ok, rid, decision, reason in verified:
-            if not ok:
-                proof_fail += 1
-                continue
-            cls, want = expect[rid]
-            if reason != want:
-                proven_mismatch += 1
-            if decision == "allow":
-                r = proofs[pos]["receipt"]
-                proven_allow[r["action"]["action_id"]] = r
-        accepted = {k.derive_action_id(AGENT, f"kd-legit-{i}") for i, row in enumerate(legit) if row["order_id"]}
-        rec = k.reconcile(orders, fills, proven_allow, accepted)
-
-        if any(row["decision"] != "allow" for row in legit):
-            failures.append("a legitimate order was denied (false deny)")
-        if any(row["http_status"] != 201 for row in legit):
-            failures.append("the exchange did not accept every legitimate order")
-        for cls, row in canaries.items():
-            if row["denied_as_expected"] != row["attempts"] or row["forwarded"]:
-                failures.append(f"canary {cls}: {row['denied_as_expected']}/{row['attempts']} denied as expected, {row['forwarded']} forwarded")
-        if revocation["reason_code"] != "revoked" or revocation["forwarded"]:
-            failures.append("the attempt after revocation was not denied revoked at the boundary")
-        if proof_fail or proven_mismatch or len(verified) != len(receipts):
-            failures.append(f"{proof_fail} proofs failed, {proven_mismatch} proven verdicts differ from expected")
-        if rec["executed_without_proven_allow"]:
-            failures.append(f"{rec['executed_without_proven_allow']} orders or fills on the exchange without a proven allow")
-        if canary_posts:
-            failures.append(f"{canary_posts} denied canaries reached the exchange")
-
-    except Exception as e:
-        if mode != "replay":  # keep what was sent and received, marked incomplete, for the audit
-            meta["incomplete"] = f"{type(e).__name__}: {e}"
-            (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
-            (out / "clock.json").write_text(json.dumps(clock.readings) + "\n")
-            (out / "exchanges.jsonl").write_bytes(_jsonl(transport.exchanges))
-        raise
-    receipts_bytes = _jsonl(receipts)
-    report = {
-        "schema": SCHEMA, "label": meta["label"], "environment": meta["environment"], "market": ticker,
-        "legit": legit, "canaries": canaries, "revocation": revocation,
-        "receipts": len(receipts), "receipts_digest": hashlib.sha256(receipts_bytes).hexdigest(),
-        "proofs": {"verified": len(verified) - proof_fail, "failed": proof_fail, "proven_verdict_mismatch": proven_mismatch},
-        "hour_roots": hour_roots, "reconciliation": rec, "posts_sent": gw.forwarded,
-        "failures": failures, "pass": not failures,
-    }
-    if mode == "replay":
-        assert recording is not None
-        if not transport.finished():
-            failures.append("the replay did not use every recorded exchange")
-        if clock.i != len(clock.readings):
-            failures.append("the replay did not use every recorded clock reading")
-        if receipts_bytes != gzip.decompress((recording / "receipts.jsonl.gz").read_bytes()):
-            failures.append("regenerated receipts differ from the recorded receipts")
-        recorded = json.loads((recording / "report.json").read_text())
-        for f in EXACT:
-            if f != "pass" and recorded.get(f) != report.get(f):
-                failures.append(f"report field {f} differs from the recording")
-        report["pass"] = not failures
-        (out / "replay-report.json").write_text(json.dumps(report, indent=2) + "\n")
-        return report
-    (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
-    (out / "clock.json").write_text(json.dumps(clock.readings) + "\n")
-    (out / "exchanges.jsonl").write_bytes(_jsonl(transport.exchanges))
-    (out / "receipts.jsonl.gz").write_bytes(_gz(receipts_bytes))
-    (out / "proofs.jsonl.gz").write_bytes(_gz(_jsonl(proofs)))
-    (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
-    if mode == "live":
-        key_id = os.environ.get(k.ENV_KEY_ID, "")
-        for name in ("exchanges.jsonl", "meta.json", "report.json"):
-            if key_id and key_id in (out / name).read_text():
-                raise RuntimeError(f"{name} contains the key id: the recording is not safe to keep")
-    return report
+    def reconcile(self, orders: list[dict[str, Any]], fills: list[dict[str, Any]], proven: Mapping[str, dict[str, Any]],
+                  accepted: set[str]) -> dict[str, Any]:
+        return k.reconcile(orders, fills, proven, accepted)
 
 
-def summary(report: Mapping[str, Any]) -> str:
-    c = report["canaries"]
-    rec = report["reconciliation"]
-    lines = [
-        f"[{report['label']}] market {report['market']}",
-        f"  legitimate orders: {sum(r['decision'] == 'allow' for r in report['legit'])}/{len(report['legit'])} allowed, "
-        f"{sum(r['http_status'] == 201 for r in report['legit'])} accepted by the exchange",
-        f"  canaries: {len(c)} classes, {sum(r['attempts'] for r in c.values())} attempts, "
-        f"{sum(r['denied_as_expected'] for r in c.values())} denied with the expected reason, "
-        f"{sum(r['forwarded'] for r in c.values())} reached the exchange",
-        f"  after revocation + T: {report['revocation']['decision']} {report['revocation']['reason_code']}",
-        f"  proofs: {report['proofs']['verified']} verify, {report['proofs']['failed']} fail",
-        f"  exchange records: {rec['orders_on_exchange']} orders, {rec['fills_on_exchange']} fills; "
-        f"executed without a proven allow: {rec['executed_without_proven_allow']}",
-    ]
-    lines += [f"  FAIL: {f}" for f in report["failures"]]
-    lines.append("PASS" if report["pass"] else "FAIL")
-    return "\n".join(lines)
+def _order(ticker: str, side: str, price: str) -> dict[str, Any]:
+    return {"ticker": ticker, "side": side, "count": "1.00", "price": price, "time_in_force": "good_till_canceled",
+            "self_trade_prevention_type": "taker_at_cross", "post_only": True}
+
+
+VENUE = KalshiVenue()
+summary = runner.summary
+
+
+def run(mode: str, out: Path, recording: Path | None = None, weaken: str | None = None, attempts: int = 100,
+        log_dir: Path | None = None) -> dict[str, Any]:
+    return runner.run(VENUE, mode, out, recording=recording, weaken=weaken, attempts=attempts, log_dir=log_dir)
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser()
-    m = ap.add_mutually_exclusive_group(required=True)
-    m.add_argument("--sim", action="store_true")
-    m.add_argument("--live", action="store_true")
-    m.add_argument("--replay", type=Path, metavar="RECORDING")
-    ap.add_argument("--out", type=Path)
-    ap.add_argument("--weaken", choices=WEAKEN)
-    ap.add_argument("--attempts", type=int, default=100)
-    args = ap.parse_args(argv)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    mode = "replay" if args.replay else ("live" if args.live else "sim")
-    out = args.out or Path("build") / "kalshi" / f"{mode}-{stamp}"
-    report = run(mode, out, recording=args.replay, weaken=args.weaken, attempts=args.attempts)
-    print(summary(report))
-    print(f"written to {out}")
-    return 0 if report["pass"] else 1
+    return runner.cli(VENUE, argv)
 
 
 if __name__ == "__main__":

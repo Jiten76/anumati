@@ -25,3 +25,26 @@ Checked 2026-12-21 from docs.kalshi.com. These pages were read: `getting_started
 **What a recorded run claims:** that Anumati allowed, denied, receipted, proved and revoked correctly against the real demo interface, and that the exchange's own records show nothing executed without a proven allow. It claims nothing about fills, prices, settlement or execution quality. Those are simulated by the provider.
 
 **Load:** never. Scale and latency numbers come only from the local harness. Denied canaries stop at Anumati's boundary and send nothing.
+
+## Alpaca paper trading (M3)
+
+Checked 2026-12-21 from docs.alpaca.markets. These pages were read (each shows an update date between 2026-05-27 and 2026-12-17): `docs/paper-trading`, `docs/authentication`, `reference/postorder`, `docs/orders-at-alpaca`, `us/reference/deleteorderbyorderid-1`, `us/reference/getallorders-1`, `us/reference/getaccountactivities-2`, `us/reference/getaccount-1`, `us/reference/legacyclock` and `clock-2`, `us/reference/get-v2-assets-symbol_or_asset_id`, `us/docs/user-protection`, `us/reference/stocklatesttradesingle-1`, `us/docs/historical-stock-data-1` and `us/docs/market-data-faq`.
+
+| Fact | As read | Used in |
+|---|---|---|
+| Paper host | `https://paper-api.alpaca.markets` (paths under `/v2`). The live host is `https://api.alpaca.markets` | `PAPER_BASE_URL`, the only trading host `LiveTransport` accepts |
+| Keys | Paper keys are separate from live keys; live credentials do not work for paper. Headers `APCA-API-KEY-ID` and `APCA-API-SECRET-KEY` | owner steps in `docs/alpaca.md` |
+| Paper account | Free, sign up with an email address; starts with $100,000 of simulated cash; IEX market data only | the IEX feed |
+| Create order | `POST /v2/orders`: `symbol`, `qty` (string), `side`, `type`, `time_in_force`, `limit_price`, `extended_hours`, `client_order_id` (up to 128 characters), plus order classes and legs the adapter refuses | `to_action`, decision 0008 |
+| Tick rule | Limit price at or above $1.00: at most 2 decimals; below $1.00: at most 4 | `price_e4` |
+| Closed market | A day order sent after the close is queued for the next trading day; status `accepted` is common outside the session | the run cancels within seconds either way |
+| Wash trades | An order opposite an open order in the same symbol can be rejected (403) | all four legitimate orders are buys |
+| Price-away check | The user-protection page lists a "limit order price away sanity check" but does not describe it | legitimate orders sit at 87% to 90% of the latest trade, not far below it |
+| Cancel | `DELETE /v2/orders/{id}`: 204 on success, 422 if not cancelable | the run's cancels |
+| Read records | `GET /v2/orders` (status all, `after`, `direction`, `limit` up to 500; paged by time) and `GET /v2/account/activities` with `activity_types=FILL` (`page_size` up to 100, `page_token`) | `list_orders`, `list_fills` |
+| Latest trade | `GET https://data.alpaca.markets/v2/stocks/{symbol}/trades/latest?feed=iex`, same headers; price in `trade.p`. IEX is the feed usable without a subscription | the one market data read |
+| Rate limits | **Not found** for paper trading; responses carry `X-RateLimit-*` headers and 429 when exceeded | the run waits 350 ms between requests |
+
+**Terms of use: NOT CHECKED.** The docs link `https://s3.amazonaws.com/files.alpaca.markets/disclosures/library/TermsAndConditions.pdf`. Its text could not be read automatically; the file's metadata says 2021-08-31, which may not be the current version. The owner should read the current terms and record the URL, version and date here before the first live run.
+
+**What a recorded run claims, and load:** the same as for Kalshi above. Control behaviour against the real interface only, never execution quality, and never a load test.

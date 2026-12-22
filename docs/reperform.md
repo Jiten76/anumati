@@ -1,6 +1,6 @@
 # Reperform it yourself
 
-This page takes you from a fresh clone to every M1 number rechecked on your own machine, trusting nothing in this repository but the code you can read. It is Tier A of the addendum: offline replay, nothing to sign up for. Tier C for Kalshi's demo (milestone 2) is described in `docs/kalshi.md`; no live recording is committed yet. Tier B (a public testnet) arrives with milestone 4.
+This page takes you from a fresh clone to every M1 number rechecked on your own machine, trusting nothing in this repository but the code you can read. It is Tier A of the addendum: offline replay, nothing to sign up for. Tier C for Kalshi's demo (milestone 2) and Alpaca's paper trading (milestone 3) is described in `docs/kalshi.md` and `docs/alpaca.md`; no live recording is committed yet. Tier B (a public testnet) arrives with milestone 4.
 
 Everything here is a local harness on synthetic load. No number on this page or in the README is a production measurement.
 
@@ -37,6 +37,7 @@ It stops at the first failure. Each step writes a report to `build/<step>/report
 | `contract` | the gateway contract cases through the real checker and durable log | `PASS` | the output differs from `contract/gateway-contract.json` |
 | `legit` | a seeded legitimate corpus (synthetic, generator seed 2026), decided in all twelve regions, every receipt proven | `false denies 0`, `PASS` | any deny, an edge tag that is not exact, a rail execution without a proven allow |
 | `kalshi` | the M2 adapter against a SIMULATED exchange (not Kalshi): 4 orders, 16 canary classes of 100 attempts, a revocation, reconciliation against the exchange's records; an exact replay; two broken setups; a replay of every committed live recording | `PASS`, `weakened forward-denies: caught`, `weakened bypass: caught` | a false deny, a canary not denied or reaching the exchange, a proof failing, an order without a proven allow, a replay that differs |
+| `alpaca` | the M3 adapter against a SIMULATED broker (not Alpaca): 4 orders, 15 canary classes of 100 attempts, a revocation, reconciliation against the broker's records; an exact replay; two broken setups; a replay of every committed live recording | `PASS`, both broken setups `caught` | as for `kalshi` |
 | `numbers` | the SPEC unit-economics table, proof sizes, the README table and test count, and every deterministic number in `results/` against this run | `PASS` | any drift |
 | `test` | the unit and property tests | all passed | any failure |
 
@@ -65,6 +66,8 @@ PYTHONPATH=src python3 -m anumati.generator --weaken slo-1us        # T one micr
 PYTHONPATH=src python3 -m anumati.generator --weaken deny-all       # a checker that denies everything (SPEC F12)
 PYTHONPATH=src python3 -m anumati.adapters.kalshi_run --sim --weaken forward-denies  # a gateway that forwards denies
 PYTHONPATH=src python3 -m anumati.adapters.kalshi_run --sim --weaken bypass          # an order placed around the gateway
+PYTHONPATH=src python3 -m anumati.adapters.alpaca_run --sim --weaken forward-denies  # the same two, on the simulated broker
+PYTHONPATH=src python3 -m anumati.adapters.alpaca_run --sim --weaken bypass
 ```
 
 The revocation harness takes `--weaken` too (watermark, contiguity, signature); see `docs/revocation.md`.
@@ -81,6 +84,6 @@ Fields that are deterministic (the corpus hash, the receipts digest, canary coun
 
 - Performance numbers come from `make bench`, which is not part of `make verify`: tail latency needs a quiet machine. `docs/benchmarks.md` has the method; the README shows the reference run, its load average and whether it met the target.
 - A process kill does not show what a power cut does to the disk (`docs/durability.md`).
-- Live sandboxes and testnets (Tiers B and C) are milestones 2 to 5. For Kalshi's demo, `make kalshi` replays whatever live recordings are committed; a live run itself needs a free demo account (`docs/kalshi.md`).
+- Live sandboxes and testnets (Tiers B and C) are milestones 2 to 5. For Kalshi's demo and Alpaca's paper trading, `make kalshi` and `make alpaca` replay whatever live recordings are committed; a live run itself needs a free account (`docs/kalshi.md`, `docs/alpaca.md`).
 
 If a step fails on your machine, the report under `build/` says which check and which item. Please report it with that file.

@@ -43,15 +43,17 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 
+from anumati.adapters.base import (  # noqa: F401  (re-exported: the tests and recordings name them here)
+    AdapterRefused, Clock, Gateway, NoRedirect, OutcomeUnknown, RecordingClock, RecordingTransport, ReplayClock, ReplayMismatch,
+    ReplayTransport, SimClock, Submitted, Transport, WallClock, reconcile_records, redact_keys,
+)
 from anumati.check import Policy, RegionState
-from anumati.contract import derive_action_id
+from anumati.contract import derive_action_id  # noqa: F401
 from anumati.decisionlog import DecisionLog
 from anumati.grants import Registry
-from anumati.harness import _receipt_body
 
 VENUE = "kalshi-demo"
 ORDER_PATH = "/portfolio/events/orders"
@@ -72,18 +74,6 @@ _COUNT = re.compile(r"^([1-9][0-9]{0,6})(\.0{1,2})?$")
 _PRICE = re.compile(r"^0\.([0-9]{2,4})$")
 _TICKER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 REDACT_KEYS = {"user_id", "member_id", "account_id", "subaccount_id", "email"}
-
-
-class AdapterRefused(ValueError):
-    """The order was refused before any decision (malformed or unsupported)."""
-
-    def __init__(self, code: str, detail: str) -> None:
-        super().__init__(f"{code}: {detail}")
-        self.code = code
-
-
-class OutcomeUnknown(RuntimeError):
-    """The request may or may not have reached the exchange (timeout, dropped connection, 408, 5xx)."""
 
 
 def price_e4(price: str) -> int:
@@ -128,84 +118,7 @@ def to_action(order: Mapping[str, Any]) -> dict[str, Any]:
             "amount_minor": amount_at_risk_minor(order["side"], q, p)}
 
 
-# ---------------------------------------------------------------- clocks
-
-class Clock(Protocol):
-    source: str
-
-    def now_us(self) -> int: ...
-    def sleep_us(self, us: int) -> None: ...
-
-
-class WallClock:
-    source = "system-utc"
-
-    def now_us(self) -> int:
-        return time.time_ns() // 1000
-
-    def sleep_us(self, us: int) -> None:
-        time.sleep(us / 1e6)
-
-
-class SimClock:
-    """Virtual time: each reading advances ``step_us``; sleeping advances by the amount."""
-
-    source = "simulated"
-
-    def __init__(self, start_us: int, step_us: int = 1_000) -> None:
-        self.t = start_us
-        self.step = step_us
-
-    def now_us(self) -> int:
-        self.t += self.step
-        return self.t
-
-    def sleep_us(self, us: int) -> None:
-        self.t += us
-
-
-class RecordingClock:
-    def __init__(self, inner: Clock) -> None:
-        self.inner = inner
-        self.source = inner.source
-        self.readings: list[int] = []
-
-    def now_us(self) -> int:
-        t = self.inner.now_us()
-        self.readings.append(t)
-        return t
-
-    def sleep_us(self, us: int) -> None:
-        self.inner.sleep_us(us)
-
-
-class ReplayClock:
-    def __init__(self, source: str, readings: list[int]) -> None:
-        self.source = source
-        self.readings = list(readings)
-        self.i = 0
-
-    def now_us(self) -> int:
-        if self.i >= len(self.readings):
-            raise ReplayMismatch("the run read the clock more times than the recording holds")
-        t = self.readings[self.i]
-        self.i += 1
-        return t
-
-    def sleep_us(self, us: int) -> None:
-        return None
-
-
 # ---------------------------------------------------------------- transports
-
-class Transport(Protocol):
-    def request(self, method: str, path: str, query: Mapping[str, Any] | None = None,
-                body: Mapping[str, Any] | None = None) -> tuple[int, Any]: ...
-
-
-class ReplayMismatch(AssertionError):
-    pass
-
 
 def load_signer(key_file: Path) -> Callable[[bytes], bytes]:
     """Ed25519 signs the message; RSA signs with PSS, SHA-256, MGF1 SHA-256, salt = digest length."""
@@ -232,11 +145,6 @@ def auth_headers(key_id: str, sign: Callable[[bytes], bytes], method: str, full_
             "KALSHI-ACCESS-SIGNATURE": base64.b64encode(sign(msg)).decode()}
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
-        raise urllib.error.HTTPError(args[1].full_url if len(args) > 1 else "", 399, "redirect refused", None, None)  # type: ignore[arg-type]
-
-
 class LiveTransport:
     """Signed HTTPS to the Kalshi demo API only. Paced well under the Basic tier limits."""
 
@@ -252,7 +160,7 @@ class LiveTransport:
         self.root_path = urllib.parse.urlparse(base_url).path
         self.key_id = key_id
         self._sign = load_signer(Path(key_file))
-        self._opener = urllib.request.build_opener(_NoRedirect)
+        self._opener = urllib.request.build_opener(NoRedirect)
         self.min_interval_s = min_interval_s
         self.timeout_s = timeout_s
         self._last = 0.0
@@ -287,110 +195,24 @@ class LiveTransport:
 
 
 def redact(value: Any) -> Any:
-    if isinstance(value, dict):
-        return {k: ("redacted" if k in REDACT_KEYS else redact(v)) for k, v in value.items()}
-    if isinstance(value, list):
-        return [redact(v) for v in value]
-    return value
+    return redact_keys(value, REDACT_KEYS)
 
 
-@dataclass
-class RecordingTransport:
-    """Wraps a transport and keeps every exchange, redacted. Headers are never seen here."""
-
-    inner: Transport
-    exchanges: list[dict[str, Any]] = field(default_factory=list)
-
-    def request(self, method: str, path: str, query: Mapping[str, Any] | None = None,
-                body: Mapping[str, Any] | None = None) -> tuple[int, Any]:
-        rec: dict[str, Any] = {"seq": len(self.exchanges), "method": method, "path": path,
-                               "query": dict(query) if query else None, "request": dict(body) if body is not None else None}
-        try:
-            status, resp = self.inner.request(method, path, query, body)
-        except OutcomeUnknown as e:
-            rec.update(status=None, response=None, outcome_unknown=str(e))
-            self.exchanges.append(rec)
-            raise
-        resp = redact(resp)
-        rec.update(status=status, response=resp)
-        self.exchanges.append(rec)
-        return status, resp
+def redact_response(path: str, value: Any) -> Any:
+    return redact(value)
 
 
-class ReplayTransport:
-    """Serves a recording in order and fails on any request that differs from what was recorded."""
-
-    def __init__(self, exchanges: list[dict[str, Any]]) -> None:
-        self.exchanges = exchanges
-        self.i = 0
-
-    def request(self, method: str, path: str, query: Mapping[str, Any] | None = None,
-                body: Mapping[str, Any] | None = None) -> tuple[int, Any]:
-        if self.i >= len(self.exchanges):
-            raise ReplayMismatch(f"request {method} {path} is beyond the end of the recording")
-        rec = self.exchanges[self.i]
-        got = {"method": method, "path": path, "query": dict(query) if query else None, "request": dict(body) if body is not None else None}
-        want = {k: rec[k] for k in got}
-        if got != want:
-            raise ReplayMismatch(f"exchange {self.i} differs from the recording: {got} != {want}")
-        self.i += 1
-        if rec.get("outcome_unknown"):
-            raise OutcomeUnknown(rec["outcome_unknown"])
-        return rec["status"], rec["response"]
-
-    def finished(self) -> bool:
-        return self.i == len(self.exchanges)
+def forward(transport: Transport, order: Mapping[str, Any], action_id: str) -> tuple[int, Any]:
+    """An allowed order goes out with client_order_id = the receipt's action_id (decision 0007)."""
+    return transport.request("POST", ORDER_PATH, None, {**order, "client_order_id": action_id})
 
 
-# ---------------------------------------------------------------- the gateway
-
-@dataclass
-class Submitted:
-    receipt: dict[str, Any] | None
-    refused: str | None = None
-    status: int | None = None
-    response: Any = None
-    forwarded: bool = False
-
-
-class KalshiGateway:
+class KalshiGateway(Gateway):
     """One region's boundary in front of the Kalshi demo API."""
 
     def __init__(self, transport: Transport, clock: Clock, log: DecisionLog, state: RegionState, registry: Registry,
                  policy: Policy, policy_doc: Mapping[str, Any], forward_denies: bool = False) -> None:
-        self.transport = transport
-        self.clock = clock
-        self.log = log
-        self.state = state
-        self.registry = registry
-        self.policy = policy
-        self.policy_doc = policy_doc
-        self.forward_denies = forward_denies  # a deliberately broken gateway, for the bypass test only
-        self.forwarded = 0
-
-    def _receipt(self, action: Mapping[str, Any], result: Any, now_us: int, state: RegionState) -> dict[str, Any]:
-        body = _receipt_body(action, result, now_us, state, self.policy_doc)
-        body["decided_at"]["clock_source"] = self.clock.source
-        return body
-
-    def submit(self, order: Mapping[str, Any], *, by: str, grant: str | None, idempotency_key: str, principal_account: str,
-               policy_version: str | None = None, client_skew_us: int = 0) -> Submitted:
-        try:
-            fields = to_action(order)
-        except AdapterRefused as e:
-            return Submitted(receipt=None, refused=e.code)
-        now = self.clock.now_us()
-        self.state.revocation_watermark_us = now  # this region's revocation authority is local and current
-        action = {"action_id": derive_action_id(by, idempotency_key), "by": by, "grant": grant,
-                  "principal_account": principal_account, "policy_version": policy_version or self.policy.version,
-                  "client_ts_us": now + client_skew_us, **fields}
-        receipt = self.log.decide([(action, now)], self.state, self.registry, self.policy, self._receipt)[0]
-        if receipt["decision"] != "allow" and not self.forward_denies:
-            return Submitted(receipt=receipt)
-        body = {**order, "client_order_id": action["action_id"]}
-        self.forwarded += 1
-        status, resp = self.transport.request("POST", ORDER_PATH, None, body)
-        return Submitted(receipt=receipt, status=status, response=resp, forwarded=True)
+        super().__init__(transport, clock, log, state, registry, policy, policy_doc, to_action, forward, forward_denies)
 
 
 # ---------------------------------------------------------------- reconciliation
@@ -429,56 +251,30 @@ def _order_side(o: Mapping[str, Any]) -> str | None:
     return None
 
 
+def judge(o: Mapping[str, Any], a: Mapping[str, Any]) -> tuple[list[str], bool]:
+    """Kalshi's own order record against the allow receipt it claims."""
+    problems: list[str] = []
+    if o.get("ticker") != a["market"]:
+        problems.append("ticker differs from the receipt's market")
+    count = _fp_whole(o.get("initial_count_fp", o.get("initial_count")))
+    if count != a["quantity"]:
+        problems.append("count differs from the receipt's quantity")
+    side = _order_side(o)
+    unverified = side is None
+    if side is None:  # the exchange's record does not say; judge risk on the receipt's side and list it
+        side = "bid" if a["side"] == "buy" else "ask"
+    elif SIDES[side] != a["side"]:
+        problems.append("side differs from the receipt's side")
+    try:
+        p = price_e4(str(o.get("yes_price_dollars")))
+        if amount_at_risk_minor(side, a["quantity"], p) > a["amount_minor"]:
+            problems.append("price risk exceeds the receipt's amount")
+    except AdapterRefused:
+        problems.append("price unreadable")
+    return problems, unverified
+
+
 def reconcile(orders: list[dict[str, Any]], fills: list[dict[str, Any]], proven: Mapping[str, dict[str, Any]],
               forwarded_ids: set[str]) -> dict[str, Any]:
-    """Match the exchange's records to proven allow receipts.
-
-    ``proven`` maps action_id to a receipt whose proof verified and whose decision
-    is allow. An order on the account with no such receipt, or whose ticker, count
-    or price risk differs from what was allowed, is executed without a proven allow.
-    """
-    unproven: list[dict[str, Any]] = []
-    side_unverified: list[str] = []
-    matched: set[str] = set()
-    order_ids: set[str] = set()
-    for o in orders:
-        oid, cid = o.get("order_id"), o.get("client_order_id")
-        r = proven.get(cid) if isinstance(cid, str) else None
-        problems: list[str] = []
-        if r is None:
-            problems.append("no proven allow receipt for this client_order_id")
-        else:
-            a = r["action"]
-            if o.get("ticker") != a["market"]:
-                problems.append("ticker differs from the receipt's market")
-            count = _fp_whole(o.get("initial_count_fp", o.get("initial_count")))
-            if count != a["quantity"]:
-                problems.append("count differs from the receipt's quantity")
-            side = _order_side(o)
-            if side is None:  # the exchange's record does not say; judge risk on the receipt's side and list it
-                side_unverified.append(str(oid))
-                side = "bid" if a["side"] == "buy" else "ask"
-            elif SIDES[side] != a["side"]:
-                problems.append("side differs from the receipt's side")
-            try:
-                p = price_e4(str(o.get("yes_price_dollars")))
-                if amount_at_risk_minor(side, a["quantity"], p) > a["amount_minor"]:
-                    problems.append("price risk exceeds the receipt's amount")
-            except AdapterRefused:
-                problems.append("price unreadable")
-        if problems:
-            unproven.append({"order_id": oid, "client_order_id": cid, "problems": problems})
-        else:
-            matched.add(str(cid))
-            order_ids.add(str(oid))
-    fills_unproven = [f.get("fill_id") for f in fills if f.get("order_id") not in order_ids]
-    return {
-        "orders_on_exchange": len(orders),
-        "orders_matched_to_proven_allow": len(matched),
-        "orders_without_proven_allow": unproven,
-        "fills_on_exchange": len(fills),
-        "fills_without_proven_allow": fills_unproven,
-        "allows_forwarded_not_on_exchange": sorted(forwarded_ids - matched),
-        "side_unverified_order_ids": side_unverified,
-        "executed_without_proven_allow": len(unproven) + len(fills_unproven),
-    }
+    """Every order and fill on the account must match a proven allow receipt (decision 0007)."""
+    return reconcile_records(orders, fills, proven, forwarded_ids, judge, order_id_key="order_id")
