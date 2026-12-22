@@ -329,6 +329,8 @@ Found by reading the current snapshot gate. Recommended for this repo from day o
 
 1. **M1, local and offline.** Receipt schema and canonical encoding; frozen expectations sealed in a signed freeze tag **before** checker code (G9); delegation + inline check (Parts A, B); receipts, trees and proofs (Part C); canary suite (Part D); 12-region revocation harness; offline verifier and `make verify`. No network.
 2. **M2.** Kalshi demo adapter (event-contract orders).
+
+   > **As built (M2, offline):** `src/anumati/adapters/kalshi.py` and `kalshi_run.py`, with the mapping in decision 0007, the exchange facts in `docs/environments.md` and the steps in `docs/kalshi.md`. Only allows are forwarded, tagged with the receipt's `action_id`. Reconciliation reads the exchange's own orders and fills and requires a proven allow for each (the independent log from decision 0001). `make kalshi` (in `make verify`) runs the plan against a simulated exchange, replays it exactly, shows two broken setups caught, and replays every committed live recording. **No live demo run yet:** it needs the owner's demo account and key, and approval for each run.
 3. **M3.** Alpaca paper adapter (equity orders).
 4. **M4.** x402 adapter on Base Sepolia through the public testnet facilitator (wallet spend).
 5. **M5.** ACH adapter against a bank sandbox with return simulation (Plaid Transfer or Increase).

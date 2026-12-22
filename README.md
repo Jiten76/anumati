@@ -6,7 +6,7 @@ An agent asks to place an order, pay an invoice or send an ACH transfer. Anumati
 
 Every decision, allow or deny, becomes a receipt. Receipts go into Merkle trees, and the trees are signed once an hour. Anyone holding one receipt and its proof can check it offline, without our logs or our systems, and any edit to a receipt breaks the proof.
 
-Status: **milestone 1 of 6, local and offline.** Everything here runs on one machine on synthetic traffic. There are no live rail adapters yet; those are milestones 2 to 5, against public sandboxes and testnets only. Nothing here has run in production.
+Status: **milestone 2 of 6.** Milestone 1 runs on one machine on synthetic traffic. Milestone 2 adds an adapter for Kalshi's public demo API (event-contract orders, mock funds). It is built and tested offline against a simulated exchange; the first live demo run has not happened yet. Milestones 3 to 5 add more public sandboxes and a testnet, and nothing else. Nothing here has run in production.
 
 ## What it checks
 
@@ -14,6 +14,7 @@ Status: **milestone 1 of 6, local and offline.** Everything here runs on one mac
 - **Limits as running totals.** Per-action caps, notional caps shared by every subagent under a parent, per-market caps for event contracts, velocity windows, and per-region shares, so each region can decide on its own, even when cut off from the others.
 - **Revocation that fails closed.** A revocation takes effect 2 seconds after it is issued in every region. A region that cannot prove its view is that fresh denies instead of guessing.
 - **No answer before it is on disk.** A region releases an answer only after the receipt is flushed to its log. Killing a node 200 times at random and exact points loses nothing and allows nothing twice.
+- **The venue's own records agree.** In front of a real exchange interface (Kalshi's demo, from milestone 2), Anumati forwards only allowed orders and tags each with its receipt's id. Afterwards it reads the exchange's own order and fill lists, which the agent did not write, and every entry must match an allow receipt whose proof verifies. A gateway that forwards denies, or an order placed around the gateway, is caught this way ([docs/kalshi.md](docs/kalshi.md)).
 - **Continuous control testing.** Canary agents hold deliberately wrong delegations and must be denied with the right reason; valid ones must be allowed, so a checker that denies everything is caught too. Each verdict is confirmed from its proven receipt, not from the checker's word.
 
 ## Results
@@ -53,7 +54,7 @@ python3 -m venv .venv && . .venv/bin/activate && pip install -e '.[dev]'
 make verify
 ```
 
-`make verify` needs no network and no keys once installed. It reruns every frozen scenario, rebuilds every tree and proof, flips over a million single bits in the committed receipts, roots and proofs, runs the canaries, the attenuation properties, the twelve-region revocation harness, the crash harness and the legitimate corpus, then the tests. [docs/reperform.md](docs/reperform.md) walks through each step and what to look for.
+`make verify` needs no network and no keys once installed. It reruns every frozen scenario, rebuilds every tree and proof, flips over a million single bits in the committed receipts, roots and proofs, runs the canaries, the attenuation properties, the twelve-region revocation harness, the crash harness and the legitimate corpus, then the Kalshi adapter against a simulated exchange plus a replay of every committed live recording, then the tests. [docs/reperform.md](docs/reperform.md) walks through each step and what to look for.
 
 ## How it is held honest
 
@@ -83,5 +84,6 @@ make verify
 | Durability and the crash harness | [docs/durability.md](docs/durability.md) |
 | Benchmarks | [docs/benchmarks.md](docs/benchmarks.md) |
 | Gateway contract | [docs/gateway-contract.md](docs/gateway-contract.md) |
+| Kalshi demo adapter (M2) | [docs/kalshi.md](docs/kalshi.md), [docs/environments.md](docs/environments.md), [decision 0007](docs/decisions/0007-kalshi-order-mapping.md) |
 
 Author: Jitendraa Joshii. License: Apache-2.0.

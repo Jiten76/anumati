@@ -1,7 +1,7 @@
 # Anumati. Standard library plus pytest; no network needed.
 PY ?= python3
 
-.PHONY: test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench verify
+.PHONY: test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi verify
 
 test:
 	$(PY) -m pytest -q
@@ -68,6 +68,15 @@ legit:
 	@mkdir -p build/legit
 	@PYTHONPATH=src $(PY) -m anumati.generator $(LEGIT_ARGS) > build/legit/run.log; s=$$?; cat build/legit/run.log; exit $$s
 
+# M2, offline: the Kalshi demo adapter against a SIMULATED exchange (not Kalshi),
+# its exact replay, two broken setups that must be caught by reconciling the
+# exchange's own records, and a replay of every committed live recording under
+# recordings/kalshi-demo/. No network, no keys. A live run is never part of verify:
+# docs/kalshi.md. Report: build/kalshi/report.json
+kalshi:
+	@mkdir -p build/kalshi
+	@PYTHONPATH=src $(PY) tools/kalshi_check.py > build/kalshi/run.log; s=$$?; cat build/kalshi/run.log; exit $$s
+
 # SPEC G6 and G13, addendum reperformance: the unit-economics table recomputed from
 # the build, proof sizes against 32 x ceil(log2 n), the README results block against
 # the committed outputs in results/, the README test count against pytest, and every
@@ -99,5 +108,6 @@ attenuation:
 # Everything in M1: the lock check, every frozen scenario through the real checker,
 # the evidence trees with offline proof checks, the tamper sweep, the canary suite,
 # the attenuation properties, the twelve-region revocation harness, the crash
-# harness, the gateway contract, the legitimate corpus, the number gate, the tests.
-verify: freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers test
+# harness, the gateway contract, the legitimate corpus, the number gate, the tests;
+# from M2, the Kalshi adapter offline and every committed live recording replayed.
+verify: freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit kalshi numbers test
