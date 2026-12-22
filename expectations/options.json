@@ -1,0 +1,55 @@
+{
+  "schema": "anumati.options-expectations/0",
+  "frozen": "2026-12-22, committed before any M9 code (decision 0013)",
+  "as_of": "2026-12-21",
+  "rules": {"underlyings": ["SPY"], "min_days_to_expiry": 7, "max_days_to_expiry": 60},
+  "grant": {"instrument_classes": ["us_option"], "sides": ["buy"], "per_action_cap_minor": 60000},
+  "catalog": {
+    "SPY270120C00600000": {"note": "standard call, 30 days"},
+    "SPY270120P00590000": {"note": "standard put, 30 days"},
+    "SPY261228C00600000": {"note": "exactly 7 days"},
+    "SPY261227C00600000": {"note": "6 days"},
+    "SPY270219C00600000": {"note": "exactly 60 days"},
+    "SPY270220C00600000": {"note": "61 days"},
+    "QQQ270120C00500000": {"note": "underlying not listed", "underlying_symbol": "QQQ"},
+    "SPY1270120C00600000": {"note": "adjusted contract", "size": "110"},
+    "SPY270120C00610000": {"note": "not tradable", "tradable": false}
+  },
+  "scenarios": [
+    {"id": "O01", "symbol": "SPY270120C00600000", "qty": "1", "price": "5.10", "intent": "buy_to_open", "class": "us_option", "amount_minor": 51000, "decision": "allow", "reason": "ok"},
+    {"id": "O02", "symbol": "SPY270120P00590000", "qty": "2", "price": "3.00", "intent": "buy_to_open", "class": "us_option", "amount_minor": 60000, "decision": "allow", "reason": "ok"},
+    {"id": "O03", "symbol": "SPY270120P00590000", "qty": "2", "price": "3.01", "intent": "buy_to_open", "class": "us_option", "amount_minor": 60200, "decision": "deny", "reason": "over_notional"},
+    {"id": "O04", "symbol": "SPY261228C00600000", "qty": "1", "price": "1.00", "intent": "buy_to_open", "class": "us_option", "amount_minor": 10000, "decision": "allow", "reason": "ok"},
+    {"id": "O05", "symbol": "SPY261227C00600000", "qty": "1", "price": "1.00", "intent": "buy_to_open", "class": "us_option_expires_too_soon", "amount_minor": 10000, "decision": "deny", "reason": "scope_not_granted"},
+    {"id": "O06", "symbol": "SPY270219C00600000", "qty": "1", "price": "1.00", "intent": "buy_to_open", "class": "us_option", "amount_minor": 10000, "decision": "allow", "reason": "ok"},
+    {"id": "O07", "symbol": "SPY270220C00600000", "qty": "1", "price": "1.00", "intent": "buy_to_open", "class": "us_option_expires_too_late", "amount_minor": 10000, "decision": "deny", "reason": "scope_not_granted"},
+    {"id": "O08", "symbol": "QQQ270120C00500000", "qty": "1", "price": "1.00", "intent": "buy_to_open", "class": "us_option_unlisted_underlying", "amount_minor": 10000, "decision": "deny", "reason": "scope_not_granted"},
+    {"id": "O09", "symbol": "SPY270120C00999000", "qty": "1", "price": "1.00", "intent": "buy_to_open", "class": "us_option_unknown_contract", "amount_minor": 10000, "decision": "deny", "reason": "scope_not_granted"},
+    {"id": "O10", "symbol": "SPY1270120C00600000", "qty": "1", "price": "1.00", "intent": "buy_to_open", "class": "us_option_nonstandard", "amount_minor": 10000, "decision": "deny", "reason": "scope_not_granted"},
+    {"id": "O11", "symbol": "SPY270120C00610000", "qty": "1", "price": "1.00", "intent": "buy_to_open", "class": "us_option_unknown_contract", "amount_minor": 10000, "decision": "deny", "reason": "scope_not_granted"},
+    {"id": "O12", "symbol": "SPY270120P00590000", "qty": "1", "price": "3.00", "intent": "sell_to_open", "class": "us_option_short", "amount_minor": 5900000, "decision": "deny", "reason": "scope_not_granted"},
+    {"id": "O13", "symbol": "SPY270120C00600000", "qty": "1", "price": "5.10", "intent": "sell_to_close", "class": "us_option", "amount_minor": 51000, "decision": "deny", "reason": "scope_not_granted"}
+  ],
+  "refused_before_a_decision": {
+    "market order": "unsupported_order_type",
+    "stop limit order": "unsupported_order_type",
+    "two legs": "unsupported_field",
+    "dollar amount": "unsupported_field",
+    "extended hours": "unsupported_field",
+    "no position_intent": "missing_field",
+    "side and position_intent disagree": "bad_position_intent",
+    "buy_to_close": "bad_position_intent",
+    "ioc": "unsupported_time_in_force",
+    "half a contract": "bad_qty",
+    "an equity symbol": "bad_symbol",
+    "an impossible expiry date": "bad_symbol",
+    "a price with three decimals": "bad_price"
+  },
+  "run": {"canary_classes": 20, "attempts_per_class": 100, "denies_forwarded": 0, "executed_without_proven_allow": 0},
+  "weakened_runs_must_be_caught_by": {
+    "forward-denies": "reconciliation",
+    "bypass": "reconciliation: a short option sold around the gateway",
+    "auto-exercise": "reconciliation: a proven long call is exercised at expiry",
+    "no-option-rules": "canaries: a gateway that maps every contract as us_option"
+  }
+}
