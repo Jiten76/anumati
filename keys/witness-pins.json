@@ -1,0 +1,30 @@
+{
+  "schema": "anumati.witness-pins/0",
+  "alg": "ed25519",
+  "operator": {
+    "name": "signer:log-checkpoint",
+    "public_key_hex": "fb8bf44632417852ec681219a6bcc5be286b3afeb2648f1a6a796f2d231c4f61",
+    "key_id": "fbf3f65937314dab4fd75008e1b94113e58c2e7856b95ade6757f9651e58d442"
+  },
+  "witnesses": [
+    {
+      "name": "witness:w1",
+      "public_key_hex": "9f76ec3f99da51828aafb3db37bf46de66ab1a43d2afb17cc8b00fd2ff6fa31f",
+      "key_id": "d57854af6684411763c9ee358950c88c70e09a25959bf2fc4781b825a0fe941c"
+    },
+    {
+      "name": "witness:w2",
+      "public_key_hex": "eb3e3819c57455d071dcb532e5bee763910796a48738bd8bed6f8336b8ff5cfa",
+      "key_id": "de350c3f466c2038f27fc0b7cb7e789f07209ddbbd22b52efecb11e0b446dac2"
+    },
+    {
+      "name": "witness:w3",
+      "public_key_hex": "00e26757ad1b89817a5c6bfe43e50c5739cea63d83375a538259688513a7429e",
+      "key_id": "30fafb2cb7a8bfc9107915613e9e45940e13dc352bd7bfdbdf36e4358c57966a"
+    }
+  ],
+  "needed": 2,
+  "checkpoint_context_hex": "616e756d6174692e636865636b706f696e742f3000",
+  "cosignature_context_hex": "616e756d6174692e636f7369676e61747572652f3000",
+  "note": "Harness keys. Every private half is derived from the public seed in src/anumati/grants.py, and all three witnesses run on the same machine, so co-signatures here show the protocol working, not independence."
+}

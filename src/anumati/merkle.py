@@ -59,6 +59,27 @@ class Tree:
             i >>= 1
         return out
 
+    def consistency(self, m: int) -> list[bytes]:
+        """RFC 9162 section 2.1.4.1: proof that the first ``m`` leaves are a prefix of this tree."""
+        if not 0 < m <= self.size:
+            raise IndexError("earlier size out of range")
+        return self._subproof(m, 0, self.size, True)
+
+    def _node(self, lo: int, hi: int) -> bytes:
+        # Every range asked for starts on a multiple of its own height, so it is one stored node
+        # (a short right edge is carried up unchanged, see __init__).
+        h = (hi - lo - 1).bit_length()
+        return self.levels[h][lo >> h]
+
+    def _subproof(self, m: int, lo: int, hi: int, whole: bool) -> list[bytes]:
+        n = hi - lo
+        if m == n:
+            return [] if whole else [self._node(lo, hi)]
+        k = 1 << ((n - 1).bit_length() - 1)  # largest power of two below n
+        if m <= k:
+            return [*self._subproof(m, lo, lo + k, whole), self._node(lo + k, hi)]
+        return [*self._subproof(m - k, lo + k, hi, False), self._node(lo, lo + k)]
+
 
 def root(leaves: Sequence[bytes]) -> bytes:
     return Tree(leaves).root

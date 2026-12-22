@@ -1,7 +1,7 @@
 # Anumati. Standard library plus pytest; no network needed.
 PY ?= python3
 
-.PHONY: test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase periods verify
+.PHONY: test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase periods witness verify
 
 test:
 	$(PY) -m pytest -q
@@ -33,6 +33,14 @@ tamper: evidence
 periods: evidence
 	@mkdir -p build/periods
 	@PYTHONPATH=src $(PY) -m anumati.periods > build/periods/run.log; s=$$?; cat build/periods/run.log; exit $$s
+
+# M8, decision 0012: three separate witness processes co-sign the statement log only
+# when it extends what they last signed. Honest run, every planted fork, rollback and
+# split view, consistency proofs for every size pair to 65, and a bit-flip sweep.
+# Report: build/witness/report.json
+witness: evidence
+	@mkdir -p build/witness
+	@PYTHONPATH=src $(PY) -m anumati.witness_run > build/witness/run.log; s=$$?; cat build/witness/run.log; exit $$s
 
 # SPEC Part D: every frozen check scenario as a canary class, 10,000 renamed
 # attempts each (the frozen local target), every verdict confirmed by its
@@ -142,7 +150,7 @@ attenuation:
 # the attenuation properties, the twelve-region revocation harness, the crash
 # harness, the gateway contract, the legitimate corpus, the number gate, the tests;
 # from M2 and M3, each adapter offline and every committed live recording replayed.
-verify: freeze-check scenarios evidence tamper periods canaries attenuation revocation crash contract legit kalshi alpaca x402 increase numbers test
+verify: freeze-check scenarios evidence tamper periods witness canaries attenuation revocation crash contract legit kalshi alpaca x402 increase numbers test
 
 # SPEC Part G, G12: lint and strict types (needs the dev extras: pip install -e '.[dev]').
 # CI runs this on every push; not part of verify, so a clean clone without the dev

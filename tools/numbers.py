@@ -64,6 +64,7 @@ SOURCES: dict[str, tuple[str, str]] = {
     "attenuation": ("build/attenuation/report.json", "make attenuation"),
     "tamper": ("build/tamper/report.json", "make tamper"),
     "periods": ("build/periods/report.json", "make periods"),
+    "witness": ("build/witness/report.json", "make witness"),
     "revocation": ("build/revocation/report.json", "make revocation"),
     "crash": ("build/crash/report.json", "make crash"),
     "kalshi": ("build/kalshi/report.json", "make kalshi"),
@@ -75,7 +76,7 @@ SOURCES: dict[str, tuple[str, str]] = {
     "bench-decision": ("build/bench/report-decision.json", "make bench BENCH_ARGS=\"--only latency\""),
     "bench-commit": ("build/bench/report-commit.json", "make bench BENCH_ARGS=\"--only commit\""),
 }
-IN_VERIFY = ("scenarios", "legit", "canary", "attenuation", "tamper", "periods", "revocation", "crash", "kalshi", "alpaca", "x402", "increase")
+IN_VERIFY = ("scenarios", "legit", "canary", "attenuation", "tamper", "periods", "witness", "revocation", "crash", "kalshi", "alpaca", "x402", "increase")
 
 # Deterministic fields: a fresh run must reproduce them exactly.
 EXACT: dict[str, tuple[str, ...]] = {
@@ -86,6 +87,7 @@ EXACT: dict[str, tuple[str, ...]] = {
     "attenuation": ("chains", "violations", "stats"),
     "tamper": ("mutations", "survived", "proofs", "bytes"),
     "periods": ("receipts", "periods", "planted", "tamper", "pass"),
+    "witness": ("witnesses", "needed", "logs", "planted", "consistency", "tamper", "pass"),
     "kalshi": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
     "alpaca": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
     "x402": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
@@ -252,6 +254,8 @@ def render(results: Path) -> str:
     pmut = sum(t["mutations"] + t["chain_mutations"] for t in ptam)
     psurv = sum(t["survived"] + t["chain_survived"] for t in ptam)
     pcases = [p for p in per["planted"].values() if not p["expected"].startswith("not caught")]
+    wit = r["witness"]
+    wcases = [p for p in wit["planted"].values() if not p["by"].startswith("nobody")]
     rows = [
         ("Frozen scenarios (SPEC Part F)", "all match", f"{r['scenarios']['matches']}/{r['scenarios']['steps']} steps", "any", "`make scenarios`", link["scenarios"]),
         ("False denies on the legitimate corpus", "0", f"{leg['false_denies']} of {fmt(leg['actions'])} actions ({lab}; {fmt(leg['edge_actions'])} on an exact limit)",
@@ -266,6 +270,9 @@ def render(results: Path) -> str:
          " / ".join(fmt(pers[p]["signatures_per_day"]) for p in ("3600", "60", "1")) + " signatures a day; "
          + " / ".join(f"{pers[p]['statement_bytes_per_day'] / 1e6:.2f}" for p in ("3600", "60", "1")) + " MB of statements a day; "
          + f"{pcost['1']['chain_verify_s_per_day']:.1f} s to check a day of one-second statements (one measured synthetic hour x 24)", hw, "`make periods`", link["periods"]),
+        ("Witnessed log: forks, rollbacks and split views caught", "every planted case", f"{sum(p['as_expected'] for p in wcases)}/{len(wcases)}, with {wit['witnesses']} witness processes on one machine (the protocol, not independence)", "any", "`make witness`", link["witness"]),
+        ("Witnessed log: one-bit changes detected", "100%", f"{fmt(wit['tamper']['mutations'] - wit['tamper']['survived'])}/{fmt(wit['tamper']['mutations'])}", "any", "`make witness`", link["witness"]),
+        ("Cost of one witness co-signature", "published, no target", f"median {wit['cost']['3600']['cosign_ms_p50']} ms, including a full flush of the witness's state", hw, "`make witness`", link["witness"]),
         ("Proof size", "at most 32 x ceil(log2 n) B a layer", f"{eco['proof_size']['max_path_bytes']} B worst case in the frozen run", "any", "`make numbers`", link["economics"]),
         ("Unit economics match the SPEC table", "every row", f"{len(eco['rows'])} rows, {len(amended)} amended by decision 0001", "any", "`make numbers`", link["economics"]),
         ("Revocation visible in all 12 regions", "p99 at most 2 s", f"p99 {fmt(base['visibility_ms']['p99'])} ms (baseline, simulated delays)", hw, "`make revocation`", link["revocation"]),

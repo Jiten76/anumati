@@ -6,7 +6,7 @@ An agent asks to place an order, pay an invoice or send an ACH transfer. Anumati
 
 Every decision, allow or deny, becomes a receipt. Receipts go into Merkle trees, and the trees are signed once an hour by default, or every minute or second. Anyone holding one receipt and its proof can check it offline, without our logs or our systems, and any edit to a receipt breaks the proof.
 
-Status: **milestones 1 to 7 signed off; milestone 8 (an outside witness) is in progress.** Milestone 1 runs on one machine on synthetic traffic. Milestones 2 to 5 add adapters for Kalshi's public demo API (event-contract orders, mock funds), Alpaca's paper trading API (equity orders, simulated account), x402 payments on the Base Sepolia testnet (test USDC with no value) and ACH transfers in Increase's bank sandbox (simulated money, with a simulated return). All four are built and tested offline against simulated venues; none has had its first live run yet. Milestone 6 freezes the receipt schema (v1) and writes the handoff files the second line (Sakshi, Yukti, Pramana) reads, tested against stand-ins kept in this repository. Nothing here has run in production.
+Status: **milestones 1 to 7 signed off; milestone 8 (a witnessed log) is built and awaiting the owner's sign-off.** Milestone 1 runs on one machine on synthetic traffic. Milestones 2 to 5 add adapters for Kalshi's public demo API (event-contract orders, mock funds), Alpaca's paper trading API (equity orders, simulated account), x402 payments on the Base Sepolia testnet (test USDC with no value) and ACH transfers in Increase's bank sandbox (simulated money, with a simulated return). All four are built and tested offline against simulated venues; none has had its first live run yet. Milestone 6 freezes the receipt schema (v1) and writes the handoff files the second line (Sakshi, Yukti, Pramana) reads, tested against stand-ins kept in this repository. Nothing here has run in production.
 
 ## What it checks
 
@@ -17,6 +17,7 @@ Status: **milestones 1 to 7 signed off; milestone 8 (an outside witness) is in p
 - **The venue's own records agree.** In front of a real venue interface (Kalshi's demo and Alpaca's paper trading, from milestones 2 and 3), Anumati forwards only allowed orders and tags each with its receipt's id. Afterwards it reads the exchange's own order and fill lists, which the agent did not write, and every entry must match an allow receipt whose proof verifies. A gateway that forwards denies, or an order placed around the gateway, is caught this way ([docs/kalshi.md](docs/kalshi.md), [docs/alpaca.md](docs/alpaca.md)).
 - **The agent never holds the wallet key.** For x402 payments on a testnet (milestone 4), the gateway signs only an allow, and the payment's on-chain nonce is the receipt's id. The token contract's own event logs are then read from the chain, and every payment out of the wallet must match a proven allow ([docs/x402.md](docs/x402.md)). For ACH in a bank sandbox (milestone 5), each transfer carries its receipt's id as the bank's idempotency key, and a returned transfer is traced back to its proven allow ([docs/increase.md](docs/increase.md)).
 - **Evidence the second line can check without trusting us.** Each run exports three files: receipts beside the rail's own records for Sakshi (joined by `action_id`), every delegation as a Yukti envelope and `delegate` span, and every proof and canary result for Pramana. Stand-ins for all three, which share no code with the checker, catch a gateway that forwards denies, an order placed around the gateway, an edited allow, an unsigned hour and a stale canary run ([docs/handoff.md](docs/handoff.md)). Receipt schema v1 is frozen and pinned by hash ([schema/receipt-v1.json](schema/receipt-v1.json)).
+- **History that cannot be rewritten quietly.** Signed statements go into an append-only log. Witness processes, each with its own key and memory, co-sign a new state only if it extends the last one they signed, and the verifier wants two of three. Rewriting the past, dropping an hour or showing two people different histories is refused or exposed ([docs/witness.md](docs/witness.md)).
 - **Continuous control testing.** Canary agents hold deliberately wrong delegations and must be denied with the right reason; valid ones must be allowed, so a checker that denies everything is caught too. Each verdict is confirmed from its proven receipt, not from the checker's word.
 
 ## Results
@@ -79,8 +80,9 @@ make verify
 ## Honest limits
 
 - A reference build on synthetic load. It shows the design and the unit economics, not production operation.
-- Tamper evidence to outsiders starts when a signature covers the receipt: up to an hour by default, or up to a minute or a second with faster signing (milestone 7). Whoever holds the signing key can still rewrite the statements from some point to the end, and only someone who kept an earlier copy can tell ([decision 0011](docs/decisions/0011-signing-period.md)).
-- Hourly statements are not linked to each other, so a whole missing hour is not visible from them alone. The faster ones are linked. The harness signs after the fact; it does not show a live signer keeping up with a clock.
+- Tamper evidence to outsiders starts when a signature covers the receipt: up to an hour by default, or up to a minute or a second with faster signing (milestone 7). On their own, the statements can still be rewritten by whoever holds the signing key; the witnessed log (milestone 8) is what catches that.
+- The three witnesses are processes on one machine with harness keys. That shows the protocol works, not that the witnesses are independent, which begins only when someone else runs one. If enough of them are careless and nobody compares checkpoints, a fork still verifies. A witness also cannot tell that a receipt was left out before its period was signed ([docs/witness.md](docs/witness.md)).
+- The faster-signing harness signs after the fact; it does not show a live signer keeping up with a clock.
 - Fail-closed revocation trades availability for correctness while a region lags. That is a choice.
 - The checker is only as good as the delegation signing keys. Key custody is out of scope.
 - The decision-latency target is not yet met on the reference laptop, which was under heavy load from other work during every run so far. A quiet run is pending.
@@ -103,6 +105,7 @@ make verify
 | x402 adapter on Base Sepolia (M4) | [docs/x402.md](docs/x402.md), [docs/environments.md](docs/environments.md), [decision 0009](docs/decisions/0009-x402-payment-mapping.md) |
 | Receipt schema v1 and the second-line handoff (M6) | [schema/receipt-v1.json](schema/receipt-v1.json), [docs/handoff.md](docs/handoff.md) |
 | Signing period: hour, minute or second (M7) | [decision 0011](docs/decisions/0011-signing-period.md), [expectations/](expectations) |
+| Witnessed log (M8) | [docs/witness.md](docs/witness.md), [decision 0012](docs/decisions/0012-witness.md) |
 | Independent AI review kit (Grok, ChatGPT, Gemini) | [docs/review-kit.md](docs/review-kit.md) |
 | Increase ACH sandbox adapter (M5) | [docs/increase.md](docs/increase.md), [docs/environments.md](docs/environments.md), [decision 0010](docs/decisions/0010-increase-ach-mapping.md) |
 

@@ -31,6 +31,7 @@ It stops at the first failure. Each step writes a report to `build/<step>/report
 | `evidence` | every receipt's leaf hash, the region, cross-region and hour trees, the signed hour, then every proof with the self-contained verifier (`python -I`, so it cannot import the package) | `51/51 proofs verify` | any proof fails |
 | `tamper` | flips every bit of every byte of every proof, one at a time, through the verifier | `0 survived` | any change still verifies, or fewer than 1,000,000 mutations |
 | `periods` | the same receipts signed every hour, minute and second: exact counts, planted failures, a bit-flip sweep of proofs and statement chains | `PASS` | any survivor, or a planted case with the wrong result |
+| `witness` | three witness processes on the statement log: an honest run, planted forks, rollbacks and split views, consistency proofs, a bit-flip sweep | `PASS` | any planted case not caught by whom and why the frozen list says |
 | `canaries` | 44 canary classes, 10,000 renamed attempts each, each verdict confirmed from its proven receipt | `healthy` | any class misses its expected verdict or proof |
 | `attenuation` | 100,000 generated delegation chains against four properties written from the SPEC text | `0 violations` | any chain wider than its parent is allowed |
 | `revocation` | twelve region processes, revocations over a published delay distribution, a partition, forged records | `0 violations` in all three scenarios | any allow after a revocation's effective time, or baseline p99 over 2 s |
@@ -104,6 +105,16 @@ python3 -I src/anumati/verify.py build/periods/statements-60.jsonl --key keys/pe
 ```
 
 The second part checks a whole hour of one-minute statements with the verifier alone. Delete any line from the file and run it again: it names the gap. Two broken signers must end in `FAIL`: `PYTHONPATH=src python3 -m anumati.periods --weaken skip-idle --report build/periods-weak.json`, and the same with `no-prev`.
+
+## 8. The witnessed log (M8)
+
+```bash
+make witness
+python3 -I src/anumati/verify.py build/evidence/proofs.jsonl --key keys/hour-signer.json --witnessed build/witness/witnessed-3600.jsonl \
+    --pins keys/witness-pins.json --log anumati-harness/3600 --first $(python3 -c "import json;print(json.loads(open('build/witness/witnessed-3600.jsonl').readline())['checkpoint']['first_s'])")
+```
+
+The second command checks every receipt again and also requires its hour to be in a log state that two witnesses co-signed. Two bad witnesses must end in `FAIL`: `PYTHONPATH=src python3 -m anumati.witness_run --weaken witness-no-check --report build/witness-weak.json`, and the same with `witness-forgets`.
 
 ## What this does not cover
 

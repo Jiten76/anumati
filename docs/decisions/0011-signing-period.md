@@ -24,7 +24,7 @@ A receipt is committed to its region's tree within a second, but someone outside
 
 ## Known limits, for the owner
 
-- **Whoever holds the signing key can still rewrite the chain from some point to its end,** and the result verifies on its own. Only someone who kept an earlier statement can tell. That is M8, the witness. The expectations include this case as one that must NOT be caught yet, so the limit is tested and not only stated.
+- **Whoever holds the signing key can still rewrite the chain from some point to its end,** and the result verifies on its own. Only someone who kept an earlier statement can tell. That is M8, the witness (built: decision 0012). The expectations include this case as one that must NOT be caught yet, so the limit is tested and not only stated.
 - Hourly statements have no `prev`, so a whole missing hour is not visible from hourly statements alone. That was already true and is unchanged.
 - The handoff files to the second line stay hourly.
 - The harness signs after the fact. It does not show a live signer keeping up with a clock, or what happens when one falls behind.

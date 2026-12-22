@@ -194,7 +194,7 @@ def _signed(st: dict[str, Any], sig: Any, key: Ed25519PublicKey, kid: str, conte
     errs: list[str] = []
     if st.get("signer") != kid:
         errs.append(f"{name} statement names a different signer than the pinned key")
-    if not (isinstance(sig, str) and len(sig) == 128 and all(c in "0123456789abcdef" for c in sig)):
+    if not _sig_shape(sig):
         errs.append(f"{name} signature is not 128 lowercase hex characters")  # one spelling only, like every hash
     elif not _signature_ok(key, sig, context + canonical(st)):
         errs.append(f"{name} signature does not verify against the pinned key")
@@ -246,6 +246,129 @@ def verify_chain(
     return errs
 
 
+# ---------------------------------------------------------------- the witnessed log (decision 0012)
+
+CHECKPOINT_FIELDS = {"schema", "log", "first_s", "period", "size", "root", "signer"}
+WITNESSED_FIELDS = {"schema", "statement_hash", "index", "path", "checkpoint", "signature", "cosignatures"}
+
+
+class Pins:
+    """The operator's and the witnesses' pinned public keys, and how many witnesses are needed."""
+
+    def __init__(self, doc: dict[str, Any]) -> None:
+        if doc.get("schema") != "anumati.witness-pins/0" or doc.get("alg") != "ed25519":
+            raise Bad("not a witness pin document")
+        self.operator_id, self.operator = self._key(doc["operator"])
+        self.witnesses = dict(self._key(w) for w in doc["witnesses"])
+        self.checkpoint_context = bytes.fromhex(doc["checkpoint_context_hex"])
+        self.cosignature_context = bytes.fromhex(doc["cosignature_context_hex"])
+        self.needed = doc["needed"]
+        if len(self.witnesses) != len(doc["witnesses"]) or type(self.needed) is not int or not 0 < self.needed <= len(self.witnesses):
+            raise Bad("witnesses must be distinct and at least as many as are needed")
+        if self.operator_id in self.witnesses:
+            raise Bad("the operator cannot be its own witness")
+
+    @staticmethod
+    def _key(d: dict[str, Any]) -> tuple[str, Ed25519PublicKey]:
+        raw = _hex32(d["public_key_hex"])
+        kid = hashlib.sha256(raw).hexdigest()
+        if d["key_id"] != kid:
+            raise Bad("pinned key id does not match its public key")
+        return kid, Ed25519PublicKey.from_public_bytes(raw)
+
+
+def extends(m: int, old: bytes, n: int, new: bytes, path: list[str]) -> bool:
+    """RFC 9162 section 2.1.4.2: the tree of size ``n`` starts with the tree of size ``m``."""
+    if not 0 < m <= n:
+        return False
+    if m == n:
+        return not path and old == new
+    hashes = [_hex32(p) for p in path]
+    if m & (m - 1) == 0:
+        hashes.insert(0, old)
+    if not hashes:
+        return False
+    fn, sn = m - 1, n - 1
+    while fn & 1:
+        fn >>= 1
+        sn >>= 1
+    fr = sr = hashes[0]
+    for c in hashes[1:]:
+        if sn == 0:
+            return False
+        if fn & 1 or fn == sn:
+            fr, sr = node(c, fr), node(c, sr)
+            while not fn & 1 and fn != 0:
+                fn >>= 1
+                sn >>= 1
+        else:
+            sr = node(sr, c)
+        fn >>= 1
+        sn >>= 1
+    return sn == 0 and fr == old and sr == new
+
+
+def checkpoint_errors(cp: Any, sig: Any, pins: Pins, log: dict[str, Any]) -> list[str]:
+    """Every reason a checkpoint is not the operator's for this log. ``log`` is the pinned {log, first_s, period}."""
+    try:
+        if set(cp) != CHECKPOINT_FIELDS or cp["schema"] != "anumati.checkpoint/0":
+            return ["not a checkpoint"]
+        if any(type(cp[k]) is not int for k in ("first_s", "period", "size")) or cp["size"] < 1:
+            return ["checkpoint numbers must be whole and the size at least 1"]
+        _hex32(cp["root"])
+        if {k: cp[k] for k in ("log", "first_s", "period")} != log:
+            return ["checkpoint is for another log"]
+        if cp["signer"] != pins.operator_id or not _sig_shape(sig) or not _signature_ok(pins.operator, sig, pins.checkpoint_context + canonical(cp)):
+            return ["checkpoint signature does not verify against the operator's key"]
+    except (Bad, KeyError, TypeError, ValueError, AttributeError) as e:
+        return [f"malformed checkpoint: {type(e).__name__}: {e}"]
+    return []
+
+
+def cosigners(cp: dict[str, Any], cosignatures: Any, pins: Pins) -> set[str]:
+    """Key ids of the distinct pinned witnesses whose co-signature on this exact checkpoint verifies."""
+    out = set()
+    for c in cosignatures if isinstance(cosignatures, list) else []:
+        if not isinstance(c, dict) or set(c) != {"witness", "signature"} or not isinstance(c["witness"], str):
+            continue
+        key = pins.witnesses.get(c["witness"])
+        if key is not None and _sig_shape(c["signature"]) and _signature_ok(key, c["signature"], pins.cosignature_context + canonical(cp)):
+            out.add(c["witness"])
+    return out
+
+
+def verify_witnessed(bundle: Any, statement: dict[str, Any], pins: Pins, log: dict[str, Any]) -> list[str]:
+    """Every reason ``statement`` is not at its proper place in a log state that enough witnesses co-signed.
+
+    The statement's own signature is checked with its receipt proof (verify_proof), not here.
+    """
+    try:
+        if set(bundle) != WITNESSED_FIELDS or bundle["schema"] != "anumati.witnessed/0":
+            return ["not a witnessed statement"]
+        cp = bundle["checkpoint"]
+        errs = checkpoint_errors(cp, bundle["signature"], pins, log)
+        if errs:
+            return errs
+        h = leaf(statement)
+        if bundle["statement_hash"] != h.hex():
+            errs.append("log proof is for a different statement")
+        if not climb(h, bundle["index"], cp["size"], bundle["path"], _hex32(cp["root"])):
+            errs.append("statement does not climb to the checkpoint root")
+        start = statement["hour_start_s" if log["period"] == HOUR_S else "start_s"]
+        if type(bundle["index"]) is not int or statement["seconds"] != log["period"] or start != log["first_s"] + bundle["index"] * log["period"]:
+            errs.append("statement's place in the log does not match its time (a period is missing or moved)")
+        got = len(cosigners(cp, bundle["cosignatures"], pins))
+        if got < pins.needed:
+            errs.append(f"co-signed by {got} of {pins.needed} needed witnesses")
+        return errs
+    except (Bad, KeyError, TypeError, ValueError, AttributeError) as e:
+        return [f"malformed: {type(e).__name__}: {e}"]
+
+
+def _sig_shape(sig: Any) -> bool:
+    return isinstance(sig, str) and len(sig) == 128 and all(c in "0123456789abcdef" for c in sig)
+
+
 _SIG_CACHE: dict[tuple[bytes, str, bytes], bool] = {}
 
 
@@ -273,7 +396,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--from", dest="from_s", type=int, help="--chain: first second covered")
     ap.add_argument("--to", dest="to_s", type=int, help="--chain: end of the time covered, exclusive")
     ap.add_argument("--after", default=GENESIS_PREV, help="--chain: hash of the statement before the first (default: start of the chain)")
+    ap.add_argument("--witnessed", help="JSON Lines file of witnessed statements: also require every proof's statement to be in the co-signed log")
+    ap.add_argument("--pins", help="--witnessed: pinned operator and witness keys (keys/witness-pins.json)")
+    ap.add_argument("--log", help="--witnessed: the log's name")
+    ap.add_argument("--first", type=int, help="--witnessed: start of the log's first period, in seconds")
     args = ap.parse_args(argv)
+    if args.witnessed and (args.pins is None or args.log is None or args.first is None or args.chain):
+        ap.error("--witnessed needs --pins, --log and --first, and is for proofs")
     if args.chain and (args.from_s is None or args.to_s is None or args.period == HOUR_S):
         ap.error("--chain needs --from, --to and --period 60 or 1")
     with open(args.key, encoding="ascii") as f:
@@ -290,6 +419,18 @@ def main(argv: list[str] | None = None) -> int:
             print(f"FAIL {p}")
         print(f"{len(signed)} statements, {'one unbroken chain' if not problems else 'NOT an unbroken chain'} signed every {args.period} s")
         return 1 if problems else 0
+    bundles: dict[str, Any] = {}
+    pins, log = None, {"log": args.log, "first_s": args.first, "period": args.period}
+    if args.witnessed:
+        with open(args.pins, encoding="ascii") as f:
+            pins = Pins(json.load(f))
+        with open(args.witnessed, encoding="ascii") as f:
+            for line in f:
+                try:
+                    b = json.loads(line)
+                    bundles[b["statement_hash"]] = b
+                except (json.JSONDecodeError, KeyError, TypeError):
+                    continue  # a proof that needed this line then fails as not in the witnessed log
     passed, total = 0, 0
     failed_hours: dict[str, int] = {}
     with open(args.proofs, encoding="ascii") as f:
@@ -303,6 +444,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"FAIL line {n}: not JSON ({e})")
                 continue
             errs = verify_proof(proof, key, kid, context, args.period)
+            if pins and not errs:
+                bundle = bundles.get(leaf(proof["statement"]).hex())
+                errs = verify_witnessed(bundle, proof["statement"], pins, log) if bundle else ["statement is not in the witnessed log"]
             if errs:
                 where = _where(proof)
                 failed_hours.setdefault(where, 0)
@@ -310,7 +454,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"FAIL line {n} ({where}): " + "; ".join(errs))
             else:
                 passed += 1
-    print(f"{passed}/{total} proofs verify against key {kid[:16]}")
+    print(f"{passed}/{total} proofs verify against key {kid[:16]}" + (f", co-signed by at least {pins.needed} witnesses" if pins else ""))
     for where, k in sorted(failed_hours.items()):
         print(f"HOUR FAILED {where}: {k} proof(s) do not verify")
     return 0 if total and passed == total else 1
