@@ -1,6 +1,6 @@
 # 0013: Options on Alpaca paper, and why "the most you can lose is the premium" needs a second rule
 
-Status: **PROPOSED 2026-12-22, for the owner to confirm at the end of M9.** Written and committed, with `expectations/options.json`, before any M9 code. No frozen file, receipt schema, checker or gateway contract changes: the adapter builds an `order` action the checker already understands.
+Status: **DECIDED 2026-12-22 by the owner: confirmed as built for M9.** Written and committed, with `expectations/options.json`, before any M9 code. No frozen file, receipt schema, checker or gateway contract changes: the adapter builds an `order` action the checker already understands.
 
 ## The problem
 
