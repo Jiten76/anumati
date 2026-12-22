@@ -90,7 +90,7 @@ class SimBroker:
             price_e4(b.get("limit_price"))
         except AdapterRefused:
             return 422, {"code": 42210000, "message": "invalid limit_price"}
-        if not re.match(r"^[1-9][0-9]*$", str(b.get("qty"))):
+        if not re.match(r"^[1-9][0-9]*\Z", str(b.get("qty"))):
             return 422, {"code": 42210000, "message": "invalid qty"}
         opposite = "sell" if b.get("side") == "buy" else "buy"
         if any(o["symbol"] == b["symbol"] and o["side"] == opposite and o["status"] in OPEN for o in self.orders):

@@ -64,13 +64,13 @@ RAW_ROUTING = {"account_number", "routing_number", "funding"}
 SEC_CODES = {"corporate_credit_or_debit", "prearranged_payments_and_deposit", "internet_initiated"}
 UNLINKED = "unlinked_external_account"
 MAX_CENTS = 10**10
-_ID = re.compile(r"^[a-z_]+_[a-z0-9]{8,40}$")
+_ID = re.compile(r"^[a-z_]+_[a-z0-9]{8,40}\Z")
 REDACT = {"account_number", "routing_number"}
-RUN_PATHS = (re.compile(r"^/accounts/[a-z0-9_]+(/balance)?$"), re.compile(r"^/external_accounts/[a-z0-9_]+$"),
-             re.compile(r"^/ach_transfers$"), re.compile(r"^/simulations/ach_transfers/[a-z0-9_]+/(submit|settle|return)$"),
-             re.compile(r"^/transactions$"))
-SETUP_PATHS = (re.compile(r"^/accounts$"), re.compile(r"^/account_numbers(/[a-z0-9_]+)?$"),
-               re.compile(r"^/external_accounts$"), re.compile(r"^/simulations/inbound_wire_transfers$"))
+RUN_PATHS = (re.compile(r"^/accounts/[a-z0-9_]+(/balance)?\Z"), re.compile(r"^/external_accounts/[a-z0-9_]+\Z"),
+             re.compile(r"^/ach_transfers\Z"), re.compile(r"^/simulations/ach_transfers/[a-z0-9_]+/(submit|settle|return)\Z"),
+             re.compile(r"^/transactions\Z"))
+SETUP_PATHS = (re.compile(r"^/accounts\Z"), re.compile(r"^/account_numbers(/[a-z0-9_]+)?\Z"),
+               re.compile(r"^/external_accounts\Z"), re.compile(r"^/simulations/inbound_wire_transfers\Z"))
 
 
 def mapper(account_id: str, linked: Mapping[str, str]) -> Callable[[Mapping[str, Any]], dict[str, Any]]:

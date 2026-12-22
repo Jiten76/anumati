@@ -28,8 +28,8 @@ from anumati.codes import Decision, Rail, ReasonCode, consistent
 
 SCHEMA_ID = "anumati.receipt/1"
 
-_HEX64 = re.compile(r"^[0-9a-f]{64}$")
-_REGION = re.compile(r"^r(0[1-9]|1[0-2])$")  # r01 .. r12: the twelve simulated regions
+_HEX64 = re.compile(r"^[0-9a-f]{64}\Z")
+_REGION = re.compile(r"^r(0[1-9]|1[0-2])\Z")  # r01 .. r12: the twelve simulated regions
 
 BODY_FIELDS = (
     "schema",

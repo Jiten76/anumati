@@ -46,8 +46,8 @@ UNLISTED = "us_option_unlisted_underlying"
 UNKNOWN = "us_option_unknown_contract"
 NONSTANDARD = "us_option_nonstandard"
 
-_OCC = re.compile(r"^([A-Z]{1,6}[0-9]?)([0-9]{6})([CP])([0-9]{8})$")
-_PRICE = re.compile(r"^[0-9]{1,6}(?:\.[0-9]{1,2})?$")
+_OCC = re.compile(r"^([A-Z]{1,6}[0-9]?)([0-9]{6})([CP])([0-9]{8})\Z")
+_PRICE = re.compile(r"^[0-9]{1,6}(?:\.[0-9]{1,2})?\Z")
 
 
 @dataclass(frozen=True)
@@ -146,7 +146,7 @@ def to_action(order: Mapping[str, Any], rules: OptionRules | None, today: date) 
     intent = order["position_intent"]
     if not isinstance(intent, str) or intent not in INTENT_SIDE or INTENT_SIDE[intent] != order["side"]:
         raise AdapterRefused("bad_position_intent", f"position_intent must be one of {sorted(INTENT_SIDE)} and agree with side")
-    if not isinstance(order["qty"], str) or not re.match(r"^[1-9][0-9]{0,4}$", order["qty"]):
+    if not isinstance(order["qty"], str) or not re.match(r"^[1-9][0-9]{0,4}\Z", order["qty"]):
         raise AdapterRefused("bad_qty", "qty must be a whole number of contracts as a string")
     contract, cents, q = parse_symbol(order["symbol"]), price_cents(order["limit_price"]), int(order["qty"])
     amount = premium_minor(q, cents)

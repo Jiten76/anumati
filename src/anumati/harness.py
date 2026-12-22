@@ -28,7 +28,7 @@ from anumati.scope import effective_scope
 
 ROOT = Path(__file__).resolve().parents[2]
 FROZEN = ROOT / "frozen"
-_REGION_KEY = re.compile(r"^r(0[1-9]|1[0-2])$")
+_REGION_KEY = re.compile(r"^r(0[1-9]|1[0-2])\Z")
 
 
 def iso_to_us(iso: str) -> int:

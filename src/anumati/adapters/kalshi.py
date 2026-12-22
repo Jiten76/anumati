@@ -84,9 +84,9 @@ ORDER_FIELDS = {"ticker", "side", "count", "price", "time_in_force", "self_trade
                 "post_only", "expiration_time", "cancel_order_on_pause"}
 REQUIRED_FIELDS = ("ticker", "side", "count", "price", "time_in_force", "self_trade_prevention_type")
 SIDES = {"bid": "buy", "ask": "sell"}
-_COUNT = re.compile(r"^([1-9][0-9]{0,6})(\.0{1,2})?$")
-_PRICE = re.compile(r"^0\.([0-9]{2,4})$")
-_TICKER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+_COUNT = re.compile(r"^([1-9][0-9]{0,6})(\.0{1,2})?\Z")
+_PRICE = re.compile(r"^0\.([0-9]{2,4})\Z")
+_TICKER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\Z")
 REDACT_KEYS = {"user_id", "member_id", "account_id", "subaccount_id", "email"}
 
 

@@ -15,7 +15,7 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-_CID = re.compile(r"^[A-Za-z0-9_\-:+=/]{1,64}$")
+_CID = re.compile(r"^[A-Za-z0-9_\-:+=/]{1,64}\Z")
 
 MARKETS: list[dict[str, Any]] = [
     {"ticker": "SIMEVT-26DEC31-A", "status": "active", "yes_bid_dollars": "0.4200", "yes_ask_dollars": "0.4500",
@@ -88,7 +88,7 @@ class SimExchange:
         if market is None:
             return 409, {"error": {"code": "market_inactive"}}
         price = str(b.get("price"))
-        if not re.match(r"^0\.\d{2}(00)?$", price):
+        if not re.match(r"^0\.\d{2}(00)?\Z", price):
             return 400, {"error": {"code": "invalid_price"}}
         count = int(float(b["count"]))
         side = b["side"]

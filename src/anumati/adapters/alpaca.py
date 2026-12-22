@@ -61,9 +61,9 @@ ENV_SECRET = "ALPACA_PAPER_SECRET_KEY"
 ORDER_FIELDS = {"symbol", "qty", "side", "type", "time_in_force", "limit_price", "extended_hours"}
 REQUIRED_FIELDS = ("symbol", "qty", "side", "type", "time_in_force", "limit_price")
 TIME_IN_FORCE = {"day", "gtc", "ioc", "fok"}
-_QTY = re.compile(r"^[1-9][0-9]{0,6}$")
-_PRICE = re.compile(r"^([0-9]{1,7})(?:\.([0-9]{1,4}))?$")
-_SYMBOL = re.compile(r"^[A-Z][A-Z0-9.]{0,9}$")
+_QTY = re.compile(r"^[1-9][0-9]{0,6}\Z")
+_PRICE = re.compile(r"^([0-9]{1,7})(?:\.([0-9]{1,4}))?\Z")
+_SYMBOL = re.compile(r"^[A-Z][A-Z0-9.]{0,9}\Z")
 ACCOUNT_KEEP = ("status", "trading_blocked", "account_blocked", "currency", "cash", "buying_power")
 REDACT_KEYS = {"account_number", "account_id"}
 

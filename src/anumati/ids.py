@@ -24,7 +24,7 @@ from anumati.canonical import canonical_bytes
 
 ACTION_ID_CONTEXT = b"anumati.action-id/0\x00"
 SYNTHETIC_PRINCIPAL = "harness:synthetic"
-_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+_HEX64 = re.compile(r"^[0-9a-f]{64}\Z")
 
 
 def derive_action_id(principal: str, key: str) -> str:

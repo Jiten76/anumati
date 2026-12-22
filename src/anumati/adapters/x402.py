@@ -80,8 +80,8 @@ ENV_PAYEE = "ANUMATI_X402_PAYEE"
 MAX_VALID_S = 60
 VALID_AFTER_SLACK_S = 10
 FIELDS = {"scheme", "network", "amount", "asset", "payTo", "maxTimeoutSeconds", "extra"}
-_ADDR = re.compile(r"^0x[0-9a-fA-F]{40}$")
-_AMOUNT = re.compile(r"^[1-9][0-9]{0,14}$")
+_ADDR = re.compile(r"^0x[0-9a-fA-F]{40}\Z")
+_AMOUNT = re.compile(r"^[1-9][0-9]{0,14}\Z")
 ZERO = "0x" + "0" * 40
 
 AUTHORIZATION_USED = evm.topic("AuthorizationUsed(address,bytes32)")
