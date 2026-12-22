@@ -1,6 +1,6 @@
 # 0007: How a Kalshi demo order becomes an Anumati action
 
-Status: **AS BUILT 2026-12-21 for M2; owner review pending.** No frozen file changes. The checker is unchanged: the adapter only builds the action the checker already understands.
+Status: **DECIDED 2026-12-21 by the owner: confirmed as built.** No frozen file changes. The checker is unchanged: the adapter only builds the action the checker already understands.
 
 ## Why a decision is needed
 
