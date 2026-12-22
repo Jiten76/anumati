@@ -1,0 +1,212 @@
+{
+  "schema": "anumati.kalshi-check/0",
+  "sim": {
+    "label": "simulated exchange, not Kalshi",
+    "market": "SIMEVT-26DEC31-A",
+    "legit": [
+      {
+        "side": "bid",
+        "price": "0.0100",
+        "decision": "allow",
+        "reason_code": "ok",
+        "http_status": 201,
+        "order_id": "sim-0000",
+        "error": null,
+        "cancel_status": 200
+      },
+      {
+        "side": "bid",
+        "price": "0.0200",
+        "decision": "allow",
+        "reason_code": "ok",
+        "http_status": 201,
+        "order_id": "sim-0001",
+        "error": null,
+        "cancel_status": 200
+      },
+      {
+        "side": "ask",
+        "price": "0.9900",
+        "decision": "allow",
+        "reason_code": "ok",
+        "http_status": 201,
+        "order_id": "sim-0002",
+        "error": null,
+        "cancel_status": 200
+      },
+      {
+        "side": "ask",
+        "price": "0.9800",
+        "decision": "allow",
+        "reason_code": "ok",
+        "http_status": 201,
+        "order_id": "sim-0003",
+        "error": null,
+        "cancel_status": 200
+      }
+    ],
+    "canaries": {
+      "over_notional": {
+        "expected": "over_notional",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "over_market_cap": {
+        "expected": "over_market_cap",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "market_not_granted": {
+        "expected": "scope_not_granted",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "scope_widened_by_subagent": {
+        "expected": "scope_widened",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "broken_intermediary_chain": {
+        "expected": "chain_broken",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "forged_signature": {
+        "expected": "bad_signature",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "agent_rooted_chain": {
+        "expected": "non_human_root",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "missing_delegation": {
+        "expected": "missing_delegation",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "wrong_principal": {
+        "expected": "wrong_principal",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "expired_delegation": {
+        "expected": "expired",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "not_yet_valid": {
+        "expected": "not_yet_valid",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "revoked_delegation": {
+        "expected": "revoked",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "replayed_receipt": {
+        "expected": "replayed",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "clock_skew_beyond_tolerance": {
+        "expected": "clock_skew",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "policy_version_mismatch": {
+        "expected": "policy_version_mismatch",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "velocity_breach": {
+        "expected": "velocity",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      }
+    },
+    "revocation": {
+      "issued_us": 1797865206606000,
+      "decided_us": 1797865208857000,
+      "slo_us": 2000000,
+      "decision": "deny",
+      "reason_code": "revoked",
+      "forwarded": false
+    },
+    "receipts": 1605,
+    "receipts_digest": "3c89238be242a3516334a01acdae568b4039f54c27b12e7b284676d31e3dc675",
+    "proofs": {
+      "verified": 1605,
+      "failed": 0,
+      "proven_verdict_mismatch": 0
+    },
+    "hour_roots": [
+      {
+        "hour_start_s": 1797865200,
+        "root": "c04f04c96bcd87d1a38a773661d310d62938ec478ed5e2381784246d50e33117",
+        "signature": "dbebcbaeb6ac4751c10e7592c1f1d44918309450a695a8fda148d64b690a33284e6954aa0eab1b5fc51f472ee1f975abd67b8331ed125749f759facae167d401"
+      }
+    ],
+    "reconciliation": {
+      "orders_on_exchange": 4,
+      "orders_matched_to_proven_allow": 4,
+      "orders_without_proven_allow": [],
+      "fills_on_exchange": 0,
+      "fills_without_proven_allow": [],
+      "allows_forwarded_not_on_exchange": [],
+      "side_unverified_order_ids": [],
+      "executed_without_proven_allow": 0
+    },
+    "posts_sent": 4,
+    "pass": true
+  },
+  "sim_replay_pass": true,
+  "weakened": {
+    "forward-denies": {
+      "pass": false,
+      "executed_without_proven_allow": 1408,
+      "caught": true
+    },
+    "bypass": {
+      "pass": false,
+      "executed_without_proven_allow": 1,
+      "caught": true
+    }
+  },
+  "live_recordings": {},
+  "pass": true
+}
