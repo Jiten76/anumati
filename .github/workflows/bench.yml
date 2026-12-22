@@ -1,0 +1,44 @@
+# SPEC B3 latency on a GitHub-hosted runner (owner request 2026-12-22: there is no
+# spare quiet machine). Manual or weekly, never on push. A hosted runner is a shared
+# virtual machine, so its tail latency is not a quiet bare-metal number either: the
+# run is repeated three times on separate runners and every report is kept, with the
+# runner's CPU and core count, so a reader can see the spread instead of one lucky run.
+# Synthetic load only (generator seeds in the report). No keys, no network after install.
+name: bench
+
+on:
+  schedule:
+    - cron: "41 7 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    strategy:
+      fail-fast: false
+      matrix:
+        attempt: [1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -e .
+      - name: runner
+        run: |
+          { echo "attempt ${{ matrix.attempt }}: $(nproc) cores";
+            grep -m1 "model name" /proc/cpuinfo; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: make bench (gates decision latency against B3)
+        run: make bench
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-attempt-${{ matrix.attempt }}
+          path: |
+            build/bench/report.json
+            build/bench/run.log

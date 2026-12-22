@@ -1,6 +1,11 @@
-# Addendum "Reperformance": on a clean clone, make verify runs offline with no keys and
-# finishes in 10 minutes or less on a GitHub Actions standard runner; CI reruns every
-# README number on every push and fails on drift (make numbers is part of make verify).
+# Runs on every push. Nothing has been pushed yet, so none of these jobs has run.
+#
+# verify: the addendum's reperformance run. On a clean clone, make verify runs offline
+# with no keys and reruns every README number (make numbers is part of it). The owner
+# decided on 2026-12-22 to keep the full-scale runs (canaries, attenuation, the
+# 12-region revocation harness, the legitimate corpus) in CI as the guardrail rather
+# than shrink them to fit a time budget: the job fails on any check, and reports its
+# time against the addendum's 10-minute target as a warning, not a failure.
 name: verify
 
 on:
@@ -11,9 +16,26 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  lint:
+    # SPEC Part G, G12: lint, strict types, on every push (pytest runs inside verify)
+    name: ruff and mypy --strict (G12)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -e '.[dev]'
+      - name: ruff
+        run: ruff check src tests tools
+      - name: mypy --strict
+        run: mypy src/anumati
+
+  verify:
+    name: make verify at full scale (guardrail)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,12 +48,45 @@ jobs:
           start=$(date +%s)
           make verify
           took=$(( $(date +%s) - start ))
-          echo "make verify took ${took}s"
-          echo "make verify took ${took}s on $(nproc) cores" >> "$GITHUB_STEP_SUMMARY"
-          if [ "$took" -gt 600 ]; then echo "over the 10-minute target"; exit 1; fi
+          echo "make verify took ${took}s on $(nproc) cores" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$took" -gt 600 ]; then
+            echo "::warning::make verify took ${took}s, over the addendum's 10-minute target (full scale kept by owner decision 2026-12-22)"
+          fi
       - name: Keep the reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: verify-reports
           path: build/*/report.json
+
+  release:
+    # SPEC Part G, G7: every release is a signed tag reachable from main, with version,
+    # tag and changelog in agreement. Runs on a tag push only. Copied from Yukti.
+    name: release consistency (G7)
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+      # the pinned trust root: the only key a release tag may be signed with
+      TRUST_ROOT: SHA256:H7P0E5VGLTFE3/1sLrzFUiwXZ0q9FZ6Jyklpz0+xv3E
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: tag == pyproject == __version__ == newest CHANGELOG entry
+        run: python tools/check_release.py "$TAG"
+      - name: tag is reachable from main
+        run: |
+          git fetch -q origin main
+          git merge-base --is-ancestor "$TAG^{commit}" origin/main
+      - name: tag is signed by the pinned trust root
+        run: |
+          git fetch -q --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          test "$(git cat-file -t "$TAG")" = tag
+          curl -fsSL https://raw.githubusercontent.com/Jiten76/evidence-anchors/main/allowed_signers \
+            -o "$RUNNER_TEMP/allowed_signers"
+          ssh-keygen -lf "$RUNNER_TEMP/allowed_signers" | grep -qF "$TRUST_ROOT"
+          git -c gpg.ssh.allowedSignersFile="$RUNNER_TEMP/allowed_signers" verify-tag "$TAG"

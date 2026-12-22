@@ -40,28 +40,22 @@ import hashlib
 import json
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from anumati.canonical import canonical_bytes
 from anumati.check import Policy, RegionState
 from anumati.decisionlog import DecisionLog
 from anumati.grants import Registry, harness_private_key, sign_grant
 from anumati.harness import _receipt_body, load_frozen
+from anumati.ids import ACTION_ID_CONTEXT, derive_action_id
 
 SCHEMA = "anumati.gateway-contract/0"
-ACTION_ID_CONTEXT = b"anumati.action-id/0\x00"
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "contract" / "gateway-contract.json"
-BASE_US = int(datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc).timestamp()) * 1_000_000
+BASE_US = int(datetime(2026, 12, 21, 12, 0, tzinfo=UTC).timestamp()) * 1_000_000
 REGION = "r01"
 HUMAN, AGENT, OTHER_HUMAN = "human:gw-alice", "agent:gw-bot1", "human:gw-bob"
-
-
-def derive_action_id(principal: str, key: str) -> str:
-    """64 lowercase hex. Neither the principal nor the raw key appears in it: receipts carry only a salted principal_ref."""
-    return hashlib.sha256(ACTION_ID_CONTEXT + canonical_bytes({"key": key, "principal": principal})).hexdigest()
 
 
 def _grants() -> tuple[Registry, list[dict[str, Any]]]:

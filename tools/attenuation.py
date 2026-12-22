@@ -49,6 +49,7 @@ from anumati.check import Policy, RegionState, check
 from anumati.codes import Decision, ReasonCode
 from anumati.grants import Registry, harness_private_key, sign_grant
 from anumati.harness import iso_to_us, load_frozen
+from anumati.ids import synthetic_action_id
 from anumati.scope import widenings  # the field rule: system under test in P3 only
 
 NOW = iso_to_us("2026-12-20T17:00:00.000Z")
@@ -294,7 +295,7 @@ def _contexts(g: dict[str, Any]) -> list[tuple[str, tuple[str, ...], str | None]
 
 
 def _action(rail: str, combo: tuple[str, ...], market: str | None, amount: int) -> dict[str, Any]:
-    a: dict[str, Any] = dict(zip(["venue"] + [k for k in list(LISTS[rail])[1:]], combo))
+    a: dict[str, Any] = dict(zip(["venue"] + [k for k in list(LISTS[rail])[1:]], combo, strict=False))
     a["rail"], a["amount_minor"], a["currency"] = rail, amount, "USD"
     if rail == "order":
         a["instrument_class"], a["side"] = a.pop("instrument_classes"), a.pop("sides")
@@ -392,7 +393,7 @@ def run_chain(i: int, seed: int) -> dict[str, Any]:
         reg.add_key(grantor, key.public_key())
         parent_hash = reg.add(sign_grant(body, key))
     a, region = make_action(r, bodies[-1])
-    action = {"action_id": f"x-{i}", "by": principals[-1], "grant": parent_hash, "principal_account": "human:h",
+    action = {"action_id": synthetic_action_id(f"x-{i}"), "by": principals[-1], "grant": parent_hash, "principal_account": "human:h",
               "client_ts_us": NOW, "policy_version": POLICY.version, **a}
     state = RegionState(region=region, policy_versions={POLICY.version}, revocation_watermark_us=NOW)
     res = check(action, NOW, state, reg, POLICY)
@@ -458,7 +459,7 @@ def run(chains: int, workers: int, seed: int = 20261220) -> tuple[Counter, list[
         step = max(500, chains // (workers * 8))
         jobs = [(a, min(a + step, chains), seed) for a in range(0, chains, step)]
         with ProcessPoolExecutor(max_workers=workers) as ex:
-            for s, v in ex.map(run_range, *zip(*jobs)):
+            for s, v in ex.map(run_range, *zip(*jobs, strict=False)):
                 st.update(s)
                 viol += v
     else:

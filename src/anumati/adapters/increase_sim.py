@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Mapping
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from anumati.adapters import increase as inc
@@ -33,7 +33,7 @@ def _sim_id(kind: str, n: int) -> str:
 
 
 class SimBank:
-    def __init__(self, start: datetime = datetime(2026, 12, 21, 15, 0, 5, tzinfo=timezone.utc), page: int = 100) -> None:
+    def __init__(self, start: datetime = datetime(2026, 12, 21, 15, 0, 5, tzinfo=UTC), page: int = 100) -> None:
         self.start = start
         self.page = page
         self.balance = START_BALANCE
@@ -120,9 +120,10 @@ class SimBank:
             return 200, dict(t)
         if method == "POST" and path.startswith("/simulations/ach_transfers/"):
             _, _, _, tid, action = path.split("/")
-            t = self._find(tid)
-            if t is None:
+            found = self._find(tid)
+            if found is None:
                 return 404, {"type": "object_not_found_error", "status": 404}
+            t = found
             if action == "submit":
                 if t["status"] not in ("pending_approval", "pending_submission"):
                     return 409, {"type": "invalid_operation_error", "status": 409}

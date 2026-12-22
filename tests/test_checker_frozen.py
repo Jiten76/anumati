@@ -5,8 +5,9 @@ from __future__ import annotations
 import copy
 
 from anumati.check import Policy, check
-from anumati.harness import build_registry, iso_to_us, load_frozen, run_all, run_scenario, _region_states
-from anumati.receipt import validate_body, body_of, verify_leaf
+from anumati.harness import _region_states, build_registry, iso_to_us, load_frozen, run_all, run_scenario
+from anumati.ids import synthetic_action_id
+from anumati.receipt import body_of, validate_body, verify_leaf
 
 
 def test_every_frozen_step_matches() -> None:
@@ -53,6 +54,7 @@ def test_check_does_not_change_region_state() -> None:
         if state.revocation_watermark_us < 0:
             state.revocation_watermark_us = now
         a = dict(st["action"])
+        a["action_id"] = synthetic_action_id(a["action_id"])
         a["grant"] = names.get(a["grant"], "0" * 64)
         a["client_ts_us"] = iso_to_us(a.pop("client_ts"))
         before = copy.deepcopy(state)

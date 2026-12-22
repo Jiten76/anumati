@@ -37,7 +37,7 @@ import platform
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -354,12 +354,12 @@ def refresh(results: Path, eco_report: dict[str, Any]) -> None:
     manifest = {
         "schema": "anumati.results-manifest/0",
         "commit": commit + ("+uncommitted" if dirty else ""),
-        "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        "date": datetime.now(UTC).strftime("%Y-%m-%d"),
         "tests": pytest_count(),
         "machine": {"system": f"{platform.system()} {platform.release()}", "machine": platform.machine(), "python": platform.python_version(),
                     "cores": os.cpu_count()},
         "sources": {name: {"build_report": src, "command": cmd, "in_make_verify": name in IN_VERIFY,
-                           "produced_utc": datetime.fromtimestamp((ROOT / src).stat().st_mtime, timezone.utc).strftime("%Y-%m-%dT%H:%MZ")}
+                           "produced_utc": datetime.fromtimestamp((ROOT / src).stat().st_mtime, UTC).strftime("%Y-%m-%dT%H:%MZ")}
                     for name, (src, cmd) in SOURCES.items()},
         "note": "Reference outputs from the machine above; each source records when it was produced (the bench runs are not part of make verify and keep their own dates). Deterministic fields are re-checked against a fresh run by tools/numbers.py --fresh; timing fields are checked against their targets.",
     }

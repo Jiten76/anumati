@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-from functools import lru_cache
+from functools import cache
 
 from anumati.generator import EDGE_TAGS, build_corpus, decide_region, tightness
 
 
-@lru_cache(maxsize=None)
+@cache
 def corpus(seed: int) -> bytes:
     return build_corpus(seed)
 

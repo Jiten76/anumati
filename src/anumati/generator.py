@@ -48,25 +48,25 @@ import os
 import random
 import time
 from collections import Counter, defaultdict, deque
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from anumati.canonical import canonical_bytes
 from anumati.check import CheckResult, Policy, RegionState, check, record
 from anumati.codes import Decision, ReasonCode
-from anumati.contract import derive_action_id
 from anumati.evidence import REGIONS, close_hour
 from anumati.grants import Grant, Registry, harness_private_key, sign_grant
 from anumati.harness import ROOT, _receipt_body, load_frozen
+from anumati.ids import derive_action_id
 from anumati.receipt import seal
 
 SCHEMA = "anumati.legit-corpus/0"
 DEFAULT_SEED = 2026
-START_US = int(datetime(2026, 12, 21, 14, 29, 50, tzinfo=timezone.utc).timestamp()) * 1_000_000
+START_US = int(datetime(2026, 12, 21, 14, 29, 50, tzinfo=UTC).timestamp()) * 1_000_000
 DURATION_S = 40
 SLOT_US = 1_000
 VELOCITY_WINDOW_S = 120  # longer than the run: every action of a grant counts against it
@@ -214,7 +214,7 @@ def _grant_body(grantor: str, grantee: str, parent: str | None, kind: str, home:
 
 def _watermarks(plan: Plan, rng: random.Random, tol_us: int, slo_us: int) -> tuple[dict[int, int], dict[str, Any]]:
     """Per action, the watermark its home region holds when deciding it. Monotone per region."""
-    lag = dict(zip(REGIONS, REGION_LAG_MS))
+    lag = dict(zip(REGIONS, REGION_LAG_MS, strict=False))
     by_region: dict[str, list[int]] = defaultdict(list)
     for si, s in enumerate(plan.slots):
         by_region[plan.families[plan.leaves[s.leaf].family].home].append(si)
@@ -343,7 +343,7 @@ def build_corpus(seed: int = DEFAULT_SEED) -> bytes:
             root_of_family[fi] = root.grant_hash
             ak = harness_private_key(fam.agent)
             spawn = fam.t0_us  # the burst: every subagent is granted at the family's first action
-            for j, (li, lv, lim) in enumerate(zip([li for li in fam.leaves if plan.leaves[li].slots], leaves, lims)):
+            for j, (li, lv, lim) in enumerate(zip([li for li in fam.leaves if plan.leaves[li].slots], leaves, lims, strict=False)):
                 child = sign_grant(_grant_body(fam.agent, lv.principal, root.grant_hash, fam.kind, fam.home, f"g{seed}-{fi}-{j + 1}",
                                                notional=lim["notional"], per_action=lim["per_action"], velocity=lim["velocity"],
                                                market_caps=lim["market_caps"], not_before=spawn, expires=lim["expires"]), ak)
@@ -367,8 +367,8 @@ def build_corpus(seed: int = DEFAULT_SEED) -> bytes:
     order = sorted(range(len(plan.slots)), key=lambda si: (plan.slots[si].t_us, si))
     lines: list[bytes] = []
     header = {"schema": SCHEMA, "seed": seed, "label": f"synthetic, generator seed {seed}", "start_us": START_US,
-              "duration_s": DURATION_S, "profile": {k: [list(seg) for seg in v] for k, v in PROFILE.items()}, "region_weights": dict(zip(REGIONS, REGION_WEIGHTS)),
-              "region_lag_ms": dict(zip(REGIONS, REGION_LAG_MS)), "lag_jitter_ms": LAG_JITTER_MS, "stall": stall,
+              "duration_s": DURATION_S, "profile": {k: [list(seg) for seg in v] for k, v in PROFILE.items()}, "region_weights": dict(zip(REGIONS, REGION_WEIGHTS, strict=False)),
+              "region_lag_ms": dict(zip(REGIONS, REGION_LAG_MS, strict=False)), "lag_jitter_ms": LAG_JITTER_MS, "stall": stall,
               "policy_version": policy_doc["policy_version"], "actions": len(order), "grants": len(grants),
               "revocations": len(revocations), "families": len(root_of_family), "edge_share_percent": round(EDGE_SHARE * 100)}
     lines.append(canonical_bytes(header))
@@ -482,7 +482,7 @@ def tightness(events: list[dict[str, Any]]) -> list[str]:
         parent = b["parent"]
         root = leaf if parent is None else parent
         for tag in e["tags"]:
-            ok = {
+            checks: dict[str, Callable[[], bool]] = {
                 "exact_notional": lambda: b["limits"]["notional_cap_minor"] == spent(leaf),
                 "exact_region_share": lambda: b["region_shares_minor"][e["region"]] == spent(leaf),
                 "exact_velocity": lambda: b["limits"]["velocity"]["max_actions"] == len(under[leaf]),
@@ -495,7 +495,8 @@ def tightness(events: list[dict[str, Any]]) -> list[str]:
                 "exact_skew": lambda: abs(e["action"]["client_ts_us"] - e["t_us"]) == tol,
                 "revoked_inside_slo": lambda: revoked.get(root) is not None and revoked[root] + slo == e["t_us"] + 1,
                 "watermark_at_t": lambda: e["watermark_us"] == e["t_us"] - slo,
-            }[tag]()
+            }
+            ok = checks[tag]()
             if not ok:
                 problems.append(f"{tag} does not hold for action {e['action']['action_id'][:12]}")
     return problems
@@ -536,7 +537,7 @@ def run(seed: int = DEFAULT_SEED, weaken: str | None = None, out_dir: Path | Non
     by_region: dict[str, list[str]] = {}
     if workers > 1:
         with ProcessPoolExecutor(max_workers=workers) as ex:
-            for region, rs in zip(REGIONS, ex.map(decide_region, [str(corpus_path)] * 12, REGIONS, [weaken] * 12)):
+            for region, rs in zip(REGIONS, ex.map(decide_region, [str(corpus_path)] * 12, REGIONS, [weaken] * 12), strict=False):
                 by_region[region] = rs
     else:
         for region in REGIONS:
@@ -583,7 +584,7 @@ def run(seed: int = DEFAULT_SEED, weaken: str | None = None, out_dir: Path | Non
         else:
             parts = [_verify_chunk(b) for b in batches()]
         for part in parts:
-            for _pos, ok, _rid, dec, _rc in part:
+            for _pos, ok, _rid, _dec, _rc in part:
                 if not ok:
                     proofs_failed += 1
         # Map proven receipts back to action ids.

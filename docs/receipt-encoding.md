@@ -27,11 +27,11 @@ The body is every field below. `receipt_id`, `leaf_hash` and `root_ref` are deri
 
 | Field | Type |
 |---|---|
-| `schema` | `"anumati.receipt/0"` (becomes `/1` when M6 freezes the schema) |
+| `schema` | `"anumati.receipt/1"`, frozen at M6 (2026-12-22); pinned by `schema/receipt-v1.json` |
 | `principal_ref` | 64 lowercase hex |
 | `delegation_chain` | array of grant hashes, root (human) first |
 | `scope_evaluated` | array of objects, one effective scope per hop, same order as the chain |
-| `action` | object: `action_id`, `rail` (`order`, `wallet_spend`, `ach`), `venue`, `amount_minor`, `currency`; optionally `instrument_class`, `market`, `payee`, `payee_class`, `side`, `quantity`, `direction` |
+| `action` | object: `action_id` (64 lowercase hex, derived: see `src/anumati/ids.py`), `rail` (`order`, `wallet_spend`, `ach`), `venue`, `amount_minor`, `currency`; optionally `instrument_class`, `market`, `payee`, `payee_class`, `side`, `quantity`, `direction` |
 | `decision` | `allow` or `deny` |
 | `reason_code` | one of the closed enum in `src/anumati/codes.py`; `ok` if and only if `allow` |
 | `policy_ref` | 64 lowercase hex: hash of the policy file in force |
@@ -43,10 +43,10 @@ The body is every field below. `receipt_id`, `leaf_hash` and `root_ref` are deri
 
 ## Known-answer test vector
 
-The body in `tests/vectors.py` encodes to 953 bytes and must give:
+The body in `tests/vectors.py` encodes to 1,015 bytes and must give:
 
 ```
-leaf hash         4e5584edcb1ea213f0591606fdcd62259af236cf691b3df8ed715710b20b5e05
+leaf hash         f505db62180861a54debcd605ffd8066a7f0a219c272a2ff7a38e7fb39e8d3a9
 node(a*64, b*64)  2f65cc0c7abfdb0c535cb7f942d65ae1fb04c9a3ad3ea5a62057aa8ac934a93a
 ```
 

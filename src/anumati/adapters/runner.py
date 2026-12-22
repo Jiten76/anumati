@@ -26,7 +26,7 @@ import os
 import platform
 import random
 from collections.abc import Callable, Mapping
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -34,11 +34,11 @@ from anumati import __version__
 from anumati.adapters import base as b
 from anumati.canary import _verify_chunk
 from anumati.check import Policy, RegionState
-from anumati.contract import derive_action_id
 from anumati.decisionlog import DecisionLog
 from anumati.evidence import close_hour
 from anumati.grants import Registry
 from anumati.harness import load_frozen
+from anumati.ids import derive_action_id
 
 REGION = "r01"
 EXACT = ("label", "environment", "market", "legit", "canaries", "revocation", "receipts", "receipts_digest", "proofs",
@@ -89,6 +89,17 @@ def read_jsonl(path: Path) -> list[Any]:
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
+def grants_doc(reg: Any, names: Mapping[str, str]) -> dict[str, Any]:
+    """Every signed grant the run used, with each principal's raw public key (synthetic harness keys)."""
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+    return {
+        "schema": "anumati.grants/1",
+        "names": dict(names),
+        "grants": [{"grant_hash": h, "body": gr.body, "signature_hex": gr.signature.hex()} for h, gr in sorted(reg.grants.items())],
+        "public_keys": {p: k.public_bytes(Encoding.Raw, PublicFormat.Raw).hex() for p, k in sorted(reg.keys.items())},
+    }
+
+
 def gz(data: bytes) -> bytes:
     """Deterministic gzip (no timestamp), so a recording's bytes depend only on its content."""
     return gzip.compress(data, 9, mtime=0)
@@ -127,7 +138,7 @@ def run(venue: Venue, mode: str, out: Path, recording: Path | None = None, weake
         meta = {"schema": venue.schema, "label": label, "environment": env, "endpoint": endpoint,
                 "client": f"Python {platform.python_version()} standard library (urllib), no SDK",
                 "adapter": f"anumati {__version__} {venue.adapter_file}", "docs_checked": "2026-12-21 (docs/environments.md)",
-                "date_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "clock_source": clock.source,
+                "date_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "clock_source": clock.source,
                 "region": REGION, "seed": venue.seed, "attempts": attempts}
 
     p = venue.key_prefix
@@ -284,6 +295,11 @@ def run(venue: Venue, mode: str, out: Path, recording: Path | None = None, weake
     (out / "receipts.jsonl.gz").write_bytes(gz(receipts_bytes))
     (out / "proofs.jsonl.gz").write_bytes(gz(jsonl(proofs)))
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+    # for the second-line handoff (M6): the rail's own records and the signed grants, so
+    # Sakshi, Yukti and Pramana can work from files without re-running anything
+    (out / "rail-records.jsonl").write_bytes(jsonl([{"kind": "order", "record": o} for o in orders]
+                                                   + [{"kind": "fill", "record": f} for f in fills]))
+    (out / "grants.json").write_text(json.dumps(grants_doc(reg, g), indent=2, sort_keys=True) + "\n")
     if mode == "live":
         secrets = [(env_name, os.environ.get(env_name, "")) for env_name in venue.secret_envs]
         secrets += [("a key file the venue read", v) for v in getattr(venue, "secret_values", lambda: [])()]
@@ -325,7 +341,7 @@ def cli(venue: Venue, argv: list[str] | None = None) -> int:
     ap.add_argument("--weaken", choices=WEAKEN)
     ap.add_argument("--attempts", type=int, default=100)
     args = ap.parse_args(argv)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     mode = "replay" if args.replay else ("live" if args.live else "sim")
     out = args.out or Path("build") / venue.name / f"{mode}-{stamp}"
     report = run(venue, mode, out, recording=args.replay, weaken=args.weaken, attempts=args.attempts)

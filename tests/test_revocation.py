@@ -7,6 +7,7 @@ import random
 from anumati import regions as R
 from anumati.grants import harness_private_key
 from anumati.harness import load_frozen
+from anumati.ids import synthetic_action_id
 from anumati.receipt import seal
 from anumati.revocation import Issuer, RegionView, authority_key, make_record, record_ok
 
@@ -99,8 +100,8 @@ def test_delay_is_seeded_and_never_below_the_region_base() -> None:
 
 def _receipt(decision: str, t_us: int, chain: list[str]) -> dict:
     return seal({
-        "schema": "anumati.receipt/0", "principal_ref": "0" * 64, "delegation_chain": chain, "scope_evaluated": [{} for _ in chain],
-        "action": {"action_id": "x", "rail": "order", "venue": "sim", "amount_minor": 1, "currency": "USD"},
+        "schema": "anumati.receipt/1", "principal_ref": "0" * 64, "delegation_chain": chain, "scope_evaluated": [{} for _ in chain],
+        "action": {"action_id": synthetic_action_id("x"), "rail": "order", "venue": "sim", "amount_minor": 1, "currency": "USD"},
         "decision": decision, "reason_code": "ok" if decision == "allow" else "revoked", "policy_ref": "0" * 64,
         "control_refs": ["PRA.PM.CN02"], "decided_at": {"t_us": t_us, "clock_source": "harness-monotonic", "skew_tolerance_ms": 500},
         "region": "r01", "revocation_watermark_us": 0, "check_version": "0",

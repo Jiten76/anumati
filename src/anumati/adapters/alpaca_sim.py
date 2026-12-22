@@ -12,10 +12,11 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from anumati.adapters.alpaca import DATA_PREFIX, AdapterRefused, price_e4
+from anumati.adapters.alpaca import DATA_PREFIX, price_e4
+from anumati.adapters.base import AdapterRefused
 
 ASSETS = {"SPY": {"symbol": "SPY", "status": "active", "tradable": True, "fractionable": True, "shortable": True}}
 LAST_TRADE = {"SPY": 600.12}
@@ -23,7 +24,7 @@ OPEN = ("new", "accepted", "pending_new", "partially_filled", "held")
 
 
 class SimBroker:
-    def __init__(self, start: datetime = datetime(2026, 12, 21, 15, 0, 5, tzinfo=timezone.utc)) -> None:
+    def __init__(self, start: datetime = datetime(2026, 12, 21, 15, 0, 5, tzinfo=UTC)) -> None:
         self.orders: list[dict[str, Any]] = []
         self.fills: list[dict[str, Any]] = []
         self.start = start

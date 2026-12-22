@@ -52,7 +52,14 @@ from typing import Any
 
 from anumati.adapters import evm
 from anumati.adapters.base import (
-    AdapterRefused, Clock, Gateway, NoRedirect, OutcomeUnknown, ReplayMismatch, Transport, reconcile_records,
+    AdapterRefused,
+    Clock,
+    Gateway,
+    NoRedirect,
+    OutcomeUnknown,
+    ReplayMismatch,
+    Transport,
+    reconcile_records,
 )
 from anumati.check import Policy, RegionState
 from anumati.decisionlog import DecisionLog
@@ -133,7 +140,7 @@ def decode_payment_required(headers: Mapping[str, str]) -> dict[str, Any]:
     body = json.loads(base64.b64decode(headers["PAYMENT-REQUIRED"]))
     if body.get("x402Version") != X402_VERSION or not isinstance(body.get("accepts"), list):
         raise AdapterRefused("bad_payment_required", "not an x402 version 2 PAYMENT-REQUIRED header")
-    return body
+    return dict(body)
 
 
 def usdc_requirement(pay_to: str, amount: int, timeout_s: int = MAX_VALID_S) -> dict[str, Any]:
@@ -161,7 +168,7 @@ class RecordedSigner:
         self._i += 1
         if evm.recover(digest, sig) != self.address:
             raise ReplayMismatch(f"recorded signature {self._i - 1} does not recover to the payer for the regenerated authorization")
-        return sig
+        return str(sig)
 
 
 def load_key_file(path: Path) -> evm.KeySigner:

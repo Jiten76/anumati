@@ -22,6 +22,7 @@ from anumati import __version__
 from anumati.canonical import leaf_hash, principal_ref
 from anumati.check import CheckResult, Policy, RegionState, SpendEntry, check, record
 from anumati.grants import Grant, Registry, harness_private_key, sign_grant
+from anumati.ids import synthetic_action_id
 from anumati.receipt import ACTION_OPTIONAL, ACTION_REQUIRED, SCHEMA_ID, seal
 from anumati.scope import effective_scope
 
@@ -148,6 +149,7 @@ def run_scenario(scenario: Mapping[str, Any], policy_doc: Mapping[str, Any]) -> 
         if default_watermark:
             state.revocation_watermark_us = now_us  # no lag configured: the region is current
         a = dict(st["action"])
+        a["action_id"] = synthetic_action_id(a["action_id"])  # frozen label -> v1 id, equality kept
         a["grant"] = names.get(a["grant"], _absent("unknown_grant", a["grant"]))
         a["client_ts_us"] = iso_to_us(a.pop("client_ts"))
         result = check(a, now_us, state, reg, policy)

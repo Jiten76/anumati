@@ -129,8 +129,11 @@ def _verify(proof: dict[str, Any], key: Ed25519PublicKey, kid: str, context: byt
     ref = receipt["root_ref"]
 
     body = {k: v for k, v in receipt.items() if k not in DERIVED}
-    if body.get("schema") != "anumati.receipt/0":
+    if body.get("schema") != "anumati.receipt/1":
         errs.append("unknown receipt schema")
+    aid = body.get("action", {}).get("action_id") if isinstance(body.get("action"), dict) else None
+    if not (isinstance(aid, str) and len(aid) == 64 and all(c in "0123456789abcdef" for c in aid)):
+        errs.append("action_id is not 64 lowercase hex")
     if (body.get("decision") == "allow") != (body.get("reason_code") == "ok"):
         errs.append("decision and reason code disagree")
     rid = leaf(body)
@@ -198,7 +201,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     with open(args.key, encoding="ascii") as f:
         key, kid, context = load_key(json.load(f))
-    passed, failed_hours, total = 0, {}, 0
+    passed, total = 0, 0
+    failed_hours: dict[str, int] = {}
     with open(args.proofs, encoding="ascii") as f:
         for n, line in enumerate(f, 1):
             if not line.strip():

@@ -1,0 +1,262 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "anumati.receipt/1",
+  "title": "Anumati receipt schema v1 (frozen 2026-12-22, milestone M6)",
+  "frozen": {
+    "date": "2026-12-22",
+    "rule": "Any change to this file is schema v2. tests/test_schema_v1.py pins its SHA-256 (schema/receipt-v1.sha256) and checks it against src/anumati/receipt.py and codes.py."
+  },
+  "encoding": {
+    "canonical_json": "UTF-8 JSON, keys sorted by code point, no whitespace, ASCII only (non-ASCII as \\uXXXX), integers only (no floats, NaN or Infinity), times as integer microseconds",
+    "leaf_hash": "SHA-256(0x00 || canonical(body)), lowercase hex",
+    "node_hash": "SHA-256(0x01 || left || right) over raw 32-byte hashes (RFC 6962 shape)",
+    "receipt_id": "equal to leaf_hash",
+    "hex": "every hash has one spelling: 64 lowercase hex; uppercase is rejected"
+  },
+  "derived_fields": [
+    "receipt_id",
+    "leaf_hash",
+    "root_ref"
+  ],
+  "body": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "schema",
+      "principal_ref",
+      "delegation_chain",
+      "scope_evaluated",
+      "action",
+      "decision",
+      "reason_code",
+      "policy_ref",
+      "control_refs",
+      "decided_at",
+      "region",
+      "revocation_watermark_us",
+      "check_version"
+    ],
+    "properties": {
+      "schema": {
+        "const": "anumati.receipt/1"
+      },
+      "principal_ref": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "SHA-256 of salt, 0x00, principal id (UTF-8)"
+      },
+      "delegation_chain": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "description": "grant hashes, root (human) first"
+      },
+      "scope_evaluated": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "one effective scope per hop, same order as delegation_chain"
+      },
+      "action": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action_id",
+          "rail",
+          "venue",
+          "amount_minor",
+          "currency"
+        ],
+        "properties": {
+          "action_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "derived: SHA-256 over 'anumati.action-id/0' 0x00 then canonical JSON of {key, principal}"
+          },
+          "rail": {
+            "enum": [
+              "order",
+              "wallet_spend",
+              "ach"
+            ]
+          },
+          "venue": {
+            "type": "string",
+            "minLength": 1
+          },
+          "amount_minor": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "integer minor units of currency (cents for USD, 1e-6 for USDC)"
+          },
+          "currency": {
+            "type": "string",
+            "minLength": 1
+          },
+          "instrument_class": {
+            "type": "string"
+          },
+          "market": {
+            "type": "string"
+          },
+          "payee": {
+            "type": "string"
+          },
+          "payee_class": {
+            "type": "string"
+          },
+          "side": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "direction": {
+            "type": "string"
+          }
+        }
+      },
+      "decision": {
+        "enum": [
+          "allow",
+          "deny"
+        ]
+      },
+      "reason_code": {
+        "enum": [
+          "ok",
+          "over_notional",
+          "velocity",
+          "expired",
+          "not_yet_valid",
+          "revoked",
+          "stale_revocation_view",
+          "scope_widened",
+          "scope_not_granted",
+          "wrong_principal",
+          "non_human_root",
+          "chain_broken",
+          "bad_signature",
+          "missing_delegation",
+          "replayed",
+          "clock_skew",
+          "ancestor_cap_exhausted",
+          "region_share_exhausted",
+          "payee_not_allowed",
+          "over_market_cap",
+          "policy_version_mismatch"
+        ],
+        "description": "'ok' if and only if decision is 'allow'"
+      },
+      "policy_ref": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "control_refs": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "decided_at": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "t_us",
+          "clock_source",
+          "skew_tolerance_ms"
+        ],
+        "properties": {
+          "t_us": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "clock_source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "skew_tolerance_ms": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "region": {
+        "type": "string",
+        "pattern": "^r(0[1-9]|1[0-2])$"
+      },
+      "revocation_watermark_us": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "check_version": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "root_ref": {
+    "type": [
+      "object",
+      "null"
+    ],
+    "required": [
+      "region",
+      "second",
+      "index",
+      "size",
+      "root",
+      "path"
+    ],
+    "description": "null at decision time; filled when the one-second window closes; not hashed",
+    "properties": {
+      "region": {
+        "type": "string"
+      },
+      "second": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "index": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "size": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "root": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "path": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  },
+  "companion_schemas": {
+    "proof": "anumati.proof/0",
+    "hour_statement": "anumati.hour/0",
+    "region_root": "anumati.region-root/0",
+    "second_root": "anumati.second-root/0",
+    "note": "unchanged by v1 and frozen with it; their shapes are in docs/receipt-encoding.md and src/anumati/verify.py"
+  },
+  "known_answer": {
+    "body": "tests/vectors.py VECTOR_BODY",
+    "canonical_bytes": 1015,
+    "leaf_hash": "f505db62180861a54debcd605ffd8066a7f0a219c272a2ff7a38e7fb39e8d3a9"
+  },
+  "changes_from_draft_0": [
+    "schema id anumati.receipt/0 -> anumati.receipt/1",
+    "action.action_id must be 64 lowercase hex (owner decision 2026-12-22)"
+  ]
+}

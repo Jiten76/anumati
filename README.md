@@ -6,7 +6,7 @@ An agent asks to place an order, pay an invoice or send an ACH transfer. Anumati
 
 Every decision, allow or deny, becomes a receipt. Receipts go into Merkle trees, and the trees are signed once an hour. Anyone holding one receipt and its proof can check it offline, without our logs or our systems, and any edit to a receipt breaks the proof.
 
-Status: **milestone 5 of 6.** Milestone 1 runs on one machine on synthetic traffic. Milestones 2 to 5 add adapters for Kalshi's public demo API (event-contract orders, mock funds), Alpaca's paper trading API (equity orders, simulated account), x402 payments on the Base Sepolia testnet (test USDC with no value) and ACH transfers in Increase's bank sandbox (simulated money, with a simulated return). All four are built and tested offline against simulated venues; none has had its first live run yet. Milestone 6 freezes the receipt schema and hands off to the second line. Nothing here has run in production.
+Status: **milestone 6 of 6, awaiting the owner's sign-off.** Milestone 1 runs on one machine on synthetic traffic. Milestones 2 to 5 add adapters for Kalshi's public demo API (event-contract orders, mock funds), Alpaca's paper trading API (equity orders, simulated account), x402 payments on the Base Sepolia testnet (test USDC with no value) and ACH transfers in Increase's bank sandbox (simulated money, with a simulated return). All four are built and tested offline against simulated venues; none has had its first live run yet. Milestone 6 freezes the receipt schema (v1) and writes the handoff files the second line (Sakshi, Yukti, Pramana) reads, tested against stand-ins kept in this repository. Nothing here has run in production.
 
 ## What it checks
 
@@ -16,6 +16,7 @@ Status: **milestone 5 of 6.** Milestone 1 runs on one machine on synthetic traff
 - **No answer before it is on disk.** A region releases an answer only after the receipt is flushed to its log. Killing a node 200 times at random and exact points loses nothing and allows nothing twice.
 - **The venue's own records agree.** In front of a real venue interface (Kalshi's demo and Alpaca's paper trading, from milestones 2 and 3), Anumati forwards only allowed orders and tags each with its receipt's id. Afterwards it reads the exchange's own order and fill lists, which the agent did not write, and every entry must match an allow receipt whose proof verifies. A gateway that forwards denies, or an order placed around the gateway, is caught this way ([docs/kalshi.md](docs/kalshi.md), [docs/alpaca.md](docs/alpaca.md)).
 - **The agent never holds the wallet key.** For x402 payments on a testnet (milestone 4), the gateway signs only an allow, and the payment's on-chain nonce is the receipt's id. The token contract's own event logs are then read from the chain, and every payment out of the wallet must match a proven allow ([docs/x402.md](docs/x402.md)). For ACH in a bank sandbox (milestone 5), each transfer carries its receipt's id as the bank's idempotency key, and a returned transfer is traced back to its proven allow ([docs/increase.md](docs/increase.md)).
+- **Evidence the second line can check without trusting us.** Each run exports three files: receipts beside the rail's own records for Sakshi (joined by `action_id`), every delegation as a Yukti envelope and `delegate` span, and every proof and canary result for Pramana. Stand-ins for all three, which share no code with the checker, catch a gateway that forwards denies, an order placed around the gateway, an edited allow, an unsigned hour and a stale canary run ([docs/handoff.md](docs/handoff.md)). Receipt schema v1 is frozen and pinned by hash ([schema/receipt-v1.json](schema/receipt-v1.json)).
 - **Continuous control testing.** Canary agents hold deliberately wrong delegations and must be denied with the right reason; valid ones must be allowed, so a checker that denies everything is caught too. Each verdict is confirmed from its proven receipt, not from the checker's word.
 
 ## Results
@@ -80,7 +81,7 @@ make verify
 - The checker is only as good as the delegation signing keys. Key custody is out of scope.
 - The decision-latency target is not yet met on the reference laptop, which was under heavy load from other work during every run so far. A quiet run is pending.
 - A process kill cannot show what a power cut does to the disk. That test is not built yet ([docs/durability.md](docs/durability.md)).
-- The second line (Yukti, Sakshi and Pramana) is meant to consume these receipts and not take them on trust. That handoff is milestone 6.
+- The second line (Yukti, Sakshi and Pramana) is meant to check these receipts, not take them on trust. Milestone 6 delivers the handoff files and tests them against stand-ins; wiring them into the real tools is work in those repositories, not done yet. One gap it found: a subagent whose only widening is a higher money cap is invisible to Yukti's envelope rule today ([docs/handoff.md](docs/handoff.md)).
 
 ## Where things are
 
@@ -96,6 +97,8 @@ make verify
 | Kalshi demo adapter (M2) | [docs/kalshi.md](docs/kalshi.md), [docs/environments.md](docs/environments.md), [decision 0007](docs/decisions/0007-kalshi-order-mapping.md) |
 | Alpaca paper adapter (M3) | [docs/alpaca.md](docs/alpaca.md), [docs/environments.md](docs/environments.md), [decision 0008](docs/decisions/0008-alpaca-order-mapping.md) |
 | x402 adapter on Base Sepolia (M4) | [docs/x402.md](docs/x402.md), [docs/environments.md](docs/environments.md), [decision 0009](docs/decisions/0009-x402-payment-mapping.md) |
+| Receipt schema v1 and the second-line handoff (M6) | [schema/receipt-v1.json](schema/receipt-v1.json), [docs/handoff.md](docs/handoff.md) |
+| Independent AI review kit (Grok, ChatGPT, Gemini) | [docs/review-kit.md](docs/review-kit.md) |
 | Increase ACH sandbox adapter (M5) | [docs/increase.md](docs/increase.md), [docs/environments.md](docs/environments.md), [decision 0010](docs/decisions/0010-increase-ach-mapping.md) |
 
 Author: Jitendraa Joshii. License: Apache-2.0.

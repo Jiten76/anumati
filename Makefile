@@ -135,3 +135,14 @@ attenuation:
 # harness, the gateway contract, the legitimate corpus, the number gate, the tests;
 # from M2 and M3, each adapter offline and every committed live recording replayed.
 verify: freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit kalshi alpaca x402 increase numbers test
+
+# SPEC Part G, G12: lint and strict types (needs the dev extras: pip install -e '.[dev]').
+# CI runs this on every push; not part of verify, so a clean clone without the dev
+# tools can still run verify.
+lint:
+	@ruff check src tests tools && mypy src/anumati
+
+# SPEC Part G, G10: re-read every third-party fact from its primary source (network).
+# The offline half runs in verify through tests/test_release_and_facts.py.
+facts:
+	@$(PY) tools/check_facts.py

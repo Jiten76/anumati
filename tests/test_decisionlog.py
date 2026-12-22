@@ -14,6 +14,7 @@ from anumati.crash import BASE_US, REGION, STEP_US, build_workload, make_action
 from anumati.crash import main as crash_main
 from anumati.decisionlog import HEADER, DecisionLog, LogCorrupt, LogFailed, frame, payload_of, read_frames, recover
 from anumati.harness import _receipt_body, load_frozen
+from anumati.ids import synthetic_action_id
 from anumati.receipt import seal
 
 POLICY_DOC, _ = load_frozen()
@@ -168,7 +169,7 @@ def test_failed_flush_poisons_the_log(tmp_path, monkeypatch):
         log.decide([(a, BASE_US)], st, reg, POLICY, _body)
     monkeypatch.undo()
     with pytest.raises(LogFailed):  # never retried: the region must restart and recover
-        log.decide([({**a, "action_id": "x2"}, BASE_US)], st, reg, POLICY, _body)
+        log.decide([({**a, "action_id": synthetic_action_id("x2")}, BASE_US)], st, reg, POLICY, _body)
 
 
 def test_new_log_is_flushed_with_its_directory(tmp_path, monkeypatch):

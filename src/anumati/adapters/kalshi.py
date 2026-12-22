@@ -47,13 +47,27 @@ from pathlib import Path
 from typing import Any
 
 from anumati.adapters.base import (  # noqa: F401  (re-exported: the tests and recordings name them here)
-    AdapterRefused, Clock, Gateway, NoRedirect, OutcomeUnknown, RecordingClock, RecordingTransport, ReplayClock, ReplayMismatch,
-    ReplayTransport, SimClock, Submitted, Transport, WallClock, reconcile_records, redact_keys,
+    AdapterRefused,
+    Clock,
+    Gateway,
+    NoRedirect,
+    OutcomeUnknown,
+    RecordingClock,
+    RecordingTransport,
+    ReplayClock,
+    ReplayMismatch,
+    ReplayTransport,
+    SimClock,
+    Submitted,
+    Transport,
+    WallClock,
+    reconcile_records,
+    redact_keys,
 )
 from anumati.check import Policy, RegionState
-from anumati.contract import derive_action_id  # noqa: F401
 from anumati.decisionlog import DecisionLog
 from anumati.grants import Registry
+from anumati.ids import derive_action_id  # noqa: F401
 
 VENUE = "kalshi-demo"
 ORDER_PATH = "/portfolio/events/orders"

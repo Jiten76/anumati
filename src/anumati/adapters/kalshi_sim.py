@@ -17,7 +17,7 @@ from typing import Any
 
 _CID = re.compile(r"^[A-Za-z0-9_\-:+=/]{1,64}$")
 
-MARKETS = [
+MARKETS: list[dict[str, Any]] = [
     {"ticker": "SIMEVT-26DEC31-A", "status": "active", "yes_bid_dollars": "0.4200", "yes_ask_dollars": "0.4500",
      "price_ranges": [{"start": "0.0100", "end": "0.9900", "step": "0.0100"}]},
     {"ticker": "SIMEVT-26DEC31-B", "status": "active", "yes_bid_dollars": "0.1000", "yes_ask_dollars": "0.1300",

@@ -1,0 +1,24 @@
+# SPEC Part G, G10: every third-party fact in docs/environments.md is re-read from its
+# primary source weekly and on demand. A failure means the doc needs re-reading against
+# the source, never that the check should be loosened. The offline half (each fact is
+# still stated in the doc) runs in make verify.
+name: facts
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  facts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python tools/check_facts.py

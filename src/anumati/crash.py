@@ -71,7 +71,7 @@ import sys
 import threading
 import time
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -79,9 +79,10 @@ from anumati.check import Policy, RegionState, check, record
 from anumati.decisionlog import DecisionLog, LogCorrupt, apply_receipt, read_frames, recover
 from anumati.grants import Registry, harness_private_key, sign_grant
 from anumati.harness import _receipt_body, load_frozen
+from anumati.ids import synthetic_action_id
 from anumati.receipt import seal
 
-BASE_US = int(datetime(2026, 12, 21, 9, 0, tzinfo=timezone.utc).timestamp()) * 1_000_000
+BASE_US = int(datetime(2026, 12, 21, 9, 0, tzinfo=UTC).timestamp()) * 1_000_000
 STEP_US = 20_000
 REGION = "r01"
 WEAKEN = ("ack-before-write", "no-recovery", "no-repair")
@@ -150,7 +151,7 @@ def build_workload(roots: int, seed: int) -> tuple[Registry, list[dict[str, Any]
 
 def make_action(rng: random.Random, n: int, leaf: dict[str, Any]) -> dict[str, Any]:
     amount = 9_001 if rng.random() < 0.02 else rng.randrange(500, 9_000)
-    a: dict[str, Any] = {"action_id": f"c-{n}", "by": leaf["by"], "grant": leaf["grant"], "principal_account": leaf["human"],
+    a: dict[str, Any] = {"action_id": synthetic_action_id(f"c-{n}"), "by": leaf["by"], "grant": leaf["grant"], "principal_account": leaf["human"],
                          "rail": RAIL_OF[leaf["kind"]], "amount_minor": amount, "policy_version": "p1"}
     if leaf["kind"] in ("equity", "event"):
         a.update(venue="sim", side=rng.choice(["buy", "sell"]), quantity=1, currency="USD",
@@ -273,7 +274,7 @@ def drive(args: argparse.Namespace, log: Path) -> dict[str, Any]:
     n = 0
     clock = BASE_US
     per_life = max(1, args.actions // args.kills)
-    for life in range(args.kills):
+    for _life in range(args.kills):
         mode = rng.choices(["timer", "after_write", "torn", "after_commit", "before_ack", "budget"], weights=[36, 16, 16, 12, 14, 6])[0]
         failpoint = None
         if mode in ("after_write", "after_commit"):
@@ -301,20 +302,20 @@ def drive(args: argparse.Namespace, log: Path) -> dict[str, Any]:
             n += 1
             clock += STEP_US
             a = make_action(rng, n, rng.choice(leaves))
-            a["action_id"] = f"probe-{n}"
+            a["action_id"] = synthetic_action_id(f"probe-{n}")
             base[a["action_id"]] = a
             probes.append(a["action_id"])
             alive = node.send({"batch": [[{**a, "client_ts_us": clock}, clock]]}) and _take(node.recv(), answered, unanswered, [a["action_id"]])
         sent_this_life = 0
         while alive and sent_this_life < per_life:
-            batch = []
+            batch: list[list[Any]] = []
             for _ in range(rng.randrange(1, 9)):
                 clock += STEP_US
                 if unanswered and rng.random() < 0.5:
                     aid = unanswered.pop(rng.randrange(len(unanswered)))
                 elif answered and rng.random() < 0.03:
                     aid = rng.choice(list(answered.values()))[0]
-                    if aid.startswith("probe-"):
+                    if aid in probes:  # never resend a probe (ids are hashed, so test membership, not a prefix)
                         continue
                 else:
                     n += 1

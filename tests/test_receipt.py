@@ -5,10 +5,10 @@ from __future__ import annotations
 import copy
 
 import pytest
+from vectors import VECTOR_BODY
 
 from anumati.codes import Decision, ReasonCode, consistent
 from anumati.receipt import ReceiptError, body_of, seal, validate_body, verify_leaf
-from vectors import VECTOR_BODY
 
 
 def test_vector_body_is_valid_and_seals() -> None:

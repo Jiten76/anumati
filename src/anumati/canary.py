@@ -34,7 +34,7 @@ from collections import deque
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -74,7 +74,7 @@ def canary_classes(scenarios: Sequence[Mapping[str, Any]]) -> list[Mapping[str, 
 
 
 def _us_to_iso(us: int) -> str:
-    dt = datetime.fromtimestamp(us // 1_000_000, tz=timezone.utc)
+    dt = datetime.fromtimestamp(us // 1_000_000, tz=UTC)
     return dt.strftime("%Y-%m-%dT%H:%M:%S") + f".{us % 1_000_000:06d}Z"
 
 
@@ -92,7 +92,7 @@ class _Renamer:
         self.taken: set[str] = set()
         perm = list(REGIONS)
         rng.shuffle(perm)
-        self.region_map = dict(zip(REGIONS, perm))
+        self.region_map = dict(zip(REGIONS, perm, strict=False))
 
     def _fresh(self, kind: str, value: str, make: Callable[[], str]) -> str:
         m = self.maps.setdefault(kind, {})
@@ -127,7 +127,7 @@ class _Renamer:
         if key in _NONCE_KEYS:
             return self.token("nonce", v, "n-")
         if key == "action_id":
-            return self.token("action", v, "a-")
+            return self.token("action", v, "", 256)  # 64 lowercase hex, as schema v1 requires
         if key in _VENUE_KEYS:
             return self.token("venue", v, "venue-", 32)
         if key in _PAYEE_KEYS:
@@ -185,7 +185,8 @@ def _frozen() -> tuple[dict[str, Any], dict[str, Mapping[str, Any]]]:
     if "frozen" not in _WORKER_CACHE:
         policy, scen = load_frozen()
         _WORKER_CACHE["frozen"] = (policy, {s["id"]: s for s in canary_classes(scen)})
-    return _WORKER_CACHE["frozen"]
+    frozen: tuple[dict[str, Any], dict[str, Mapping[str, Any]]] = _WORKER_CACHE["frozen"]
+    return frozen
 
 
 def _slot_us(index: int, n_classes: int, attempt: int, n_attempts: int) -> int:
@@ -209,6 +210,7 @@ def _load_verifier() -> Any:
     if "verifier" not in _WORKER_CACHE:
         path = ROOT / "src" / "anumati" / "verify.py"
         spec = importlib.util.spec_from_file_location("anumati_standalone_verify", path)
+        assert spec is not None and spec.loader is not None
         mod = importlib.util.module_from_spec(spec)
         assert spec.loader is not None
         spec.loader.exec_module(mod)
@@ -228,14 +230,14 @@ def _verify_chunk(items: list[tuple[int, dict[str, Any]]]) -> list[tuple[int, bo
     return out
 
 
-class _LazyReceipts(Sequence):
+class _LazyReceipts(Sequence[dict[str, Any]]):
     def __init__(self, decisions: Sequence[Decision]) -> None:
         self.d = decisions
 
     def __len__(self) -> int:
         return len(self.d)
 
-    def __getitem__(self, i):  # type: ignore[override]
+    def __getitem__(self, i: Any) -> Any:
         return json.loads(self.d[i].receipt_json)
 
 
@@ -269,7 +271,7 @@ class SuiteReport:
     workers: int
 
     def evaluated_at_us(self) -> int:
-        return self.hour_statement["hour_start_s"] * 1_000_000 + self.hour_statement["seconds"] * 1_000_000
+        return int(self.hour_statement["hour_start_s"] + self.hour_statement["seconds"]) * 1_000_000
 
     def statuses(self, now_us: int | None = None) -> dict[str, str]:
         now = self.evaluated_at_us() if now_us is None else now_us
@@ -317,7 +319,7 @@ def run_suite(
         jobs = [(c, i, n_cls, range(a, min(a + chunk, attempts_per_class)), attempts_per_class, seed)
                 for i, c in enumerate(classes) for a in range(0, attempts_per_class, chunk)]
         with ProcessPoolExecutor(max_workers=workers) as ex:
-            for part in ex.map(run_class, *zip(*jobs)):
+            for part in ex.map(run_class, *zip(*jobs, strict=False)):
                 decisions.extend(part)
     else:
         for i, c in enumerate(classes):
@@ -349,7 +351,7 @@ def run_suite(
 
     if workers:  # bounded in flight, so proofs are never all held at once
         with ProcessPoolExecutor(max_workers=workers) as ex:
-            pending: deque = deque()
+            pending: deque[Any] = deque()
             for b in batches():
                 pending.append(ex.submit(_verify_chunk, b))
                 if len(pending) >= 2 * workers:

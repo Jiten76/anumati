@@ -202,7 +202,14 @@ def test_hour_signer_is_a_harness_key() -> None:
 # Each forgery below breaks exactly one rule, so each verifier check is pinned.
 
 from anumati.canonical import canonical_bytes, leaf_hash  # noqa: E402
-from anumati.evidence import HOUR_SIGNING_CONTEXT, REGIONS, key_id, public_key_hex, region_root_leaf, second_root_leaf  # noqa: E402
+from anumati.evidence import (  # noqa: E402
+    HOUR_SIGNING_CONTEXT,
+    REGIONS,
+    key_id,
+    public_key_hex,
+    region_root_leaf,
+    second_root_leaf,
+)
 from anumati.merkle import Tree  # noqa: E402
 
 DERIVED = ("receipt_id", "leaf_hash", "root_ref")

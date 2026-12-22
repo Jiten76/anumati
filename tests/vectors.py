@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import Any
 
 VECTOR_BODY: dict[str, Any] = {
-    "schema": "anumati.receipt/0",
+    "schema": "anumati.receipt/1",
     "principal_ref": "0" * 63 + "1",
     "delegation_chain": ["a" * 64, "b" * 64],
     "scope_evaluated": [
@@ -15,7 +15,7 @@ VECTOR_BODY: dict[str, Any] = {
         {"rails": ["order"], "order": {"instrument_classes": ["us_equity"], "sides": ["buy"]}},
     ],
     "action": {
-        "action_id": "a1",
+        "action_id": "e6531c0f6e581e3c0f46e18a9f63d00e33b546ad299657b2bf6b75ce2b19ae23",  # synthetic_action_id("a1")
         "rail": "order",
         "venue": "sim",
         "instrument_class": "us_equity",

@@ -31,12 +31,13 @@ import hashlib
 import random
 import sys
 from collections.abc import Callable, Mapping
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from anumati.adapters import kalshi as k
 from anumati.adapters import runner
+from anumati.adapters.base import AdapterRefused
 from anumati.adapters.kalshi_sim import SimExchange
 from anumati.check import Policy, RegionState
 from anumati.decisionlog import DecisionLog
@@ -44,7 +45,7 @@ from anumati.grants import Registry, harness_private_key, sign_grant
 
 SCHEMA = "anumati.kalshi-run/0"
 SEED = 20261221
-SIM_START_US = int(datetime(2026, 12, 21, 15, 0, 5, tzinfo=timezone.utc).timestamp()) * 1_000_000
+SIM_START_US = int(datetime(2026, 12, 21, 15, 0, 5, tzinfo=UTC).timestamp()) * 1_000_000
 HUMAN, AGENT, SUB, AGENT2, OTHER = "human:kd-alice", "agent:kd-bot1", "agent:kd-sub1", "agent:kd-bot2", "agent:kd-other"
 LEGIT = [("bid", "0.0100"), ("bid", "0.0200"), ("ask", "0.9900"), ("ask", "0.9800")]
 
@@ -52,7 +53,7 @@ LEGIT = [("bid", "0.0100"), ("bid", "0.0200"), ("ask", "0.9900"), ("ask", "0.980
 def _dollars_e4(v: Any) -> int | None:
     try:
         return k.price_e4(str(v))
-    except k.AdapterRefused:
+    except AdapterRefused:
         return None
 
 
@@ -151,7 +152,7 @@ class KalshiVenue:
     live_label = "Kalshi demo environment: mock funds, fills simulated by the provider"
     live_environment = "kalshi-demo"
     live_flag = "ANUMATI_KALSHI_LIVE"
-    secret_envs = (k.ENV_KEY_ID,)
+    secret_envs: tuple[str, ...] = (k.ENV_KEY_ID,)
     adapter_file = "adapters/kalshi.py"
     human, agent = HUMAN, AGENT
 

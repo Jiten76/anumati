@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from anumati.adapters import alpaca_run, increase_run, kalshi_run, x402_run
@@ -36,7 +36,7 @@ def main(name: str) -> int:
     def run(mode: str, out: Path, **kw: object) -> dict:
         return run_venue(venue, mode, out, **kw)  # type: ignore[arg-type]
 
-    base = ROOT / "build" / name / datetime.now(timezone.utc).strftime("check-%Y%m%dT%H%M%S%fZ")
+    base = ROOT / "build" / name / datetime.now(UTC).strftime("check-%Y%m%dT%H%M%S%fZ")
     logs = base / "logs"
     out: dict[str, object] = {"schema": f"anumati.{name}-check/0"}
     ok = True

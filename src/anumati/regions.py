@@ -60,7 +60,7 @@ import sys
 import threading
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -68,11 +68,12 @@ from anumati.check import Policy, RegionState
 from anumati.decisionlog import DecisionLog, read_frames
 from anumati.grants import Grant, Registry, harness_private_key, sign_grant
 from anumati.harness import _receipt_body, load_frozen
+from anumati.ids import synthetic_action_id
 from anumati.receipt import body_of, verify_leaf
 from anumati.revocation import Issuer, RegionView, authority_key, make_record, record_ok
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE_US = int(datetime(2026, 12, 20, 17, 0, tzinfo=timezone.utc).timestamp()) * 1_000_000
+BASE_US = int(datetime(2026, 12, 20, 17, 0, tzinfo=UTC).timestamp()) * 1_000_000
 HEARTBEAT_MS = 50
 
 # The published one-way delay distribution, authority to region, per record.
@@ -94,7 +95,7 @@ def delay_ms(rng: random.Random, region: str) -> float:
     total += rng.lognormvariate(math.log(LATENCY["jitter"]["median_ms"]), LATENCY["jitter"]["sigma"])
     if rng.random() < LATENCY["spike"]["p"]:
         total += rng.uniform(*LATENCY["spike"]["uniform_ms"])
-    return total
+    return float(total)
 
 
 def harness_clock(t0_ns: int) -> int:
@@ -215,7 +216,7 @@ def build_plan(name: str, families: int, seed: int, regions: list[str], slo_ms: 
         for k, t in enumerate(times):
             by, leaf = rng.choice(chain_leaves)
             p.actions.append((int(t), rng.choice(regions), {
-                "action_id": f"rv-{i}-{k}", "by": by, "grant": leaf, "principal_account": human,
+                "action_id": synthetic_action_id(f"rv-{i}-{k}"), "by": by, "grant": leaf, "principal_account": human,
                 "rail": "order", "venue": "sim", "instrument_class": "us_equity", "side": "buy",
                 "quantity": 1, "amount_minor": 100, "currency": "USD", "policy_version": "p1"}))
     p.actions.sort(key=lambda x: x[0])
@@ -273,7 +274,8 @@ def run_plan(plan: Plan, policy_doc: dict[str, Any], weaken: str | None = None, 
         parent, child = ctx.Pipe()
         pr = ctx.Process(target=region_main, args=(r, child, t0_ns, plan.grants, plan.keys, policy_doc, weaken, str(log_dir / f"{r}.log")), daemon=True)
         pr.start()
-        conns[r], _ = parent, procs.append(pr)
+        conns[r] = parent
+        procs.append(pr)
     for r in regions:
         assert conns[r].recv() == ("ready", r)
     while time.monotonic_ns() < t0_ns:

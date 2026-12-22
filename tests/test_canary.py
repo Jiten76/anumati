@@ -10,12 +10,11 @@ import random
 from dataclasses import replace
 from pathlib import Path
 
-import pytest
-
 import anumati.harness as harness
 from anumati.canary import ADDENDUM_CLASSES, FRESHNESS_S, canary_classes, make_attempt, run_suite
 from anumati.check import CheckResult
-from anumati.codes import Decision as D, ReasonCode
+from anumati.codes import Decision as D
+from anumati.codes import ReasonCode
 from anumati.harness import load_frozen, run_scenario
 
 ROOT = Path(__file__).resolve().parents[1]

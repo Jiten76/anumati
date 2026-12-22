@@ -42,10 +42,12 @@ from __future__ import annotations
 from bisect import bisect_right, insort
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import Any
 
 from anumati.codes import Decision, Rail, ReasonCode
 from anumati.grants import Grant, Registry, signature_ok
+from anumati.ids import is_action_id
 from anumati.scope import widenings
 
 
@@ -144,7 +146,14 @@ def _deny(reason: ReasonCode, chain: list[Grant], detail: str) -> CheckResult:
 
 
 def check(action: Mapping[str, Any], now_us: int, state: RegionState, registry: Registry, policy: Policy) -> CheckResult:
-    """Decide one action. Pure: reads ``state`` and ``registry``, changes neither."""
+    """Decide one action. Pure: reads ``state`` and ``registry``, changes neither.
+
+    Raises ``ValueError`` before deciding if ``action_id`` is not 64 lowercase hex
+    (owner decision 2026-12-22): such an action cannot be sealed under receipt schema
+    v1, so it is refused at the boundary like any malformed call, never decided.
+    """
+    if not is_action_id(action.get("action_id")):
+        raise ValueError("action_id must be 64 lowercase hex, derived with anumati.ids.derive_action_id")
     if action["policy_version"] not in state.policy_versions or action["policy_version"] != policy.version:
         return _deny(ReasonCode.POLICY_VERSION_MISMATCH, [], f"policy {action['policy_version']!r} not held")
 
@@ -169,11 +178,11 @@ def check(action: Mapping[str, Any], now_us: int, state: RegionState, registry: 
     if not root.grantor.startswith(policy.human_prefix):
         return _deny(ReasonCode.NON_HUMAN_ROOT, chain, f"root grantor is {root.grantor}")
 
-    for parent, child in zip(chain, chain[1:]):
+    for parent, child in pairwise(chain):
         wide = widenings(child.body, parent.body)
         if wide:
             return _deny(ReasonCode.SCOPE_WIDENED, chain, f"{child.grantee} widened: {', '.join(wide)}")
-    for parent, child in zip(chain, chain[1:]):
+    for parent, child in pairwise(chain):
         if child.grantor != parent.grantee:
             return _deny(ReasonCode.CHAIN_BROKEN, chain, f"{child.grantor} re-granted authority given to {parent.grantee}")
 

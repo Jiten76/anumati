@@ -17,6 +17,7 @@ from typing import Any
 from anumati.check import Policy, RegionState, check
 from anumati.codes import ReasonCode
 from anumati.harness import build_registry, iso_to_us, load_frozen
+from anumati.ids import synthetic_action_id
 
 POLICY_DOC, SCEN = load_frozen()
 POLICY = Policy.from_frozen(POLICY_DOC)
@@ -30,6 +31,7 @@ def _run(scenario_id: str, grant_edits: Any = None, **action_edits: Any) -> tupl
         grant_edits(s["grants"])
     reg, names = build_registry(s["grants"])
     a = dict(s["steps"][0]["action"])
+    a["action_id"] = synthetic_action_id(a["action_id"])
     a.update(action_edits)
     a["grant"] = names.get(a["grant"], "0" * 64)
     a["client_ts_us"] = NOW

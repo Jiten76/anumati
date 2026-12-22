@@ -27,7 +27,7 @@ import hashlib
 import random
 import sys
 from collections.abc import Mapping
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -43,7 +43,7 @@ from anumati.grants import Registry, harness_private_key, sign_grant
 
 SCHEMA = "anumati.increase-run/0"
 SEED = 20261224
-SIM_START_US = int(datetime(2026, 12, 21, 15, 0, 5, tzinfo=timezone.utc).timestamp()) * 1_000_000
+SIM_START_US = int(datetime(2026, 12, 21, 15, 0, 5, tzinfo=UTC).timestamp()) * 1_000_000
 HUMAN, AGENT, SUB, AGENT2, OTHER = "human:ic-alice", "agent:ic-bot1", "agent:ic-sub1", "agent:ic-bot2", "agent:ic-other"
 CLASS = "own_linked_account"
 LEGIT_CENTS = (100, 101, 102, 103)
@@ -131,13 +131,14 @@ class IncreaseVenue:
     live_label = "Increase sandbox: simulated ACH, no real money"
     live_environment = "increase-sandbox"
     live_flag = "ANUMATI_INCREASE_LIVE"
-    secret_envs = (inc.ENV_KEY,)
+    secret_envs: tuple[str, ...] = (inc.ENV_KEY,)
     adapter_file = "adapters/increase.py"
     human, agent = HUMAN, AGENT
     cancellable = False  # the sandbox simulations move the transfers on instead (after_legit)
 
     def __init__(self) -> None:
-        self._account, self._external, self._ctx = "", "", {}
+        self._account, self._external = "", ""
+        self._ctx: dict[str, Any] = {}
 
     def sim(self) -> SimBank:
         self._account, self._external = SIM_ACCOUNT, SIM_LINKED
@@ -148,7 +149,7 @@ class IncreaseVenue:
         return inc.LiveTransport()
 
     def endpoint(self, live: Any) -> str:
-        return live.base
+        return str(live.base)
 
     def redact(self, path: str, resp: Any) -> Any:
         return inc.redact_response(path, resp)

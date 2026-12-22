@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import pytest
-
-from anumati.canonical import EncodingError, canonical_bytes, leaf_hash, node_hash, principal_ref
 from vectors import VECTOR_BODY
 
-VECTOR_LEAF = "4e5584edcb1ea213f0591606fdcd62259af236cf691b3df8ed715710b20b5e05"
+from anumati.canonical import EncodingError, canonical_bytes, leaf_hash, node_hash, principal_ref
+
+VECTOR_LEAF = "f505db62180861a54debcd605ffd8066a7f0a219c272a2ff7a38e7fb39e8d3a9"
 VECTOR_NODE = "2f65cc0c7abfdb0c535cb7f942d65ae1fb04c9a3ad3ea5a62057aa8ac934a93a"
 
 
 def test_known_answer_vector_matches_the_published_doc() -> None:
-    assert len(canonical_bytes(VECTOR_BODY)) == 953
+    assert len(canonical_bytes(VECTOR_BODY)) == 1015
     assert leaf_hash(VECTOR_BODY) == VECTOR_LEAF
     assert node_hash("a" * 64, "b" * 64) == VECTOR_NODE
 

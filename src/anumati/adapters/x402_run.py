@@ -31,7 +31,7 @@ import random
 import sys
 import time
 from collections.abc import Mapping
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -45,7 +45,7 @@ from anumati.grants import Registry, harness_private_key, sign_grant
 
 SCHEMA = "anumati.x402-run/0"
 SEED = 20261223
-SIM_START_US = int(datetime(2026, 12, 21, 15, 0, 5, tzinfo=timezone.utc).timestamp()) * 1_000_000
+SIM_START_US = int(datetime(2026, 12, 21, 15, 0, 5, tzinfo=UTC).timestamp()) * 1_000_000
 HUMAN, AGENT, SUB, AGENT2, OTHER = "human:xp-alice", "agent:xp-bot1", "agent:xp-sub1", "agent:xp-bot2", "agent:xp-other"
 AMOUNT = 10_000  # 0.01 USDC in its smallest unit
 LEGIT = 4

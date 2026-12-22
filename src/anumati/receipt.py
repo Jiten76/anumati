@@ -12,7 +12,10 @@ derived fields:
   the region, window, Merkle root and inclusion proof. It is **not** part of
   the hashed body (it cannot be: it depends on the leaf hash).
 
-Schema identifier ``anumati.receipt/0`` stays at 0 until milestone M6 freezes v1.
+Schema ``anumati.receipt/1`` is frozen (milestone M6, 2026-12-22): the field lists,
+the closed enums and the encoding below are pinned by ``schema/receipt-v1.json`` and
+its SHA-256 in ``schema/receipt-v1.sha256``; any change is v2. v1 differs from the
+draft ``/0`` in one rule: ``action.action_id`` must be 64 lowercase hex (``anumati.ids``).
 """
 
 from __future__ import annotations
@@ -23,7 +26,7 @@ from typing import Any
 from anumati.canonical import EncodingError, canonical_bytes, leaf_hash
 from anumati.codes import Decision, Rail, ReasonCode, consistent
 
-SCHEMA_ID = "anumati.receipt/0"
+SCHEMA_ID = "anumati.receipt/1"
 
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 _REGION = re.compile(r"^r(0[1-9]|1[0-2])$")  # r01 .. r12: the twelve simulated regions
@@ -48,7 +51,7 @@ DERIVED_FIELDS = ("receipt_id", "leaf_hash", "root_ref")
 ACTION_REQUIRED = ("action_id", "rail", "venue", "amount_minor", "currency")
 ACTION_OPTIONAL = ("instrument_class", "market", "payee", "payee_class", "side", "quantity", "direction")
 DECIDED_AT_FIELDS = ("t_us", "clock_source", "skew_tolerance_ms")
-ROOT_REF_FIELDS = ("region", "window_start_us", "region_root", "proof")
+ROOT_REF_FIELDS = ("region", "second", "index", "size", "root", "path")  # as written by evidence.py
 
 
 def _is_hex64(v: Any) -> bool:
@@ -147,6 +150,8 @@ def _validate_action(action: Any) -> list[str]:
         problems.append(f"action has unknown fields: {', '.join(sorted(extra))}")
     if missing:
         return problems
+    if not _is_hex64(action["action_id"]):
+        problems.append("action.action_id is not 64 lowercase hex")
     try:
         Rail(action["rail"])
     except ValueError:

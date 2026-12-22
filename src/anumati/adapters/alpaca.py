@@ -34,11 +34,18 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Mapping
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from anumati.adapters.base import (
-    AdapterRefused, Clock, Gateway, NoRedirect, OutcomeUnknown, Transport, reconcile_records, redact_keys,
+    AdapterRefused,
+    Clock,
+    Gateway,
+    NoRedirect,
+    OutcomeUnknown,
+    Transport,
+    reconcile_records,
+    redact_keys,
 )
 from anumati.check import Policy, RegionState
 from anumati.decisionlog import DecisionLog
@@ -185,7 +192,7 @@ class AlpacaGateway(Gateway):
 # ---------------------------------------------------------------- the broker's records
 
 def iso_s(epoch_s: int) -> str:
-    return datetime.fromtimestamp(epoch_s, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.fromtimestamp(epoch_s, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def list_orders(transport: Transport, after_s: int, page: int = 500) -> list[dict[str, Any]]:

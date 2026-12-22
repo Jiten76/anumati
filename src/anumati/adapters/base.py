@@ -16,10 +16,10 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from anumati.check import Policy, RegionState
-from anumati.contract import derive_action_id
 from anumati.decisionlog import DecisionLog
 from anumati.grants import Registry
 from anumati.harness import _receipt_body
+from anumati.ids import derive_action_id
 
 
 class AdapterRefused(ValueError):

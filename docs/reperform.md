@@ -86,6 +86,14 @@ PYTHONPATH=src python3 tools/numbers.py --fresh
 
 Fields that are deterministic (the corpus hash, the receipts digest, canary counts and the signed canary hour, attenuation statistics, tamper counts) must match the committed reference exactly on any machine. Timing fields (revocation visibility, crash counts) vary by machine and are checked against their targets instead.
 
+## 6. The second-line handoff (M6)
+
+```bash
+PYTHONPATH=src python3 -m pytest -q tests/test_schema_v1.py tests/test_handoff.py
+```
+
+The first file checks that the frozen receipt schema matches its pinned hash and the code, using a second validator. The second runs simulated adapter runs (clean, forwarding denies, an order around the gateway), exports the three handoff files and has the Sakshi, Yukti and Pramana stand-ins reach their own verdicts. Both run inside `make verify`. To export from your own run: `PYTHONPATH=src python3 -m anumati.handoff <run folder> <new folder>` (`docs/handoff.md`).
+
 ## What this does not cover
 
 - Performance numbers come from `make bench`, which is not part of `make verify`: tail latency needs a quiet machine. `docs/benchmarks.md` has the method; the README shows the reference run, its load average and whether it met the target.

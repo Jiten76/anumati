@@ -25,7 +25,7 @@ import hashlib
 import random
 import sys
 from collections.abc import Mapping
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -38,7 +38,7 @@ from anumati.grants import Registry, harness_private_key, sign_grant
 
 SCHEMA = "anumati.alpaca-run/0"
 SEED = 20261222
-SIM_START_US = int(datetime(2026, 12, 21, 15, 0, 5, tzinfo=timezone.utc).timestamp()) * 1_000_000
+SIM_START_US = int(datetime(2026, 12, 21, 15, 0, 5, tzinfo=UTC).timestamp()) * 1_000_000
 HUMAN, AGENT, SUB, AGENT2, OTHER = "human:ap-alice", "agent:ap-bot1", "agent:ap-sub1", "agent:ap-bot2", "agent:ap-other"
 CANDIDATES = ("SPY", "AAPL", "MSFT")
 LEGIT_PERCENT = (90, 89, 88, 87)
@@ -113,7 +113,7 @@ class AlpacaVenue:
     live_label = "Alpaca paper trading: simulated account and fills"
     live_environment = "alpaca-paper"
     live_flag = "ANUMATI_ALPACA_LIVE"
-    secret_envs = (a.ENV_KEY_ID, a.ENV_SECRET)
+    secret_envs: tuple[str, ...] = (a.ENV_KEY_ID, a.ENV_SECRET)
     adapter_file = "adapters/alpaca.py"
     human, agent = HUMAN, AGENT
 

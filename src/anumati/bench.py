@@ -54,7 +54,7 @@ import platform
 import random
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -62,10 +62,11 @@ from anumati.check import Policy, RegionState
 from anumati.decisionlog import DecisionLog
 from anumati.grants import Registry, harness_private_key, sign_grant
 from anumati.harness import _receipt_body, load_frozen
+from anumati.ids import synthetic_action_id
 from anumati.receipt import seal
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE_US = int(datetime(2026, 12, 20, 18, 0, tzinfo=timezone.utc).timestamp()) * 1_000_000
+BASE_US = int(datetime(2026, 12, 20, 18, 0, tzinfo=UTC).timestamp()) * 1_000_000
 BIG = 10**12
 
 SCOPES: dict[str, dict[str, Any]] = {
@@ -108,6 +109,7 @@ class Shard:
                 g = sign_grant({"grantor": names[d], "grantee": names[d + 1], "parent": parent, "rails": [RAIL_OF[kind]],
                                 "scope": SCOPES[kind], "limits": limits, "nonce": f"b{shard}-{i}-{d}", **common}, key)
                 parent = self.reg.add(g)
+            assert parent is not None  # depth >= 1, so at least one grant was added
             self.leaves.append((names[-1], parent, names[0], kind))
         path = (log_dir or ROOT / "build" / "bench" / "logs") / f"shard-{shard}.log"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -119,7 +121,7 @@ class Shard:
         actor, leaf, human, kind = self.leaves[self.rng.randrange(len(self.leaves))]
         self.n += 1
         amount = 100_001 if self.rng.random() < 0.03 else self.rng.randrange(100, 100_000)
-        a: dict[str, Any] = {"action_id": f"b{self.shard}-{self.n}", "by": actor, "grant": leaf, "principal_account": human,
+        a: dict[str, Any] = {"action_id": synthetic_action_id(f"b{self.shard}-{self.n}"), "by": actor, "grant": leaf, "principal_account": human,
                              "rail": RAIL_OF[kind], "amount_minor": amount, "client_ts_us": now_us, "policy_version": "p1"}
         if kind in ("equity", "event"):
             a.update(venue="sim", side=self.rng.choice(["buy", "sell"]), quantity=1, currency="USD",
@@ -235,7 +237,7 @@ def latency_worker(shard: int, rate: float, seconds: float, warmup: float, t0_ns
         if due and due[0] >= measure_from:
             batch_sizes.append(len(due))
             flush_ms.append((done - started) / 1e6)
-            for t, r in zip(due, rs):
+            for t, r in zip(due, rs, strict=False):
                 lat.append((done - t) / 1e6)
                 if lat[-1] > 20:
                     slow.append((round((t - measure_from) / 1e9, 3), round(lat[-1], 1), round((done - started) / 1e6, 2)))
@@ -297,12 +299,13 @@ def bench_proof_verify(samples: int = 5000, leaves: int = 50_000) -> dict[str, A
     receipts = []
     for i in range(leaves):  # one region-second at the 50,000/s design peak; bodies differ by action id
         b = json.loads(json.dumps(body))
-        b["action"]["action_id"] = f"pv-{i}"
+        b["action"]["action_id"] = synthetic_action_id(f"pv-{i}")
         receipts.append(seal(b))
     t = time.perf_counter()
     closed = close_hour(receipts, hour_s, hour_signer_key(), check_leaves=False)
     close_s = time.perf_counter() - t
     spec = importlib.util.spec_from_file_location("anumati_standalone_verify", ROOT / "src" / "anumati" / "verify.py")
+    assert spec is not None and spec.loader is not None
     V = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(V)
