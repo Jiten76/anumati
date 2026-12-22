@@ -4,9 +4,9 @@
 
 An agent asks to place an order, pay an invoice or send an ACH transfer. Anumati answers allow or deny in milliseconds, inline, before the money moves. It allows the action only if a chain of signed delegations leads back to a human, and every link in that chain permits it: the rail, the venue, the payee, the amount, the running totals, the time window, and whether anyone has revoked it.
 
-Every decision, allow or deny, becomes a receipt. Receipts go into Merkle trees, and the trees are signed once an hour. Anyone holding one receipt and its proof can check it offline, without our logs or our systems, and any edit to a receipt breaks the proof.
+Every decision, allow or deny, becomes a receipt. Receipts go into Merkle trees, and the trees are signed once an hour by default, or every minute or second. Anyone holding one receipt and its proof can check it offline, without our logs or our systems, and any edit to a receipt breaks the proof.
 
-Status: **milestone 6 of 6, awaiting the owner's sign-off.** Milestone 1 runs on one machine on synthetic traffic. Milestones 2 to 5 add adapters for Kalshi's public demo API (event-contract orders, mock funds), Alpaca's paper trading API (equity orders, simulated account), x402 payments on the Base Sepolia testnet (test USDC with no value) and ACH transfers in Increase's bank sandbox (simulated money, with a simulated return). All four are built and tested offline against simulated venues; none has had its first live run yet. Milestone 6 freezes the receipt schema (v1) and writes the handoff files the second line (Sakshi, Yukti, Pramana) reads, tested against stand-ins kept in this repository. Nothing here has run in production.
+Status: **milestones 1 to 6 signed off; milestone 7, the first of the parking-lot items, is built and awaiting the owner's sign-off.** Milestone 1 runs on one machine on synthetic traffic. Milestones 2 to 5 add adapters for Kalshi's public demo API (event-contract orders, mock funds), Alpaca's paper trading API (equity orders, simulated account), x402 payments on the Base Sepolia testnet (test USDC with no value) and ACH transfers in Increase's bank sandbox (simulated money, with a simulated return). All four are built and tested offline against simulated venues; none has had its first live run yet. Milestone 6 freezes the receipt schema (v1) and writes the handoff files the second line (Sakshi, Yukti, Pramana) reads, tested against stand-ins kept in this repository. Nothing here has run in production.
 
 ## What it checks
 
@@ -76,7 +76,8 @@ make verify
 ## Honest limits
 
 - A reference build on synthetic load. It shows the design and the unit economics, not production operation.
-- Tamper evidence to outsiders is hour-level (the signed hour); inside, each second is committed.
+- Tamper evidence to outsiders starts when a signature covers the receipt: up to an hour by default, or up to a minute or a second with faster signing (milestone 7). Whoever holds the signing key can still rewrite the statements from some point to the end, and only someone who kept an earlier copy can tell ([decision 0011](docs/decisions/0011-signing-period.md)).
+- Hourly statements are not linked to each other, so a whole missing hour is not visible from them alone. The faster ones are linked. The harness signs after the fact; it does not show a live signer keeping up with a clock.
 - Fail-closed revocation trades availability for correctness while a region lags. That is a choice.
 - The checker is only as good as the delegation signing keys. Key custody is out of scope.
 - The decision-latency target is not yet met on the reference laptop, which was under heavy load from other work during every run so far. A quiet run is pending.
@@ -98,6 +99,7 @@ make verify
 | Alpaca paper adapter (M3) | [docs/alpaca.md](docs/alpaca.md), [docs/environments.md](docs/environments.md), [decision 0008](docs/decisions/0008-alpaca-order-mapping.md) |
 | x402 adapter on Base Sepolia (M4) | [docs/x402.md](docs/x402.md), [docs/environments.md](docs/environments.md), [decision 0009](docs/decisions/0009-x402-payment-mapping.md) |
 | Receipt schema v1 and the second-line handoff (M6) | [schema/receipt-v1.json](schema/receipt-v1.json), [docs/handoff.md](docs/handoff.md) |
+| Signing period: hour, minute or second (M7) | [decision 0011](docs/decisions/0011-signing-period.md), [expectations/](expectations) |
 | Independent AI review kit (Grok, ChatGPT, Gemini) | [docs/review-kit.md](docs/review-kit.md) |
 | Increase ACH sandbox adapter (M5) | [docs/increase.md](docs/increase.md), [docs/environments.md](docs/environments.md), [decision 0010](docs/decisions/0010-increase-ach-mapping.md) |
 

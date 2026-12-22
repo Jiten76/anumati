@@ -36,26 +36,28 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-_V: Any = None
+HOUR_S = 3600
+_V: dict[str, Any] = {}
 
 
-def _verifier() -> Any:
-    global _V
-    if _V is None:
+def _verifier(period: int = HOUR_S) -> Any:
+    """The standalone verifier with the key pinned for this signing period (decision 0011)."""
+    name = "hour-signer.json" if period == HOUR_S else "period-signer.json"
+    if name not in _V:
         spec = importlib.util.spec_from_file_location("anumati_standalone_verify", ROOT / "src" / "anumati" / "verify.py")
         mod = importlib.util.module_from_spec(spec)
         assert spec.loader is not None
         spec.loader.exec_module(mod)
-        key, kid, ctx = mod.load_key(json.loads((ROOT / "keys" / "hour-signer.json").read_text()))
-        _V = (mod, key, kid, ctx)
-    return _V
+        key, kid, ctx = mod.load_key(json.loads((ROOT / "keys" / name).read_text()))
+        _V[name] = (mod, key, kid, ctx)
+    return _V[name]
 
 
-def sweep_line(line_no: int, line: bytes, start: int, stop: int) -> dict[str, Any]:
+def sweep_line(line_no: int, line: bytes, start: int, stop: int, period: int = HOUR_S) -> dict[str, Any]:
     """Flip every bit of bytes [start, stop) of one proof line."""
-    mod, key, kid, ctx = _verifier()
+    mod, key, kid, ctx = _verifier(period)
     original = json.loads(line)
-    assert not mod.verify_proof(original, key, kid, ctx), f"line {line_no} does not verify before mutation"
+    assert not mod.verify_proof(original, key, kid, ctx, period), f"line {line_no} does not verify before mutation"
     buf = bytearray(line)
     out: dict[str, Any] = {"mutations": 0, "rejected_unreadable": 0, "rejected_verify": 0, "unchanged_parse": 0, "survived": 0, "survivors": [], "unchanged": []}
     for i in range(start, stop):
@@ -73,7 +75,7 @@ def sweep_line(line_no: int, line: bytes, start: int, stop: int) -> dict[str, An
                 if len(out["unchanged"]) < 20:
                     out["unchanged"].append((line_no, i, bit, chr(orig), chr(orig ^ (1 << bit))))
                 continue
-            if mod.verify_proof(obj, key, kid, ctx):
+            if mod.verify_proof(obj, key, kid, ctx, period):
                 out["rejected_verify"] += 1
             else:
                 out["survived"] += 1
@@ -83,13 +85,13 @@ def sweep_line(line_no: int, line: bytes, start: int, stop: int) -> dict[str, An
     return out
 
 
-def _job(args: tuple[int, bytes, int, int]) -> dict[str, Any]:
+def _job(args: tuple[int, bytes, int, int, int]) -> dict[str, Any]:
     return sweep_line(*args)
 
 
-def run(proofs_path: Path, workers: int, chunk: int = 2000) -> dict[str, Any]:
+def run(proofs_path: Path, workers: int, chunk: int = 2000, period: int = HOUR_S) -> dict[str, Any]:
     lines = [ln.rstrip(b"\n") for ln in proofs_path.read_bytes().splitlines() if ln.strip()]
-    jobs = [(n, ln, a, min(a + chunk, len(ln))) for n, ln in enumerate(lines, 1) for a in range(0, len(ln), chunk)]
+    jobs = [(n, ln, a, min(a + chunk, len(ln)), period) for n, ln in enumerate(lines, 1) for a in range(0, len(ln), chunk)]
     total: dict[str, Any] = {"mutations": 0, "rejected_unreadable": 0, "rejected_verify": 0, "unchanged_parse": 0, "survived": 0, "survivors": [], "unchanged": []}
     parts = ProcessPoolExecutor(max_workers=workers).map(_job, jobs) if workers else map(_job, jobs)
     for part in parts:

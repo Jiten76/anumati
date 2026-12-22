@@ -30,6 +30,7 @@ It stops at the first failure. Each step writes a report to `build/<step>/report
 | `scenarios` | every frozen scenario (SPEC Part F) through the real checker | `51/51 steps match` | any verdict or reason code differs |
 | `evidence` | every receipt's leaf hash, the region, cross-region and hour trees, the signed hour, then every proof with the self-contained verifier (`python -I`, so it cannot import the package) | `51/51 proofs verify` | any proof fails |
 | `tamper` | flips every bit of every byte of every proof, one at a time, through the verifier | `0 survived` | any change still verifies, or fewer than 1,000,000 mutations |
+| `periods` | the same receipts signed every hour, minute and second: exact counts, planted failures, a bit-flip sweep of proofs and statement chains | `PASS` | any survivor, or a planted case with the wrong result |
 | `canaries` | 44 canary classes, 10,000 renamed attempts each, each verdict confirmed from its proven receipt | `healthy` | any class misses its expected verdict or proof |
 | `attenuation` | 100,000 generated delegation chains against four properties written from the SPEC text | `0 violations` | any chain wider than its parent is allowed |
 | `revocation` | twelve region processes, revocations over a published delay distribution, a partition, forged records | `0 violations` in all three scenarios | any allow after a revocation's effective time, or baseline p99 over 2 s |
@@ -93,6 +94,16 @@ PYTHONPATH=src python3 -m pytest -q tests/test_schema_v1.py tests/test_handoff.p
 ```
 
 The first file checks that the frozen receipt schema matches its pinned hash and the code, using a second validator. The second runs simulated adapter runs (clean, forwarding denies, an order around the gateway), exports the three handoff files and has the Sakshi, Yukti and Pramana stand-ins reach their own verdicts. Both run inside `make verify`. To export from your own run: `PYTHONPATH=src python3 -m anumati.handoff <run folder> <new folder>` (`docs/handoff.md`).
+
+## 7. Faster signing (M7)
+
+```bash
+make periods
+S=$(python3 -c "import json;print(json.loads(open('build/periods/statements-60.jsonl').readline())['statement']['start_s'])")
+python3 -I src/anumati/verify.py build/periods/statements-60.jsonl --key keys/period-signer.json --period 60 --chain --from $S --to $((S+3600))
+```
+
+The second part checks a whole hour of one-minute statements with the verifier alone. Delete any line from the file and run it again: it names the gap. Two broken signers must end in `FAIL`: `PYTHONPATH=src python3 -m anumati.periods --weaken skip-idle --report build/periods-weak.json`, and the same with `no-prev`.
 
 ## What this does not cover
 

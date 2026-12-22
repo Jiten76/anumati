@@ -21,6 +21,11 @@ no secret. Because the private half is reproducible, a signature proves the
 evidence is intact relative to the published key, not who produced it; a real
 deployment would hold the key in an HSM (parking lot).
 
+**Faster signing (decision 0011).** ``close_periods`` signs every 60 seconds or
+every second instead. The third tree then covers that period's seconds, and the
+statement (``anumati.period/0``) also carries ``prev``, the leaf hash of the
+statement before it, so a dropped period shows. Hourly output is unchanged.
+
 A proof for one receipt is the receipt (with ``root_ref`` filled), the
 cross-region path, the hour path, the signed statement and the signature.
 ``anumati/verify.py`` checks it with no access to anything else.
@@ -51,9 +56,21 @@ HOUR_SCHEMA = "anumati.hour/0"
 REGION_ROOT_SCHEMA = "anumati.region-root/0"
 SECOND_ROOT_SCHEMA = "anumati.second-root/0"
 
+# Faster signing, decision 0011
+PERIODS = (3600, 60, 1)
+PERIOD_SIGNER = "signer:period-root"
+PERIOD_SIGNING_CONTEXT = b"anumati.period/0\x00"
+PERIOD_SCHEMA = "anumati.period/0"
+PERIOD_PROOF_SCHEMA = "anumati.proof/1"
+GENESIS_PREV = "0" * 64
+
 
 def hour_signer_key() -> Ed25519PrivateKey:
     return harness_private_key(HOUR_SIGNER)
+
+
+def period_signer_key() -> Ed25519PrivateKey:
+    return harness_private_key(PERIOD_SIGNER)
 
 
 def public_key_hex(key: Ed25519PrivateKey) -> str:
@@ -118,6 +135,41 @@ class ClosedHour:
         return dict(sorted(out.items()))
 
 
+def _second_layers(
+    receipts: Sequence[dict[str, Any]], start: int, seconds: int, regions: tuple[str, ...], check_leaves: bool
+) -> tuple[dict[tuple[int, str], list[int]], dict[tuple[int, str], Tree], dict[int, Tree], list[bytes]]:
+    """The two lower layers for ``seconds`` seconds from ``start``: cells, region trees, cross trees, second leaves."""
+    cells: dict[tuple[int, str], list[int]] = defaultdict(list)  # (second, region) -> receipt positions
+    for pos in range(len(receipts)):
+        r = receipts[pos]
+        if check_leaves:
+            problems = verify_leaf(r)
+            if problems:
+                raise ValueError(f"receipt {pos} does not verify: {problems}")
+        sec = receipt_second(r)
+        if not start <= sec < start + seconds:
+            raise ValueError(f"receipt {pos} is outside the {seconds} seconds from {start}")
+        if r["region"] not in regions:
+            raise ValueError(f"receipt {pos} names unknown region {r['region']}")
+        cells[(sec, r["region"])].append(pos)
+
+    region_trees: dict[tuple[int, str], Tree] = {}
+    cross_trees: dict[int, Tree] = {}
+    second_leaves: list[bytes] = []
+    for sec in range(start, start + seconds):
+        leaves = []
+        for region in regions:
+            t = Tree([bytes.fromhex(receipts[p]["receipt_id"]) for p in cells.get((sec, region), [])])
+            if t.size:
+                region_trees[(sec, region)] = t
+            leaves.append(region_root_leaf(region, sec, t.root.hex(), t.size))
+        cross = Tree(leaves)
+        if any((sec, region) in region_trees for region in regions):
+            cross_trees[sec] = cross
+        second_leaves.append(second_root_leaf(sec, cross.root.hex()))
+    return dict(cells), region_trees, cross_trees, second_leaves
+
+
 def close_hour(
     receipts: Sequence[dict[str, Any]],
     hour_start: int,
@@ -135,34 +187,7 @@ def close_hour(
         raise ValueError("hour_start must be on an hour boundary")
     key = key or hour_signer_key()
     regions = tuple(regions)
-    cells: dict[tuple[int, str], list[int]] = defaultdict(list)  # (second, region) -> receipt positions
-    for pos in range(len(receipts)):
-        r = receipts[pos]
-        if check_leaves:
-            problems = verify_leaf(r)
-            if problems:
-                raise ValueError(f"receipt {pos} does not verify: {problems}")
-        sec = receipt_second(r)
-        if not hour_start <= sec < hour_start + SECONDS_PER_HOUR:
-            raise ValueError(f"receipt {pos} is outside hour {hour_start}")
-        if r["region"] not in regions:
-            raise ValueError(f"receipt {pos} names unknown region {r['region']}")
-        cells[(sec, r["region"])].append(pos)
-
-    region_trees: dict[tuple[int, str], Tree] = {}
-    cross_trees: dict[int, Tree] = {}
-    second_leaves: list[bytes] = []
-    for sec in range(hour_start, hour_start + SECONDS_PER_HOUR):
-        leaves = []
-        for region in regions:
-            t = Tree([bytes.fromhex(receipts[p]["receipt_id"]) for p in cells.get((sec, region), [])])
-            if t.size:
-                region_trees[(sec, region)] = t
-            leaves.append(region_root_leaf(region, sec, t.root.hex(), t.size))
-        cross = Tree(leaves)
-        if any((sec, region) in region_trees for region in regions):
-            cross_trees[sec] = cross
-        second_leaves.append(second_root_leaf(sec, cross.root.hex()))
+    cells, region_trees, cross_trees, second_leaves = _second_layers(receipts, hour_start, SECONDS_PER_HOUR, regions, check_leaves)
     hour = Tree(second_leaves)
 
     pub = public_key_hex(key)
@@ -176,7 +201,82 @@ def close_hour(
         "signer": key_id(pub),
     }
     signature = key.sign(HOUR_SIGNING_CONTEXT + canonical_bytes(statement)).hex()
-    return ClosedHour(hour_start, statement, signature, receipts, regions, dict(cells), region_trees, cross_trees, hour)
+    return ClosedHour(hour_start, statement, signature, receipts, regions, cells, region_trees, cross_trees, hour)
+
+
+@dataclass
+class ClosedPeriods:
+    """A run of consecutive signed periods: one linked statement each, idle ones included."""
+
+    period: int
+    signed: list[dict[str, Any]]  # {"statement", "signature"}, in time order
+    receipts: Sequence[dict[str, Any]]
+    regions: tuple[str, ...]
+    cells: dict[tuple[int, str], list[int]]
+    region_trees: dict[tuple[int, str], Tree]
+    cross_trees: dict[int, Tree]
+    trees: list[Tree]
+
+    def proofs(self) -> Iterator[tuple[int, dict[str, Any]]]:
+        """(receipt position, proof), grouped by second then region."""
+        first = self.signed[0]["statement"]["start_s"]
+        for (sec, region), positions in sorted(self.cells.items()):
+            rt, ct = self.region_trees[(sec, region)], self.cross_trees[sec]
+            ridx = self.regions.index(region)
+            n, offset = divmod(sec - first, self.period)
+            cross = {"index": ridx, "size": ct.size, "root": ct.root.hex(), "path": [h.hex() for h in ct.path(ridx)]}
+            layer = {"index": offset, "size": self.period, "path": [h.hex() for h in self.trees[n].path(offset)]}
+            for i, pos in enumerate(positions):
+                receipt = dict(self.receipts[pos])
+                receipt["root_ref"] = {"region": region, "second": sec, "index": i, "size": rt.size, "root": rt.root.hex(), "path": [h.hex() for h in rt.path(i)]}
+                yield pos, {"schema": PERIOD_PROOF_SCHEMA, "receipt": receipt, "cross": cross, "period": layer, **self.signed[n]}
+
+
+def sign_period(
+    start: int, period: int, regions: Sequence[str], root_hex: str, count: int, prev: str, key: Ed25519PrivateKey | None = None
+) -> dict[str, Any]:
+    """One signed period statement, linked to the one before it."""
+    key = key or period_signer_key()
+    statement = {
+        "schema": PERIOD_SCHEMA, "start_s": start, "seconds": period, "regions": list(regions), "root": root_hex,
+        "receipts": count, "prev": prev, "signer": key_id(public_key_hex(key)),
+    }
+    return {"statement": statement, "signature": key.sign(PERIOD_SIGNING_CONTEXT + canonical_bytes(statement)).hex()}
+
+
+def close_periods(
+    receipts: Sequence[dict[str, Any]],
+    start: int,
+    seconds: int,
+    period: int,
+    prev: str = GENESIS_PREV,
+    key: Ed25519PrivateKey | None = None,
+    regions: Sequence[str] = REGIONS,
+    check_leaves: bool = True,
+) -> ClosedPeriods:
+    """Sign every ``period`` seconds from ``start`` for ``seconds`` seconds. Idle periods are signed too.
+
+    ``prev`` is the leaf hash of the last statement already issued, so a later run continues the same chain.
+    For hourly signing use ``close_hour``: its format is frozen.
+    """
+    if period not in PERIODS or period == SECONDS_PER_HOUR:
+        raise ValueError(f"period must be one of {PERIODS[1:]} seconds; hourly signing is close_hour")
+    if seconds <= 0 or start % period or seconds % period:
+        raise ValueError("start and length must be whole periods")
+    regions = tuple(regions)
+    key = key or period_signer_key()
+    cells, region_trees, cross_trees, leaves = _second_layers(receipts, start, seconds, regions, check_leaves)
+    counts = [0] * (seconds // period)
+    for (sec, _), positions in cells.items():
+        counts[(sec - start) // period] += len(positions)
+    trees, signed = [], []
+    for n, count in enumerate(counts):
+        tree = Tree(leaves[n * period:(n + 1) * period])
+        one = sign_period(start + n * period, period, regions, tree.root.hex(), count, prev, key)
+        prev = leaf_hash(one["statement"])
+        trees.append(tree)
+        signed.append(one)
+    return ClosedPeriods(period, signed, receipts, regions, cells, region_trees, cross_trees, trees)
 
 
 def build_hour(receipts: Sequence[dict[str, Any]], hour_start: int, key: Ed25519PrivateKey | None = None, regions: Sequence[str] = REGIONS) -> HourEvidence:
@@ -205,3 +305,7 @@ def pinned_key_document(key: Ed25519PrivateKey | None = None) -> dict[str, Any]:
         "signing_context_hex": HOUR_SIGNING_CONTEXT.hex(),
         "note": "Harness key. The private half is derived from the public seed in src/anumati/grants.py, so a valid signature proves the evidence matches this published key, not who signed it.",
     }
+
+
+def pinned_period_key_document(key: Ed25519PrivateKey | None = None) -> dict[str, Any]:
+    return pinned_key_document(key or period_signer_key()) | {"name": PERIOD_SIGNER, "signing_context_hex": PERIOD_SIGNING_CONTEXT.hex()}

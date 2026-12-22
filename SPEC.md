@@ -168,6 +168,8 @@ An `EvidenceRecord` (`base.py:46-64`) with `tier = decision_grade` and payload:
 
 Honest note: a second root is committed within a second but only becomes **tamper-evident to outsiders** when its hour is signed. Inside the hour it is protected by the operator's own storage. Faster signing is a parking-lot option, not a v1 claim.
 
+> **As built (M7, decision 0011):** the signing period is a parameter: hour (default, unchanged), minute or second. Faster statements are linked by hash so a dropped one shows. `make periods`. The table below stays hourly; at a minute the full proof path is 832 B and at a second 640 B, with 1,440 and 86,400 signatures a day.
+
 ### Inclusion proof for one action
 
 `decision record + second-tree path + hour-tree path + signed hour anchor`. A verifier recomputes the leaf, climbs both trees, and checks the signature against the pinned allowed-signers file. It needs no logs and no access to our systems. `⊨ test_inclusion_proof_verifies_offline` and `⊨ test_tampered_record_fails_proof`

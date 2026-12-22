@@ -63,6 +63,7 @@ SOURCES: dict[str, tuple[str, str]] = {
     "canary": ("build/canary/report.json", "make canaries"),
     "attenuation": ("build/attenuation/report.json", "make attenuation"),
     "tamper": ("build/tamper/report.json", "make tamper"),
+    "periods": ("build/periods/report.json", "make periods"),
     "revocation": ("build/revocation/report.json", "make revocation"),
     "crash": ("build/crash/report.json", "make crash"),
     "kalshi": ("build/kalshi/report.json", "make kalshi"),
@@ -74,7 +75,7 @@ SOURCES: dict[str, tuple[str, str]] = {
     "bench-decision": ("build/bench/report-decision.json", "make bench BENCH_ARGS=\"--only latency\""),
     "bench-commit": ("build/bench/report-commit.json", "make bench BENCH_ARGS=\"--only commit\""),
 }
-IN_VERIFY = ("scenarios", "legit", "canary", "attenuation", "tamper", "revocation", "crash", "kalshi", "alpaca", "x402", "increase")
+IN_VERIFY = ("scenarios", "legit", "canary", "attenuation", "tamper", "periods", "revocation", "crash", "kalshi", "alpaca", "x402", "increase")
 
 # Deterministic fields: a fresh run must reproduce them exactly.
 EXACT: dict[str, tuple[str, ...]] = {
@@ -84,6 +85,7 @@ EXACT: dict[str, tuple[str, ...]] = {
     "canary": ("attempts_per_class", "healthy", "hour_statement"),
     "attenuation": ("chains", "violations", "stats"),
     "tamper": ("mutations", "survived", "proofs", "bytes"),
+    "periods": ("receipts", "periods", "planted", "tamper", "pass"),
     "kalshi": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
     "alpaca": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
     "x402": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
@@ -244,6 +246,12 @@ def render(results: Path) -> str:
     th = bf["throughput"]
     worst_commit = max(bc, key=lambda x: x["offered_per_s"])
     amended = [row["row"] for row in eco["rows"] if "amended_by" in row]
+    per = r["periods"]
+    pers, pcost = per["periods"], per["cost"]
+    ptam = per["tamper"].values()
+    pmut = sum(t["mutations"] + t["chain_mutations"] for t in ptam)
+    psurv = sum(t["survived"] + t["chain_survived"] for t in ptam)
+    pcases = [p for p in per["planted"].values() if not p["expected"].startswith("not caught")]
     rows = [
         ("Frozen scenarios (SPEC Part F)", "all match", f"{r['scenarios']['matches']}/{r['scenarios']['steps']} steps", "any", "`make scenarios`", link["scenarios"]),
         ("False denies on the legitimate corpus", "0", f"{leg['false_denies']} of {fmt(leg['actions'])} actions ({lab}; {fmt(leg['edge_actions'])} on an exact limit)",
@@ -252,6 +260,12 @@ def render(results: Path) -> str:
         ("Canary detection, every class", "100%, at least 10,000 a class", f"{classes} classes, {fmt(confirmed)}/{fmt(verdicts)} verdicts confirmed by proof", "any", "`make canaries`", link["canary"]),
         ("Attenuation: no grant chain wider than its parent", "0 violations in at least 100,000 chains", f"{len(att['violations'])} in {fmt(att['chains'])}", "any", "`make attenuation`", link["attenuation"]),
         ("Tamper: every one-bit change to a receipt, root or proof detected", "100% of at least 1,000,000", f"{fmt(tam['mutations'] - tam['survived'])}/{fmt(tam['mutations'])}", "any", "`make tamper`", link["tamper"]),
+        ("Signing every minute and every second: one-bit changes detected", "100% of at least 1,000,000 per period", f"{fmt(pmut - psurv)}/{fmt(pmut)}, proofs and statement chains together", "any", "`make periods`", link["periods"]),
+        ("Signing every minute and every second: planted failures caught", "every one", f"{sum(p['as_expected'] for p in pcases)}/{len(pcases)}; a full rewrite by the key holder is a known limit", "any", "`make periods`", link["periods"]),
+        ("Cost of signing every hour / minute / second", "published, no target",
+         " / ".join(fmt(pers[p]["signatures_per_day"]) for p in ("3600", "60", "1")) + " signatures a day; "
+         + " / ".join(f"{pers[p]['statement_bytes_per_day'] / 1e6:.2f}" for p in ("3600", "60", "1")) + " MB of statements a day; "
+         + f"{pcost['1']['chain_verify_s_per_day']:.1f} s to check a day of one-second statements (one measured synthetic hour x 24)", hw, "`make periods`", link["periods"]),
         ("Proof size", "at most 32 x ceil(log2 n) B a layer", f"{eco['proof_size']['max_path_bytes']} B worst case in the frozen run", "any", "`make numbers`", link["economics"]),
         ("Unit economics match the SPEC table", "every row", f"{len(eco['rows'])} rows, {len(amended)} amended by decision 0001", "any", "`make numbers`", link["economics"]),
         ("Revocation visible in all 12 regions", "p99 at most 2 s", f"p99 {fmt(base['visibility_ms']['p99'])} ms (baseline, simulated delays)", hw, "`make revocation`", link["revocation"]),

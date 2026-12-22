@@ -1,4 +1,4 @@
-"""Offline proof verifier. Self-contained on purpose.
+r"""Offline proof verifier. Self-contained on purpose.
 
 This file imports nothing from the rest of Anumati: it re-implements the
 encoding rule in docs/receipt-encoding.md, the RFC 9162 inclusion check and the
@@ -10,6 +10,9 @@ cannot import the package even by accident.
 
 Usage:
     python -I src/anumati/verify.py PROOFS.jsonl --key keys/hour-signer.json
+    python -I src/anumati/verify.py PROOFS.jsonl --key keys/period-signer.json --period 60
+    python -I src/anumati/verify.py STATEMENTS.jsonl --key keys/period-signer.json --period 60 \
+        --chain --from START_S --to END_S [--after PREV_HASH]
 
 For each proof it checks, in order:
   1. the receipt's id is the leaf hash of its body (any edit changes it);
@@ -19,6 +22,12 @@ For each proof it checks, in order:
   4. that second root, bound to its second, climbs the hour tree to the root
      in the signed hour statement;
   5. the statement was signed by the pinned key.
+The signing period is the caller's to state (default 3600). A proof signed at
+any other period fails, so nobody can promise one-second signing and hand over
+hourly proofs. ``--chain`` checks the faster periods' statements themselves:
+each is signed, starts where the last one ended, carries the last one's hash,
+and together they cover exactly the time asked about (decision 0011).
+
 Exit status 0 only if every proof passes. Failures are also reported per
 region and hour, since a failed proof fails its region's hour (scenario F10).
 """
@@ -36,6 +45,9 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 DERIVED = ("receipt_id", "leaf_hash", "root_ref")
 SAFE = 2**53 - 1
+HOUR_S = 3600
+PERIODS = (HOUR_S, 60, 1)
+GENESIS_PREV = "0" * 64
 
 
 class Bad(Exception):
@@ -113,19 +125,25 @@ def load_key(doc: dict[str, Any]) -> tuple[Ed25519PublicKey, str, bytes]:
     return Ed25519PublicKey.from_public_bytes(raw), kid, bytes.fromhex(doc["signing_context_hex"])
 
 
-def verify_proof(proof: dict[str, Any], key: Ed25519PublicKey, kid: str, context: bytes) -> list[str]:
-    """Every reason the proof fails; empty means it verifies."""
+def verify_proof(proof: dict[str, Any], key: Ed25519PublicKey, kid: str, context: bytes, period: int = HOUR_S) -> list[str]:
+    """Every reason the proof fails; empty means it verifies. ``period`` is the signing period the caller expects."""
+    if period not in PERIODS:
+        raise ValueError(f"period must be one of {PERIODS}")
     try:
-        return _verify(proof, key, kid, context)
+        return _verify(proof, key, kid, context, period)
     except (Bad, KeyError, TypeError, ValueError, AttributeError) as e:
         return [f"malformed: {type(e).__name__}: {e}"]
 
 
-def _verify(proof: dict[str, Any], key: Ed25519PublicKey, kid: str, context: bytes) -> list[str]:
+def _verify(proof: dict[str, Any], key: Ed25519PublicKey, kid: str, context: bytes, period: int) -> list[str]:
     errs: list[str] = []
-    if proof.get("schema") != "anumati.proof/0":
+    hourly = period == HOUR_S
+    if proof.get("schema") not in ("anumati.proof/0", "anumati.proof/1"):
         return ["unknown proof schema"]
-    receipt, st, cross, hour = proof["receipt"], proof["statement"], proof["cross"], proof["hour"]
+    if proof["schema"] != ("anumati.proof/0" if hourly else "anumati.proof/1") or (not hourly and proof["statement"]["seconds"] != period):
+        return [f"signing period differs from the one expected ({period} s)"]
+    name = "hour" if hourly else "period"
+    receipt, st, cross, top = proof["receipt"], proof["statement"], proof["cross"], proof[name]
     ref = receipt["root_ref"]
 
     body = {k: v for k, v in receipt.items() if k not in DERIVED}
@@ -149,8 +167,10 @@ def _verify(proof: dict[str, Any], key: Ed25519PublicKey, kid: str, context: byt
     if not climb(rid, ref["index"], ref["size"], ref["path"], region_root):
         errs.append("receipt does not climb to the region root")
 
-    if st.get("schema") != "anumati.hour/0":
-        errs.append("unknown hour statement schema")
+    if st.get("schema") != f"anumati.{name}/0":
+        errs.append(f"unknown {name} statement schema")
+    if hourly and st["seconds"] != HOUR_S:
+        errs.append(f"hour statement does not cover {HOUR_S} seconds")
     regions = st["regions"]
     if ref["region"] not in regions or cross["index"] != regions.index(ref["region"]) or cross["size"] != len(regions):
         errs.append("cross-region position does not match the region")
@@ -159,20 +179,70 @@ def _verify(proof: dict[str, Any], key: Ed25519PublicKey, kid: str, context: byt
     if not climb(rr_leaf, cross["index"], cross["size"], cross["path"], second_root):
         errs.append("region root does not climb to the second's cross-region root")
 
-    h0 = st["hour_start_s"]
-    if not (h0 <= ref["second"] < h0 + st["seconds"]) or hour["index"] != ref["second"] - h0 or hour["size"] != st["seconds"]:
-        errs.append("hour position does not match the second")
+    t0 = st["hour_start_s" if hourly else "start_s"]
+    if t0 % period:
+        errs.append(f"{name} does not start on a {period} s boundary")
+    if not (t0 <= ref["second"] < t0 + st["seconds"]) or top["index"] != ref["second"] - t0 or top["size"] != st["seconds"]:
+        errs.append(f"{name} position does not match the second")
     sr_leaf = leaf({"schema": "anumati.second-root/0", "second": ref["second"], "root": cross["root"]})
-    if not climb(sr_leaf, hour["index"], hour["size"], hour["path"], _hex32(st["root"])):
-        errs.append("second root does not climb to the signed hour root")
+    if not climb(sr_leaf, top["index"], top["size"], top["path"], _hex32(st["root"])):
+        errs.append(f"second root does not climb to the signed {name} root")
+    return errs + _signed(st, proof["signature"], key, kid, context, name)
 
+
+def _signed(st: dict[str, Any], sig: Any, key: Ed25519PublicKey, kid: str, context: bytes, name: str) -> list[str]:
+    errs: list[str] = []
     if st.get("signer") != kid:
-        errs.append("hour statement names a different signer than the pinned key")
-    sig = proof["signature"]
+        errs.append(f"{name} statement names a different signer than the pinned key")
     if not (isinstance(sig, str) and len(sig) == 128 and all(c in "0123456789abcdef" for c in sig)):
-        errs.append("hour signature is not 128 lowercase hex characters")  # one spelling only, like every hash
+        errs.append(f"{name} signature is not 128 lowercase hex characters")  # one spelling only, like every hash
     elif not _signature_ok(key, sig, context + canonical(st)):
-        errs.append("hour signature does not verify against the pinned key")
+        errs.append(f"{name} signature does not verify against the pinned key")
+    return errs
+
+
+PERIOD_FIELDS = {"schema", "start_s", "seconds", "regions", "root", "receipts", "prev", "signer"}
+
+
+def verify_chain(
+    signed: list[dict[str, Any]], key: Ed25519PublicKey, kid: str, context: bytes, period: int, from_s: int, to_s: int, after: str = GENESIS_PREV
+) -> list[str]:
+    """Every reason these period statements are not one unbroken signed chain over [from_s, to_s).
+
+    ``after`` is the hash of the statement before the first (64 zeros at the very start). Whoever holds
+    the signing key can still rewrite a chain through to its end; only an outside copy of an earlier
+    statement shows that (decision 0011, known limits).
+    """
+    if period not in PERIODS or period == HOUR_S:
+        raise ValueError("only the faster signing periods are chained; hourly statements carry no link")
+    errs: list[str] = []
+    if not signed:
+        return ["chain is empty"]
+    want_start, want_prev = from_s, after
+    for n, one in enumerate(signed):
+        try:
+            st = one["statement"]
+            if set(one) != {"statement", "signature"} or set(st) != PERIOD_FIELDS or st["schema"] != "anumati.period/0":
+                errs.append(f"statement {n}: not a period statement")
+                continue
+            start = st["start_s"]
+            if type(start) is not int or type(st["seconds"]) is not int or type(st["receipts"]) is not int or st["receipts"] < 0:
+                raise Bad("start_s, seconds and receipts must be whole numbers")
+            _hex32(st["root"])
+            if st["seconds"] != period:
+                errs.append(f"statement {n}: signing period differs from the one expected ({period} s)")
+            if start != want_start:
+                errs.append(f"chain starts at {start}, not {from_s}" if n == 0 else f"statement {n}: gap, expected start {want_start}, got {start}")
+            if st["prev"] != want_prev:
+                errs.append(f"statement {n}: prev does not match the statement before it")
+            errs += [f"statement {n}: {e}" for e in _signed(st, one["signature"], key, kid, context, "period")]
+            want_start, want_prev = start + period, leaf(st).hex()
+        except (Bad, KeyError, TypeError, ValueError, AttributeError) as e:
+            errs.append(f"statement {n}: malformed: {type(e).__name__}: {e}")
+    if want_start < to_s:
+        errs.append(f"chain ends before {to_s} (at {want_start})")
+    elif want_start > to_s:
+        errs.append(f"chain runs past {to_s} (to {want_start})")
     return errs
 
 
@@ -198,9 +268,28 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Verify Anumati inclusion proofs offline.")
     ap.add_argument("proofs", help="JSON Lines file, one proof per line")
     ap.add_argument("--key", required=True, help="pinned public key document (keys/hour-signer.json)")
+    ap.add_argument("--period", type=int, choices=PERIODS, default=HOUR_S, help="signing period you were promised, in seconds (default 3600)")
+    ap.add_argument("--chain", action="store_true", help="the file holds period statements, not proofs: check they are one unbroken chain")
+    ap.add_argument("--from", dest="from_s", type=int, help="--chain: first second covered")
+    ap.add_argument("--to", dest="to_s", type=int, help="--chain: end of the time covered, exclusive")
+    ap.add_argument("--after", default=GENESIS_PREV, help="--chain: hash of the statement before the first (default: start of the chain)")
     args = ap.parse_args(argv)
+    if args.chain and (args.from_s is None or args.to_s is None or args.period == HOUR_S):
+        ap.error("--chain needs --from, --to and --period 60 or 1")
     with open(args.key, encoding="ascii") as f:
         key, kid, context = load_key(json.load(f))
+    if args.chain:
+        with open(args.proofs, encoding="ascii") as f:
+            try:
+                signed = [json.loads(line) for line in f if line.strip()]
+            except json.JSONDecodeError as e:
+                print(f"FAIL: not JSON ({e})")
+                return 1
+        problems = verify_chain(signed, key, kid, context, args.period, args.from_s, args.to_s, args.after)
+        for p in problems:
+            print(f"FAIL {p}")
+        print(f"{len(signed)} statements, {'one unbroken chain' if not problems else 'NOT an unbroken chain'} signed every {args.period} s")
+        return 1 if problems else 0
     passed, total = 0, 0
     failed_hours: dict[str, int] = {}
     with open(args.proofs, encoding="ascii") as f:
@@ -213,7 +302,7 @@ def main(argv: list[str] | None = None) -> int:
             except json.JSONDecodeError as e:
                 print(f"FAIL line {n}: not JSON ({e})")
                 continue
-            errs = verify_proof(proof, key, kid, context)
+            errs = verify_proof(proof, key, kid, context, args.period)
             if errs:
                 where = _where(proof)
                 failed_hours.setdefault(where, 0)
@@ -229,7 +318,9 @@ def main(argv: list[str] | None = None) -> int:
 
 def _where(proof: Any) -> str:
     try:
-        return f"region {proof['receipt']['root_ref']['region']}, hour starting {proof['statement']['hour_start_s']}"
+        st = proof["statement"]
+        when = f"period starting {st['start_s']}" if "start_s" in st else f"hour starting {st['hour_start_s']}"
+        return f"region {proof['receipt']['root_ref']['region']}, {when}"
     except (KeyError, TypeError):
         return "unknown region and hour"
 

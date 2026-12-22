@@ -1,0 +1,9 @@
+{
+  "schema": "anumati.pubkey/0",
+  "name": "signer:period-root",
+  "alg": "ed25519",
+  "public_key_hex": "1de7595d4c5d9b15c8460ef7085e2bb54e7caa022c8597ae5f08ea46d82f21b6",
+  "key_id": "da0d77a113f94b21f49798fe8f61f12ac73323cd1e4d8d34249036853715a7da",
+  "signing_context_hex": "616e756d6174692e706572696f642f3000",
+  "note": "Harness key. The private half is derived from the public seed in src/anumati/grants.py, so a valid signature proves the evidence matches this published key, not who signed it."
+}

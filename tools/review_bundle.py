@@ -39,10 +39,10 @@ import publish_gate  # noqa: E402  (a sibling script, imported by path on purpos
 # The files behind the headline claims, in reading order. Everything else is in the tarball.
 BUNDLE_FILES = [
     "README.md", "SPEC.md", "docs/review-kit.md", "schema/receipt-v1.json", "docs/receipt-encoding.md",
-    "docs/handoff.md", "docs/gateway-contract.md", "docs/durability.md", "docs/revocation.md", "docs/benchmarks.md",
+    "docs/handoff.md", "docs/decisions/0011-signing-period.md", "expectations/signing-periods.json", "docs/gateway-contract.md", "docs/durability.md", "docs/revocation.md", "docs/benchmarks.md",
     "src/anumati/ids.py", "src/anumati/canonical.py", "src/anumati/receipt.py", "src/anumati/check.py",
     "src/anumati/scope.py", "src/anumati/grants.py", "src/anumati/merkle.py", "src/anumati/evidence.py",
-    "src/anumati/verify.py", "src/anumati/decisionlog.py", "src/anumati/adapters/base.py", "src/anumati/adapters/runner.py",
+    "src/anumati/verify.py", "src/anumati/periods.py", "src/anumati/decisionlog.py", "src/anumati/adapters/base.py", "src/anumati/adapters/runner.py",
     "src/anumati/handoff.py", "src/anumati/second_line.py", "frozen/policy.json", "tests/vectors.py",
     "tests/test_schema_v1.py", "tests/test_handoff.py", "tests/test_checker_frozen.py",
 ]

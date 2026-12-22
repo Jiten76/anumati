@@ -6,6 +6,7 @@ Nothing has been released or published yet.
 
 ## [Unreleased]
 
+- M7: the signing period is a parameter: hour (default, unchanged byte for byte), minute or second, with linked statements, a chain check and `make periods` (decision 0011). The verifier now refuses an hourly statement that does not cover 3,600 seconds.
 - M6: receipt schema v1 frozen (`schema/receipt-v1.json`); `action_id` must be 64 lowercase hex; second-line handoff files and stand-ins for Sakshi, Yukti and Pramana (`docs/handoff.md`); Apache-2.0 LICENSE; release consistency check (G7); third-party facts check (G10); ruff and `mypy --strict` (G12).
 - M5: Increase ACH sandbox adapter, offline (decision 0010).
 - M4: x402 adapter on Base Sepolia, offline (decision 0009).
