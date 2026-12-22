@@ -1,0 +1,166 @@
+{
+  "cost": {
+    "1": {
+      "chain_verify_s_per_day": 9.86,
+      "sign_s_per_day": 2.853,
+      "sign_us_per_statement": 33.0
+    },
+    "3600": {
+      "chain_verify_s_per_day": 0.003,
+      "sign_s_per_day": 0.001,
+      "sign_us_per_statement": 56.9
+    },
+    "60": {
+      "chain_verify_s_per_day": 0.193,
+      "sign_s_per_day": 0.085,
+      "sign_us_per_statement": 58.7
+    }
+  },
+  "note": "Frozen-scenario receipts, one hour, synthetic. Per-day figures are the measured hour x 24. Signing time is one Ed25519 signature in software with a harness key, trees not included; an HSM or a remote signer would be slower.",
+  "pass": true,
+  "periods": {
+    "1": {
+      "full_proof_path_bytes_at_50000": 640,
+      "longest_wait_for_a_signature_s": 1,
+      "mean_proof_bytes": 2807,
+      "period_path_hashes": 0,
+      "proof_schema": "anumati.proof/1",
+      "proofs_verified": 51,
+      "signatures_per_day": 86400,
+      "statement_bytes_per_day": 46742424,
+      "statement_schema": "anumati.period/0",
+      "statements_in_the_frozen_hour": 3600
+    },
+    "3600": {
+      "full_proof_path_bytes_at_50000": 1024,
+      "longest_wait_for_a_signature_s": 3600,
+      "mean_proof_bytes": 3543,
+      "period_path_hashes": 12,
+      "proof_schema": "anumati.proof/0",
+      "proofs_verified": 51,
+      "signatures_per_day": 24,
+      "statement_bytes_per_day": 11376,
+      "statement_schema": "anumati.hour/0",
+      "statements_in_the_frozen_hour": 1
+    },
+    "60": {
+      "full_proof_path_bytes_at_50000": 832,
+      "longest_wait_for_a_signature_s": 60,
+      "mean_proof_bytes": 3210,
+      "period_path_hashes": 6,
+      "proof_schema": "anumati.proof/1",
+      "proofs_verified": 51,
+      "signatures_per_day": 1440,
+      "statement_bytes_per_day": 780504,
+      "statement_schema": "anumati.period/0",
+      "statements_in_the_frozen_hour": 60
+    }
+  },
+  "planted": {
+    "chain_rewritten_to_its_end_and_resigned": {
+      "as_expected": true,
+      "expected": "not caught (known limit, M8)",
+      "said": []
+    },
+    "faster_proof_offered_as_hourly": {
+      "as_expected": true,
+      "expected": "period differs from the one expected",
+      "said": [
+        "signing period differs from the one expected (3600 s)"
+      ]
+    },
+    "first_period_missing": {
+      "as_expected": true,
+      "expected": "chain starts at",
+      "said": [
+        "chain starts at 1797778860, not 1797778800"
+      ]
+    },
+    "hour_statement_covering_60_seconds": {
+      "as_expected": true,
+      "expected": "hour statement does not cover 3600 seconds",
+      "said": [
+        "hour statement does not cover 3600 seconds",
+        "hour position does not match the second"
+      ]
+    },
+    "hourly_proof_offered_for_a_faster_period": {
+      "as_expected": true,
+      "expected": "period differs from the one expected",
+      "said": [
+        "signing period differs from the one expected (60 s)"
+      ]
+    },
+    "idle_period_skipped": {
+      "as_expected": true,
+      "expected": "gap",
+      "said": [
+        "statement 1: gap, expected start 1797778860, got 1797778920",
+        "statement 1: prev does not match the statement before it"
+      ]
+    },
+    "last_period_missing": {
+      "as_expected": true,
+      "expected": "chain ends before",
+      "said": [
+        "chain ends before 1797782400 (at 1797782340)"
+      ]
+    },
+    "minute_proof_offered_as_second": {
+      "as_expected": true,
+      "expected": "period differs from the one expected",
+      "said": [
+        "signing period differs from the one expected (1 s)"
+      ]
+    },
+    "one_period_rewritten_and_resigned": {
+      "as_expected": true,
+      "expected": "prev does not match",
+      "said": [
+        "statement 6: prev does not match the statement before it"
+      ]
+    },
+    "period_dropped_and_relinked": {
+      "as_expected": true,
+      "expected": "gap",
+      "said": [
+        "statement 7: gap, expected start 1797779220, got 1797779280"
+      ]
+    },
+    "period_statement_signed_as_an_hour": {
+      "as_expected": true,
+      "expected": "signature does not verify",
+      "said": [
+        "period signature does not verify against the pinned key"
+      ]
+    },
+    "periods_swapped": {
+      "as_expected": true,
+      "expected": "gap",
+      "said": [
+        "statement 3: gap, expected start 1797778980, got 1797779040",
+        "statement 3: prev does not match the statement before it"
+      ]
+    }
+  },
+  "problems": [],
+  "receipts": 51,
+  "schema": "anumati.periods-report/0",
+  "tamper": {
+    "1": {
+      "chain_mutations": 21608,
+      "chain_survived": 0,
+      "mutations": 1145104,
+      "survived": 0,
+      "unchanged_parse": 0
+    },
+    "60": {
+      "chain_mutations": 21648,
+      "chain_survived": 0,
+      "mutations": 1309632,
+      "survived": 0,
+      "unchanged_parse": 0
+    }
+  },
+  "weaken": null
+}
