@@ -1,6 +1,6 @@
 # 0014: A watcher that follows the chain, and does not trust the endpoint to say what it left out
 
-Status: **PROPOSED 2026-12-22, for the owner to confirm at the end of M10.** Written and committed, with `expectations/watch.json`, before any M10 code. No frozen file, receipt schema, checker or gateway contract changes. The watcher only reads.
+Status: **DECIDED 2026-12-22 by the owner: confirmed as built for M10.** Written and committed, with `expectations/watch.json`, before any M10 code. No frozen file, receipt schema, checker or gateway contract changes. The watcher only reads.
 
 ## The problem
 

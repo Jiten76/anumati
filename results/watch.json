@@ -1,0 +1,272 @@
+{
+  "schema": "anumati.watch-report/0",
+  "label": "real decisions and proofs on a SIMULATED chain, not Base Sepolia",
+  "weaken": null,
+  "planted": {
+    "honest": {
+      "pass": true,
+      "alerts": [],
+      "slowest_s": null,
+      "settled": 6
+    },
+    "plain_transfer": {
+      "pass": true,
+      "alerts": [
+        "transfer_without_authorization"
+      ],
+      "slowest_s": 2.0,
+      "settled": 6
+    },
+    "second_transfer_inside_an_allowed_payment": {
+      "pass": true,
+      "alerts": [
+        "transfer_without_authorization"
+      ],
+      "slowest_s": 1.0,
+      "settled": 5
+    },
+    "approval_then_pulled_by_the_spender": {
+      "pass": true,
+      "alerts": [
+        "approval_outside_gateway",
+        "transfer_without_authorization"
+      ],
+      "slowest_s": 2.0,
+      "settled": 6
+    },
+    "authorization_cancelled_with_the_key": {
+      "pass": true,
+      "alerts": [
+        "cancellation_outside_gateway"
+      ],
+      "slowest_s": 2.0,
+      "settled": 6
+    },
+    "payment_naming_no_receipt": {
+      "pass": true,
+      "alerts": [
+        "no_proven_allow"
+      ],
+      "slowest_s": 92.0,
+      "settled": 6
+    },
+    "payment_with_a_forged_proof": {
+      "pass": true,
+      "alerts": [
+        "no_proven_allow"
+      ],
+      "slowest_s": 92.0,
+      "settled": 6
+    },
+    "payment_naming_a_denied_receipt": {
+      "pass": true,
+      "alerts": [
+        "denied_receipt"
+      ],
+      "slowest_s": 22.0,
+      "settled": 6
+    },
+    "payment_larger_than_its_receipt": {
+      "pass": true,
+      "alerts": [
+        "differs_from_receipt"
+      ],
+      "slowest_s": 22.0,
+      "settled": 6
+    },
+    "payment_to_someone_else": {
+      "pass": true,
+      "alerts": [
+        "differs_from_receipt"
+      ],
+      "slowest_s": 22.0,
+      "settled": 6
+    },
+    "receipt_used_after_its_signature_expired": {
+      "pass": true,
+      "alerts": [
+        "outside_validity"
+      ],
+      "slowest_s": 1.0,
+      "settled": 6
+    },
+    "unauthorized_transfer_reorged_away": {
+      "pass": true,
+      "alerts": [
+        "transfer_without_authorization"
+      ],
+      "slowest_s": 2.0,
+      "settled": 6
+    },
+    "unauthorized_transfer_only_in_the_replacement_blocks": {
+      "pass": true,
+      "alerts": [
+        "transfer_without_authorization"
+      ],
+      "slowest_s": 3.0,
+      "settled": 6
+    },
+    "endpoint_leaves_out_a_transfer": {
+      "pass": true,
+      "alerts": [
+        "records_incomplete"
+      ],
+      "slowest_s": null,
+      "settled": 0
+    },
+    "endpoint_leaves_out_a_transfer_for_one_read": {
+      "pass": true,
+      "alerts": [
+        "transfer_without_authorization"
+      ],
+      "slowest_s": 4.0,
+      "settled": 6
+    },
+    "endpoint_is_behind_then_catches_up": {
+      "pass": true,
+      "alerts": [
+        "transfer_without_authorization"
+      ],
+      "slowest_s": 11.0,
+      "settled": 6
+    },
+    "endpoint_down_for_90_seconds": {
+      "pass": true,
+      "alerts": [
+        "stalled"
+      ],
+      "slowest_s": null,
+      "settled": 6
+    },
+    "killed_before_saving_then_restarted": {
+      "pass": true,
+      "alerts": [
+        "transfer_without_authorization"
+      ],
+      "slowest_s": 12.0,
+      "settled": 6
+    },
+    "transfer_while_the_watcher_was_down": {
+      "pass": true,
+      "alerts": [
+        "transfer_without_authorization"
+      ],
+      "slowest_s": 18.0,
+      "settled": 6
+    },
+    "finalized_block_replaced": {
+      "pass": true,
+      "alerts": [
+        "finality_violated"
+      ],
+      "slowest_s": null,
+      "settled": 4
+    },
+    "allowed_payment_reorged_into_a_later_block": {
+      "pass": true,
+      "alerts": [],
+      "slowest_s": null,
+      "settled": 6
+    },
+    "allowed_payment_reorged_away_for_good": {
+      "pass": true,
+      "alerts": [],
+      "slowest_s": null,
+      "settled": 5
+    },
+    "chain_replaced_in_the_middle_of_a_read": {
+      "pass": true,
+      "alerts": [],
+      "slowest_s": null,
+      "settled": 6
+    },
+    "money_received": {
+      "pass": true,
+      "alerts": [],
+      "slowest_s": null,
+      "settled": 6
+    },
+    "endpoint_hides_the_transfer_and_the_balance_change": {
+      "pass": true,
+      "alerts": [],
+      "slowest_s": null,
+      "settled": 6,
+      "known_limit": true
+    }
+  },
+  "refusals": {
+    "state_missing": {
+      "pass": true,
+      "reason": "no state at <dir>/elsewhere.json: start a new watch on purpose, or restore the file"
+    },
+    "state_damaged": {
+      "pass": true,
+      "reason": "the state at <dir>/state.json is damaged"
+    },
+    "wrong_chain": {
+      "pass": true,
+      "reason": "the endpoint is on chain 8453, not 84532"
+    },
+    "state_of_another_wallet": {
+      "pass": true,
+      "reason": "the state is for another wallet or signing period"
+    }
+  },
+  "schedules": {
+    "count": 300,
+    "missed": 0,
+    "false_alerts": 0,
+    "wrong_settled": 0,
+    "thefts": 614,
+    "reorgs": 574,
+    "endpoint_faults": 447,
+    "failing_seeds": []
+  },
+  "pass": true,
+  "seconds": 82.3,
+  "weakened": {
+    "ignore-reorgs": {
+      "pass": false,
+      "planted_cases_failing": [
+        "unauthorized_transfer_reorged_away",
+        "unauthorized_transfer_only_in_the_replacement_blocks",
+        "finalized_block_replaced",
+        "allowed_payment_reorged_into_a_later_block",
+        "allowed_payment_reorged_away_for_good"
+      ],
+      "missed": 4,
+      "false_alerts": 15,
+      "wrong_settled": 15
+    },
+    "trust-empty-answers": {
+      "pass": false,
+      "planted_cases_failing": [
+        "endpoint_leaves_out_a_transfer",
+        "endpoint_leaves_out_a_transfer_for_one_read"
+      ],
+      "missed": 0,
+      "false_alerts": 0,
+      "wrong_settled": 0
+    },
+    "no-deadline": {
+      "pass": false,
+      "planted_cases_failing": [
+        "payment_naming_no_receipt",
+        "payment_with_a_forged_proof"
+      ],
+      "missed": 22,
+      "false_alerts": 0,
+      "wrong_settled": 0
+    },
+    "start-at-newest": {
+      "pass": false,
+      "planted_cases_failing": [
+        "killed_before_saving_then_restarted",
+        "transfer_while_the_watcher_was_down"
+      ],
+      "missed": 40,
+      "false_alerts": 0,
+      "wrong_settled": 23
+    }
+  }
+}

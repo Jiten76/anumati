@@ -6,7 +6,7 @@ An agent asks to place an order, pay an invoice or send an ACH transfer. Anumati
 
 Every decision, allow or deny, becomes a receipt. Receipts go into Merkle trees, and the trees are signed once an hour by default, or every minute or second. Anyone holding one receipt and its proof can check it offline, without our logs or our systems, and any edit to a receipt breaks the proof.
 
-Status: **milestones 1 to 9 signed off; milestone 10 (on-chain settlement monitoring, testnet only) is built offline and awaiting the owner's sign-off.** Milestone 1 runs on one machine on synthetic traffic. Milestones 2 to 5 add adapters for Kalshi's public demo API (event-contract orders, mock funds), Alpaca's paper trading API (equity orders, simulated account), x402 payments on the Base Sepolia testnet (test USDC with no value) and ACH transfers in Increase's bank sandbox (simulated money, with a simulated return). All four are built and tested offline against simulated venues; none has had its first live run yet. Milestone 6 freezes the receipt schema (v1) and writes the handoff files the second line (Sakshi, Yukti, Pramana) reads, tested against stand-ins kept in this repository. Nothing here has run in production.
+Status: **milestones 1 to 10 signed off; milestone 11 (on-chain withdrawals, testnet only) is in progress.** Milestone 1 runs on one machine on synthetic traffic. Milestones 2 to 5 add adapters for Kalshi's public demo API (event-contract orders, mock funds), Alpaca's paper trading API (equity orders, simulated account), x402 payments on the Base Sepolia testnet (test USDC with no value) and ACH transfers in Increase's bank sandbox (simulated money, with a simulated return). All four are built and tested offline against simulated venues; none has had its first live run yet. Milestone 6 freezes the receipt schema (v1) and writes the handoff files the second line (Sakshi, Yukti, Pramana) reads, tested against stand-ins kept in this repository. Nothing here has run in production.
 
 ## What it checks
 
@@ -26,7 +26,7 @@ Status: **milestones 1 to 9 signed off; milestone 10 (on-chain settlement monito
 
 <!-- results:begin (tools/numbers.py --refresh writes this block) -->
 
-Reference run: commit `c6d4b06`, 2026-12-22. Every number below is from a local harness on synthetic load, not production; the raw output for each row is committed under `results/`. Tests: **442 tests**.
+Reference run: commit `f3ab53f`, 2026-12-22. Every number below is from a local harness on synthetic load, not production; the raw output for each row is committed under `results/`. Tests: **466 tests**.
 
 | Measure | Target | Measured | Hardware | Command | Raw output |
 |---|---|---|---|---|---|
@@ -38,13 +38,15 @@ Reference run: commit `c6d4b06`, 2026-12-22. Every number below is from a local 
 | Tamper: every one-bit change to a receipt, root or proof detected | 100% of at least 1,000,000 | 1,445,496/1,445,496 | any | `make tamper` | [tamper.json](results/tamper.json) |
 | Signing every minute and every second: one-bit changes detected | 100% of at least 1,000,000 per period | 2,497,992/2,497,992, proofs and statement chains together | any | `make periods` | [periods.json](results/periods.json) |
 | Signing every minute and every second: planted failures caught | every one | 11/11; a full rewrite by the key holder is a known limit | any | `make periods` | [periods.json](results/periods.json) |
-| Cost of signing every hour / minute / second | published, no target | 24 / 1,440 / 86,400 signatures a day; 0.01 / 0.78 / 46.74 MB of statements a day; 13.8 s to check a day of one-second statements (one measured synthetic hour x 24) | Apple M2, 8 cores | `make periods` | [periods.json](results/periods.json) |
+| Cost of signing every hour / minute / second | published, no target | 24 / 1,440 / 86,400 signatures a day; 0.01 / 0.78 / 46.74 MB of statements a day; 16.5 s to check a day of one-second statements (one measured synthetic hour x 24) | Apple M2, 8 cores | `make periods` | [periods.json](results/periods.json) |
+| Settlement watcher: planted thefts, reorganizations and endpoint faults (SIMULATED chain, not Base Sepolia) | every planted case | 24/24 as expected, plus one known limit not caught | any | `make watch` | [watch.json](results/watch.json) |
+| Settlement watcher against random schedules (SIMULATED chain) | 0 missed, 0 false alerts | 0 missed and 0 false alerts in 300 schedules with 614 unauthorized actions and 574 reorganizations | any | `make watch` | [watch.json](results/watch.json) |
 | Witnessed log: forks, rollbacks and split views caught | every planted case | 18/18, with 3 witness processes on one machine (the protocol, not independence) | any | `make witness` | [witness.json](results/witness.json) |
 | Witnessed log: one-bit changes detected | 100% | 42,992/42,992 | any | `make witness` | [witness.json](results/witness.json) |
-| Cost of one witness co-signature | published, no target | median 3.77 ms, including a full flush of the witness's state | Apple M2, 8 cores | `make witness` | [witness.json](results/witness.json) |
+| Cost of one witness co-signature | published, no target | median 3.95 ms, including a full flush of the witness's state | Apple M2, 8 cores | `make witness` | [witness.json](results/witness.json) |
 | Proof size | at most 32 x ceil(log2 n) B a layer | 704 B worst case in the frozen run | any | `make numbers` | [economics.json](results/economics.json) |
 | Unit economics match the SPEC table | every row | 6 rows, 2 amended by decision 0001 | any | `make numbers` | [economics.json](results/economics.json) |
-| Revocation visible in all 12 regions | p99 at most 2 s | p99 1,690.2 ms (baseline, simulated delays) | Apple M2, 8 cores | `make revocation` | [revocation.json](results/revocation.json) |
+| Revocation visible in all 12 regions | p99 at most 2 s | p99 1,419.9 ms (baseline, simulated delays) | Apple M2, 8 cores | `make revocation` | [revocation.json](results/revocation.json) |
 | Allows after a revocation's effective time | 0 | 0 across baseline, partition and forged records | any | `make revocation` | [revocation.json](results/revocation.json) |
 | Crash: lost, doubled or over-limit decisions | 0 | 0 lost, 0 doubled, 0 over a limit in 201 kill -9 lives | Apple M2, 8 cores | `make crash` | [crash.json](results/crash.json) |
 | Single proof verification | p99 at most 1 ms | p99 1.1682 ms (not met on this run) | Apple M2, 8 cores | `make bench` | [bench.json](results/bench.json) |

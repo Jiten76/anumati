@@ -1,19 +1,19 @@
 {
   "cost": {
     "1": {
-      "chain_verify_s_per_day": 13.769,
-      "sign_s_per_day": 3.539,
-      "sign_us_per_statement": 41.0
+      "chain_verify_s_per_day": 16.486,
+      "sign_s_per_day": 3.702,
+      "sign_us_per_statement": 42.8
     },
     "3600": {
-      "chain_verify_s_per_day": 0.002,
+      "chain_verify_s_per_day": 0.003,
       "sign_s_per_day": 0.001,
-      "sign_us_per_statement": 35.2
+      "sign_us_per_statement": 51.7
     },
     "60": {
-      "chain_verify_s_per_day": 0.185,
-      "sign_s_per_day": 0.059,
-      "sign_us_per_statement": 40.7
+      "chain_verify_s_per_day": 0.239,
+      "sign_s_per_day": 0.114,
+      "sign_us_per_statement": 78.9
     }
   },
   "note": "Frozen-scenario receipts, one hour, synthetic. Per-day figures are the measured hour x 24. Signing time is one Ed25519 signature in software with a harness key, trees not included; an HSM or a remote signer would be slower.",
