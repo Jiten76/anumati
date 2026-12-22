@@ -47,13 +47,13 @@
   "proofs_failed": 0,
   "proofs_verified": 88837,
   "rail_executed": 88837,
-  "receipts_digest": "6526c55588d1a879d7dc9b2ce50d0bd9c57e029b9d66fc106d16d9f6250a1792",
+  "receipts_digest": "4d33eb0b30044e864f992fc68e66ff5b498397a8eb5ee024061e28b515442cf9",
   "revocations": 2755,
   "schema": "anumati.legit-report/0",
   "seconds": {
-    "decide": 9.82,
-    "generate": 2.93,
-    "proofs": 11.15
+    "decide": 11.11,
+    "generate": 3.04,
+    "proofs": 13.16
   },
   "seed": 2026,
   "weaken": null

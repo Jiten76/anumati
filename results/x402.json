@@ -171,7 +171,7 @@
       "forwarded": false
     },
     "receipts": 1705,
-    "receipts_digest": "bba888607bc9a7c404236b18cd8afdd0979fe2f8f5c283c4018a9a9b4ba53c92",
+    "receipts_digest": "f6c4c03fd440e17d1bb7eecaa2acfab506ee046ea284f079f17738aa440ce9dc",
     "proofs": {
       "verified": 1705,
       "failed": 0,
@@ -180,8 +180,8 @@
     "hour_roots": [
       {
         "hour_start_s": 1797865200,
-        "root": "65f525ad9a2a717e227796cca3ce9bb2217c958b6f4a97f5c495b5a5fc20617e",
-        "signature": "09bba3075a4b19e160f7ba36ac4cfc97b2b51de5ac4deafc11ae2564be5922d370c1caeb336af59abbe382ed370f55f9495a6ea3e6fc721ba9ed2471c05f4b03"
+        "root": "422a8c8f7fc6da373a62c0adff505e3852c2910b32aac73e299597a96027548f",
+        "signature": "eadb6d66f627ea3c68996ab47006846d2cd8a135d80abb83e53bf02033c4d793627c441aa184f9e037e4dda5409dbe43742eb31f2704bdd66b48c02932a5450c"
       }
     ],
     "reconciliation": {

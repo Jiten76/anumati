@@ -23,7 +23,7 @@ Status: **milestone 6 of 6, awaiting the owner's sign-off.** Milestone 1 runs on
 
 <!-- results:begin (tools/numbers.py --refresh writes this block) -->
 
-Reference run: commit `7f3f44c`, 2026-12-22. Every number below is from a local harness on synthetic load, not production; the raw output for each row is committed under `results/`. Tests: **328 tests**.
+Reference run: commit `ca35d2b`, 2026-12-22. Every number below is from a local harness on synthetic load, not production; the raw output for each row is committed under `results/`. Tests: **364 tests**.
 
 | Measure | Target | Measured | Hardware | Command | Raw output |
 |---|---|---|---|---|---|
@@ -32,10 +32,10 @@ Reference run: commit `7f3f44c`, 2026-12-22. Every number below is from a local 
 | Executed without a valid allow receipt | 0 | 0 of 88,837 (local simulated rail, synthetic, generator seed 2026) | any | `make legit` | [legit.json](results/legit.json) |
 | Canary detection, every class | 100%, at least 10,000 a class | 44 classes, 510,000/510,000 verdicts confirmed by proof | any | `make canaries` | [canary.json](results/canary.json) |
 | Attenuation: no grant chain wider than its parent | 0 violations in at least 100,000 chains | 0 in 100,000 | any | `make attenuation` | [attenuation.json](results/attenuation.json) |
-| Tamper: every one-bit change to a receipt, root or proof detected | 100% of at least 1,000,000 | 1,420,208/1,420,208 | any | `make tamper` | [tamper.json](results/tamper.json) |
+| Tamper: every one-bit change to a receipt, root or proof detected | 100% of at least 1,000,000 | 1,445,496/1,445,496 | any | `make tamper` | [tamper.json](results/tamper.json) |
 | Proof size | at most 32 x ceil(log2 n) B a layer | 704 B worst case in the frozen run | any | `make numbers` | [economics.json](results/economics.json) |
 | Unit economics match the SPEC table | every row | 6 rows, 2 amended by decision 0001 | any | `make numbers` | [economics.json](results/economics.json) |
-| Revocation visible in all 12 regions | p99 at most 2 s | p99 1,092 ms (baseline, simulated delays) | Apple M2, 8 cores | `make revocation` | [revocation.json](results/revocation.json) |
+| Revocation visible in all 12 regions | p99 at most 2 s | p99 1,090.2 ms (baseline, simulated delays) | Apple M2, 8 cores | `make revocation` | [revocation.json](results/revocation.json) |
 | Allows after a revocation's effective time | 0 | 0 across baseline, partition and forged records | any | `make revocation` | [revocation.json](results/revocation.json) |
 | Crash: lost, doubled or over-limit decisions | 0 | 0 lost, 0 doubled, 0 over a limit in 201 kill -9 lives | Apple M2, 8 cores | `make crash` | [crash.json](results/crash.json) |
 | Single proof verification | p99 at most 1 ms | p99 1.1682 ms (not met on this run) | Apple M2, 8 cores | `make bench` | [bench.json](results/bench.json) |
