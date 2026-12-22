@@ -1,12 +1,12 @@
-"""``make kalshi``, ``make alpaca``, ``make x402`` and ``make increase``: an adapter, offline. No network, no keys.
+"""``make kalshi``, ``make alpaca``, ``make x402``, ``make increase`` and ``make options``: an adapter, offline. No network, no keys.
 
-    PYTHONPATH=src python tools/adapter_check.py kalshi|alpaca|x402|increase
+    PYTHONPATH=src python tools/adapter_check.py kalshi|alpaca|x402|increase|options
 
 1. One full run against the venue's simulated exchange (SIMULATED, not the venue) must pass.
 2. That run's recording must replay exactly (Tier A machinery).
-3. Two deliberately broken setups must FAIL, each caught by reconciling the
-   exchange's own records: a gateway that forwards denies, and an order placed on
-   the account around the gateway.
+3. The deliberately broken setups must FAIL, each caught by reconciling the
+   exchange's own records (or, where the venue says so, by its canaries): a gateway that forwards denies, and an order placed on
+   the account around the gateway. Options add two of their own.
 4. Every committed live recording under recordings/<environment>/ must replay:
    same requests byte for byte, identical receipts, every proof verifying, and
    reconciliation recomputed from the recorded exchange records.
@@ -21,12 +21,13 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from anumati.adapters import alpaca_run, increase_run, kalshi_run, x402_run
+from anumati.adapters import alpaca_run, increase_run, kalshi_run, options_run, x402_run
+from anumati.adapters.runner import WEAKEN, summary
 from anumati.adapters.runner import run as run_venue
-from anumati.adapters.runner import summary
 
 ROOT = Path(__file__).resolve().parents[1]
-VENUES = {"kalshi": kalshi_run.VENUE, "alpaca": alpaca_run.VENUE, "x402": x402_run.VENUE, "increase": increase_run.VENUE}
+VENUES = {"kalshi": kalshi_run.VENUE, "alpaca": alpaca_run.VENUE, "x402": x402_run.VENUE, "increase": increase_run.VENUE,
+          "options": options_run.VENUE}
 
 
 def main(name: str) -> int:
@@ -51,12 +52,16 @@ def main(name: str) -> int:
     out["sim_replay_pass"] = rep["pass"]
 
     weakened = {}
-    for w in ("forward-denies", "bypass"):
+    by_canary = getattr(venue, "caught_by_canaries", ())
+    for w in getattr(venue, "weaken_modes", WEAKEN):
         r = run("sim", base / f"weaken-{w}", weaken=w, log_dir=logs / f"weaken-{w}")
-        caught = not r["pass"] and r["reconciliation"]["executed_without_proven_allow"] > 0
+        missed = sum(c["denied_as_expected"] != c["attempts"] for c in r["canaries"].values())
+        caught = not r["pass"] and (missed if w in by_canary else r["reconciliation"]["executed_without_proven_allow"]) > 0
         weakened[w] = {"pass": r["pass"], "executed_without_proven_allow": r["reconciliation"]["executed_without_proven_allow"], "caught": caught}
+        if w in by_canary:
+            weakened[w]["canary_classes_that_caught_it"] = missed
         print(f"weakened {w}: {'caught' if caught else 'NOT CAUGHT'} "
-              f"({r['reconciliation']['executed_without_proven_allow']} without a proven allow)")
+              f"({r['reconciliation']['executed_without_proven_allow']} without a proven allow{f', {missed} canary classes failed' if w in by_canary else ''})")
         ok &= caught
     out["weakened"] = weakened
 

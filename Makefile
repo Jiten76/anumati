@@ -1,7 +1,7 @@
 # Anumati. Standard library plus pytest; no network needed.
 PY ?= python3
 
-.PHONY: test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase periods witness verify
+.PHONY: test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
 
 test:
 	$(PY) -m pytest -q
@@ -117,6 +117,14 @@ increase:
 	@mkdir -p build/increase
 	@PYTHONPATH=src $(PY) tools/adapter_check.py increase > build/increase/run.log; s=$$?; cat build/increase/run.log; exit $$s
 
+# M9, offline: option orders on the Alpaca adapter against a SIMULATED broker (not
+# Alpaca), the same checks as make kalshi plus two broken setups of its own: a long
+# call exercised at expiry, and a gateway that ignores the contract rules. No network,
+# no keys. docs/options.md. Report: build/options/report.json
+options:
+	@mkdir -p build/options
+	@PYTHONPATH=src $(PY) tools/adapter_check.py options > build/options/run.log; s=$$?; cat build/options/run.log; exit $$s
+
 # SPEC G6 and G13, addendum reperformance: the unit-economics table recomputed from
 # the build, proof sizes against 32 x ceil(log2 n), the README results block against
 # the committed outputs in results/, the README test count against pytest, and every
@@ -150,7 +158,7 @@ attenuation:
 # the attenuation properties, the twelve-region revocation harness, the crash
 # harness, the gateway contract, the legitimate corpus, the number gate, the tests;
 # from M2 and M3, each adapter offline and every committed live recording replayed.
-verify: freeze-check scenarios evidence tamper periods witness canaries attenuation revocation crash contract legit kalshi alpaca x402 increase numbers test
+verify: freeze-check scenarios evidence tamper periods witness canaries attenuation revocation crash contract legit kalshi alpaca x402 increase options numbers test
 
 # SPEC Part G, G12: lint and strict types (needs the dev extras: pip install -e '.[dev]').
 # CI runs this on every push; not part of verify, so a clean clone without the dev

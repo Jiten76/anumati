@@ -45,6 +45,21 @@ Checked 2026-12-21 from docs.alpaca.markets. These pages were read (each shows a
 | Latest trade | `GET https://data.alpaca.markets/v2/stocks/{symbol}/trades/latest?feed=iex`, same headers; price in `trade.p`. IEX is the feed usable without a subscription | the one market data read |
 | Rate limits | **Not found** for paper trading; responses carry `X-RateLimit-*` headers and 429 when exceeded | the run waits 350 ms between requests |
 
+### Alpaca options (M9)
+
+Checked 2026-12-22 from docs.alpaca.markets: `docs/options-trading`, `docs/options-trading-overview`, `docs/options-orders`, `docs/non-trade-activities-for-option-events`, `reference/get-options-contracts`, `reference/get-option-contract-symbol_or_id`, `reference/postorder`.
+
+| Fact | As read | Used in |
+|---|---|---|
+| Orders | The same Orders API as equities, with the OCC symbol, such as `AAPL250620C00100000`. Whole contracts, `day` or `gtc`, no dollar amounts, no extended hours | `to_action`, decision 0013 |
+| Order types | Market, limit, stop and stop limit for one leg. One list on the overview page says market and limit only; the adapter sends limit only, so the conflict does not matter | `to_action` |
+| `position_intent` | `buy_to_open`, `buy_to_close`, `sell_to_open`, `sell_to_close`; an error exists for one that does not match what the broker infers | required by the adapter, forwarded |
+| Contracts | `GET /v2/options/contracts`. `multiplier` (100 for a standard contract) prices the premium; `size` is the shares delivered, and is not a multiplier. Both are strings | the catalog, `_standard` |
+| Levels | Buying calls and puts needs level 2. Options are enabled by default on paper. **Not found:** the default paper level | preflight |
+| Expiry | A long contract is exercised automatically if it is in the money by at least $0.01. Without the money or shares for it, Alpaca may sell the position in the hour before expiry. Orders that open positions stop at 3:30 pm Eastern on the last day | the 7-day rule, reconciliation |
+| Records | Exercise `OPEXC`, assignment `OPASN`, expiry `OPEXP`, each beside `OPTRD` for the shares. On paper these appear the next day, while positions change at once. Asset class `us_option` | `reconcile` |
+| Fees on paper | **Not found** | not in the amount |
+
 **Terms of use: NOT CHECKED.** The docs link `https://s3.amazonaws.com/files.alpaca.markets/disclosures/library/TermsAndConditions.pdf`. Its text could not be read automatically; the file's metadata says 2021-08-31, which may not be the current version. The owner should read the current terms and record the URL, version and date here before the first live run.
 
 **What a recorded run claims, and load:** the same as for Kalshi above. Control behaviour against the real interface only, never execution quality, and never a load test.

@@ -137,7 +137,7 @@ def run(venue: Venue, mode: str, out: Path, recording: Path | None = None, weake
         transport = b.RecordingTransport(inner, venue.redact)
         meta = {"schema": venue.schema, "label": label, "environment": env, "endpoint": endpoint,
                 "client": f"Python {platform.python_version()} standard library (urllib), no SDK",
-                "adapter": f"anumati {__version__} {venue.adapter_file}", "docs_checked": "2026-12-21 (docs/environments.md)",
+                "adapter": f"anumati {__version__} {venue.adapter_file}", "docs_checked": getattr(venue, "docs_checked", "2026-12-21") + " (docs/environments.md)",
                 "date_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "clock_source": clock.source,
                 "region": REGION, "seed": venue.seed, "attempts": attempts}
 
@@ -146,6 +146,8 @@ def run(venue: Venue, mode: str, out: Path, recording: Path | None = None, weake
         rng = random.Random(venue.seed)
         failures: list[str] = []
         t0 = clock.now_us()
+        if hasattr(venue, "set_weaken"):  # a venue with broken setups of its own (options)
+            venue.set_weaken(weaken)
         ctx = venue.preflight(transport, failures)
 
         reg, g = venue.build_grants(t0, ctx)
@@ -174,7 +176,7 @@ def run(venue: Venue, mode: str, out: Path, recording: Path | None = None, weake
             for row in legit:
                 if row["order_id"]:
                     row["cancel_status"] = venue.cancel(transport, ctx, row["order_id"])
-        if sim is not None and weaken == "bypass":
+        if sim is not None and weaken in getattr(venue, "inject_modes", ("bypass",)):
             venue.inject_bypass(sim, ctx)
 
         # 4. canaries
@@ -338,7 +340,7 @@ def cli(venue: Venue, argv: list[str] | None = None) -> int:
     m.add_argument("--live", action="store_true")
     m.add_argument("--replay", type=Path, metavar="RECORDING")
     ap.add_argument("--out", type=Path)
-    ap.add_argument("--weaken", choices=WEAKEN)
+    ap.add_argument("--weaken", choices=getattr(venue, "weaken_modes", WEAKEN))
     ap.add_argument("--attempts", type=int, default=100)
     args = ap.parse_args(argv)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
