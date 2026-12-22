@@ -338,6 +338,8 @@ Found by reading the current snapshot gate. Recommended for this repo from day o
 
    > **As built (M4, offline):** `src/anumati/adapters/x402.py`, `x402_run.py` and `evm.py`. The gateway holds the wallet key and signs only an allow, with the EIP-3009 nonce set to the receipt's `action_id`; reconciliation reads the USDC contract's own event logs from the chain. Mapping in decision 0009 (scheme `exact` on `eip155:84532` only, amount in USDC's smallest unit, payee on the human-signed allowlist per A5). `make x402` (in `make verify`) runs the plan against a simulated facilitator and chain, replays it, shows both broken setups caught, and replays every committed recording. **No live testnet run yet:** it needs the owner's testnet wallet, funded from a faucet, and approval for each run.
 5. **M5.** ACH adapter against a bank sandbox with return simulation (Plaid Transfer or Increase).
+
+   > **As built (M5, offline):** `src/anumati/adapters/increase.py`, `increase_run.py` and the owner's one-time `increase_setup.py`. Increase was chosen (decision 0010). The `Idempotency-Key` is the receipt's `action_id`; counterparties are External Accounts the human linked (F35); one allowed credit is returned by simulation and reconciled to its proven allow. `make increase` (in `make verify`) runs the plan against a simulated bank, replays it, shows both broken setups caught, and replays every committed recording. **No live sandbox run yet:** it needs the owner's sandbox key and approval for each run.
 6. **M6.** Freeze receipt schema v1; ingest stubs and a handoff note for Yukti, Sakshi and Pramana (Part E). No changes to those repos.
 
 ## Open decisions for the owner

@@ -157,7 +157,9 @@ def run(venue: Venue, mode: str, out: Path, recording: Path | None = None, weake
             order_id, error = venue.accepted(s.status, s.response)
             legit.append({**shown, "decision": s.receipt["decision"], "reason_code": s.receipt["reason_code"],
                           "http_status": s.status, "order_id": order_id, "error": error})
-        if getattr(venue, "cancellable", True):  # an x402 payment cannot be pulled back, so it has no cancel step
+        if hasattr(venue, "after_legit"):  # a sandbox that moves transfers on by simulation (Increase) instead of cancels
+            venue.after_legit(transport, ctx, legit)
+        elif getattr(venue, "cancellable", True):  # an x402 payment cannot be pulled back, so it has no cancel step
             for row in legit:
                 if row["order_id"]:
                     row["cancel_status"] = venue.cancel(transport, ctx, row["order_id"])

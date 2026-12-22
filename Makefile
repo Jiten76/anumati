@@ -1,7 +1,7 @@
 # Anumati. Standard library plus pytest; no network needed.
 PY ?= python3
 
-.PHONY: test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 verify
+.PHONY: test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase verify
 
 test:
 	$(PY) -m pytest -q
@@ -93,6 +93,14 @@ x402:
 	@mkdir -p build/x402
 	@PYTHONPATH=src $(PY) tools/adapter_check.py x402 > build/x402/run.log; s=$$?; cat build/x402/run.log; exit $$s
 
+# M5, offline: the Increase ACH adapter against a SIMULATED bank (not Increase),
+# with a return on one transfer, the same checks as make kalshi, and a replay of
+# every committed live recording under recordings/increase-sandbox/. No network,
+# no keys. docs/increase.md. Report: build/increase/report.json
+increase:
+	@mkdir -p build/increase
+	@PYTHONPATH=src $(PY) tools/adapter_check.py increase > build/increase/run.log; s=$$?; cat build/increase/run.log; exit $$s
+
 # SPEC G6 and G13, addendum reperformance: the unit-economics table recomputed from
 # the build, proof sizes against 32 x ceil(log2 n), the README results block against
 # the committed outputs in results/, the README test count against pytest, and every
@@ -126,4 +134,4 @@ attenuation:
 # the attenuation properties, the twelve-region revocation harness, the crash
 # harness, the gateway contract, the legitimate corpus, the number gate, the tests;
 # from M2 and M3, each adapter offline and every committed live recording replayed.
-verify: freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit kalshi alpaca x402 numbers test
+verify: freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit kalshi alpaca x402 increase numbers test

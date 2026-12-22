@@ -72,3 +72,26 @@ Checked 2026-12-21. Sources read: `https://x402.org/facilitator/supported` (the 
 **What a recorded run claims:** that Anumati allowed, denied, receipted, proved and revoked correctly in front of a real payment protocol on a public testnet, and that the USDC contract's own event logs show no payment without a proven allow. Every settled payment has a transaction hash anyone can look up on the explorer without trusting this repository. It claims nothing about mainnet, real money, fees or the facilitator's reliability.
 
 **Load:** never. A run settles four payments of 0.01 test USDC. Denied canaries are never signed and send nothing.
+
+## Increase sandbox (M5)
+
+Checked 2026-12-21 from increase.com/documentation. These pages were read: `api/overview`, `sandbox`, `sending-ach-transfers`, `api/ach-transfers`, `api/accounts`, `api/account-numbers`, `api/external-accounts`, `api/inbound-wire-transfers`, `api/transactions` (the endpoint section partly through a summary), `idempotency-keys` and `rate-limits`. Plaid Transfer was read the same day as the alternative (decision 0010 says why Increase was chosen).
+
+| Fact | As read | Used in |
+|---|---|---|
+| Sandbox host | `https://sandbox.increase.com`; production is `https://api.increase.com`. Sandbox keys never work in production | `SANDBOX_BASE_URL`, the only host `LiveTransport` accepts |
+| Keys | `Authorization: Bearer <key>`. A sandbox key comes from a dashboard signup, or from an unauthenticated `POST /groups` that returns `sandbox_api_key` once. No approval step is described | owner step 1 in `docs/increase.md` |
+| Create ACH transfer | `POST /ach_transfers`: required `account_id`, `amount` (integer cents; positive = credit, money leaves the account; negative = debit), `company_name` (1-16), `individual_name` (1-22); optional `external_account_id` (then no `account_number`, `routing_number` or `funding`), `standard_entry_class_code`, `company_entry_description`, `require_approval`, `preferred_effective_date`, `addenda` and more. No metadata field | `mapper`, decision 0010 |
+| Idempotency | `Idempotency-Key` header, ASCII, up to 200 characters. Same key and body: the original object, HTTP 200, `Idempotent-Replayed: true`. Same key, different body: 409 `idempotency_key_already_used_error`. The transfer echoes `idempotency_key`; `GET /ach_transfers` filters on it. Retention period not stated | the key is the receipt's `action_id` |
+| Statuses | `pending_approval`, `pending_transfer_session_confirmation`, `canceled`, `pending_submission`, `pending_reviewing`, `requires_attention`, `rejected`, `submitted`, `returned`. No settled status: settlement shows in `settlement.settled_at`. The starting status of a new transfer is not stated | the simulator assumes `pending_submission` |
+| Simulations | `POST /simulations/ach_transfers/{id}/submit`, `/settle` (also submits a pending transfer), `/acknowledge`, `/return` (body `reason`, default `no_account`; needs status `submitted`; posts an offsetting transaction). Return reasons are an enum of about 90 values with the raw R code alongside | `after_legit` |
+| Lists | `GET /ach_transfers` and `GET /transactions`: `account_id`, `created_at.on_or_after` and others, `limit` at most 100, `{data, next_cursor}`; filters repeated on every page | `list_all`, `bank_records` |
+| Transactions | `source.category` names the cause: `ach_transfer_intention` and `ach_transfer_return` carry `transfer_id`. A pending transaction holds the amount at creation; a posted one appears at settlement | reconciliation |
+| Setup objects | `POST /accounts` (`name`), `POST /account_numbers` (`account_id`, `name`; returns `account_number`, `routing_number`), `POST /external_accounts` (`routing_number`, `account_number`, `description`, `account_holder`, `funding`), `POST /simulations/inbound_wire_transfers` (`account_number_id`, `amount`). A new sandbox is empty | `increase_setup.py` |
+| Rate limits | Per group: sandbox 20 requests a second, production 100; 429 with `retry_after` | `LiveTransport` waits 250 ms between requests |
+
+**Terms of use:** the Increase Technology Service Terms at `https://increase.com/increase-terms` say "Last updated: July 22, 2026". They allow using the API "to develop, test, and operate an Application" and forbid sending "an unreasonably large number of requests in quick succession". No sandbox-specific terms were found. The owner should read the terms and confirm they cover this use before the first live run.
+
+**Not stated in the docs, so open until the first live run:** whether an ACH transfer to an External Account that points at another account in the same sandbox completes like an external one, the starting status of a new transfer, and which transaction category the settlement leg posts under. The simulator's choices are labelled as its own; the first recording settles them.
+
+**What a recorded run claims, and load:** control behaviour in front of a real bank API's sandbox, with simulated money, including a return arriving on an allowed transfer. Nothing about real ACH timing, return rates or production banking. A run creates four transfers and a dozen simulation calls; never a load test.

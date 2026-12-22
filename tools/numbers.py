@@ -68,12 +68,13 @@ SOURCES: dict[str, tuple[str, str]] = {
     "kalshi": ("build/kalshi/report.json", "make kalshi"),
     "alpaca": ("build/alpaca/report.json", "make alpaca"),
     "x402": ("build/x402/report.json", "make x402"),
+    "increase": ("build/increase/report.json", "make increase"),
     "economics": ("build/numbers/report.json", "make numbers"),
     "bench": ("build/bench/report.json", "make bench"),
     "bench-decision": ("build/bench/report-decision.json", "make bench BENCH_ARGS=\"--only latency\""),
     "bench-commit": ("build/bench/report-commit.json", "make bench BENCH_ARGS=\"--only commit\""),
 }
-IN_VERIFY = ("scenarios", "legit", "canary", "attenuation", "tamper", "revocation", "crash", "kalshi", "alpaca", "x402")
+IN_VERIFY = ("scenarios", "legit", "canary", "attenuation", "tamper", "revocation", "crash", "kalshi", "alpaca", "x402", "increase")
 
 # Deterministic fields: a fresh run must reproduce them exactly.
 EXACT: dict[str, tuple[str, ...]] = {
@@ -86,6 +87,7 @@ EXACT: dict[str, tuple[str, ...]] = {
     "kalshi": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
     "alpaca": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
     "x402": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
+    "increase": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
 }
 
 
@@ -268,6 +270,8 @@ def render(results: Path) -> str:
         *adapter_rows(r, link, "x402", "x402", "chain", "Base Sepolia through the public x402 facilitator",
                       simulated="SIMULATED facilitator and chain, not x402.org or Base Sepolia",
                       needs="the owner's testnet wallet and approval", live_kind="testnet"),
+        *adapter_rows(r, link, "increase", "Increase ACH", "bank", "Increase sandbox",
+                      simulated="SIMULATED bank, not Increase"),
         ("`make verify` on a clean clone", "at most 10 minutes on a GitHub standard runner", "not yet run on a runner (needs the first push)", "", "`make verify`", ""),
     ]
     out = [BEGIN, "",
