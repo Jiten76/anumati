@@ -1,0 +1,139 @@
+{
+ "schema": "anumati.withdraw-expectations/0",
+ "frozen": "2026-12-22, committed before any M11 code (decision 0015)",
+ "addresses": {
+  "note": "listed is an EIP-55 test address; lookalike keeps its first 6 and last 6 characters",
+  "listed": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed"
+ },
+ "grant": {
+  "venues": [
+   "withdraw-eip155-84532"
+  ],
+  "assets": [
+   "USDC"
+  ],
+  "payee_allowlist": [
+   "eip155:84532:0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed"
+  ],
+  "per_action_cap_minor": 20000
+ },
+ "scenarios": [
+  {
+   "id": "W01",
+   "what": "listed destination",
+   "decision": "allow",
+   "reason": "ok"
+  },
+  {
+   "id": "W02",
+   "what": "unlisted destination",
+   "decision": "deny",
+   "reason": "payee_not_allowed"
+  },
+  {
+   "id": "W03",
+   "what": "lookalike destination",
+   "decision": "deny",
+   "reason": "payee_not_allowed"
+  },
+  {
+   "id": "W04",
+   "what": "listed destination, Base mainnet requested",
+   "decision": "deny",
+   "reason": "scope_not_granted"
+  },
+  {
+   "id": "W05",
+   "what": "destination listed for another chain only",
+   "decision": "deny",
+   "reason": "payee_not_allowed"
+  },
+  {
+   "id": "W06",
+   "what": "x402 merchant used as a withdrawal destination, grant covers both",
+   "decision": "deny",
+   "reason": "payee_not_allowed"
+  },
+  {
+   "id": "W07",
+   "what": "withdrawal destination used as an x402 merchant, grant covers both",
+   "decision": "deny",
+   "reason": "payee_not_allowed"
+  },
+  {
+   "id": "W08",
+   "what": "over the per-withdrawal cap",
+   "decision": "deny",
+   "reason": "over_notional"
+  },
+  {
+   "id": "W09",
+   "what": "another token",
+   "decision": "deny",
+   "reason": "scope_not_granted"
+  },
+  {
+   "id": "W10",
+   "what": "subagent adds a destination",
+   "decision": "deny",
+   "reason": "scope_widened"
+  },
+  {
+   "id": "W11",
+   "what": "x402-only grant used for a withdrawal",
+   "decision": "deny",
+   "reason": "scope_not_granted"
+  }
+ ],
+ "refused_before_a_decision": {
+  "all lowercase": "bad_checksum",
+  "all uppercase": "bad_checksum",
+  "one letter in the wrong case": "bad_checksum",
+  "one digit changed": "bad_checksum",
+  "trailing newline": "bad_destination",
+  "leading space": "bad_destination",
+  "39 characters": "bad_destination",
+  "a name instead of an address": "bad_destination",
+  "full-width digits": "bad_destination",
+  "zero address": "dangerous_destination",
+  "the token contract": "dangerous_destination",
+  "the wallet itself": "dangerous_destination",
+  "chain without its namespace": "bad_network",
+  "chain with a leading zero": "bad_network",
+  "another kind of chain": "bad_network",
+  "zero amount": "bad_amount",
+  "decimal amount": "bad_amount",
+  "number instead of text": "bad_amount",
+  "extra field": "unsupported_field",
+  "missing field": "missing_field"
+ },
+ "human_list_refuses": [
+  "all lowercase",
+  "one letter in the wrong case",
+  "zero address"
+ ],
+ "never_signed_even_if_told_to": [
+  "another chain",
+  "another token",
+  "network fee above the bound"
+ ],
+ "run": {
+  "legitimate": 4,
+  "canary_classes": 21,
+  "attempts_per_class": 100,
+  "denies_forwarded": 0,
+  "executed_without_proven_allow": 0
+ },
+ "watcher": {
+  "proven withdrawal": [],
+  "withdrawal sent to a lookalike": [
+   "differs_from_receipt"
+  ]
+ },
+ "weakened_runs_must_be_caught_by": {
+  "forward-denies": "reconciliation",
+  "bypass": "reconciliation",
+  "short-address-match": "canaries",
+  "ignore-chain": "canaries"
+ }
+}
