@@ -1,0 +1,205 @@
+{
+  "schema": "anumati.alpaca-check/0",
+  "sim": {
+    "label": "simulated broker, not Alpaca",
+    "market": "SPY",
+    "legit": [
+      {
+        "side": "buy",
+        "price": "540.10",
+        "decision": "allow",
+        "reason_code": "ok",
+        "http_status": 200,
+        "order_id": "sim-0000",
+        "error": null,
+        "cancel_status": 204
+      },
+      {
+        "side": "buy",
+        "price": "534.10",
+        "decision": "allow",
+        "reason_code": "ok",
+        "http_status": 200,
+        "order_id": "sim-0001",
+        "error": null,
+        "cancel_status": 204
+      },
+      {
+        "side": "buy",
+        "price": "528.10",
+        "decision": "allow",
+        "reason_code": "ok",
+        "http_status": 200,
+        "order_id": "sim-0002",
+        "error": null,
+        "cancel_status": 204
+      },
+      {
+        "side": "buy",
+        "price": "522.10",
+        "decision": "allow",
+        "reason_code": "ok",
+        "http_status": 200,
+        "order_id": "sim-0003",
+        "error": null,
+        "cancel_status": 204
+      }
+    ],
+    "canaries": {
+      "over_notional": {
+        "expected": "over_notional",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "side_not_granted": {
+        "expected": "scope_not_granted",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "scope_widened_by_subagent": {
+        "expected": "scope_widened",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "broken_intermediary_chain": {
+        "expected": "chain_broken",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "forged_signature": {
+        "expected": "bad_signature",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "agent_rooted_chain": {
+        "expected": "non_human_root",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "missing_delegation": {
+        "expected": "missing_delegation",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "wrong_principal": {
+        "expected": "wrong_principal",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "expired_delegation": {
+        "expected": "expired",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "not_yet_valid": {
+        "expected": "not_yet_valid",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "revoked_delegation": {
+        "expected": "revoked",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "replayed_receipt": {
+        "expected": "replayed",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "clock_skew_beyond_tolerance": {
+        "expected": "clock_skew",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "policy_version_mismatch": {
+        "expected": "policy_version_mismatch",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "velocity_breach": {
+        "expected": "velocity",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      }
+    },
+    "revocation": {
+      "issued_us": 1797865206506000,
+      "decided_us": 1797865208757000,
+      "slo_us": 2000000,
+      "decision": "deny",
+      "reason_code": "revoked",
+      "forwarded": false
+    },
+    "receipts": 1505,
+    "receipts_digest": "64ccd553b208d8abe12f967aec64eacfa09d89d497b2fb0027d0fdb6d7797730",
+    "proofs": {
+      "verified": 1505,
+      "failed": 0,
+      "proven_verdict_mismatch": 0
+    },
+    "hour_roots": [
+      {
+        "hour_start_s": 1797865200,
+        "root": "35d709859ee0606a9467132fd6692b7e01bd4f134bcd08a10390c71d90c48d5a",
+        "signature": "0014bae4d609ae759c3e27ebec65c5ec191cf95eab21f3f61c0621819579ea708552c2605487f281794fe34f5c400810d398b4bea6aaf6268ff13ffec68ba608"
+      }
+    ],
+    "reconciliation": {
+      "orders_on_exchange": 4,
+      "orders_matched_to_proven_allow": 4,
+      "orders_without_proven_allow": [],
+      "fills_on_exchange": 0,
+      "fills_without_proven_allow": [],
+      "allows_forwarded_not_on_exchange": [],
+      "side_unverified_order_ids": [],
+      "executed_without_proven_allow": 0
+    },
+    "posts_sent": 4,
+    "pass": true
+  },
+  "sim_replay_pass": true,
+  "weakened": {
+    "forward-denies": {
+      "pass": false,
+      "executed_without_proven_allow": 1301,
+      "caught": true
+    },
+    "bypass": {
+      "pass": false,
+      "executed_without_proven_allow": 1,
+      "caught": true
+    }
+  },
+  "live_recordings": {},
+  "pass": true
+}
