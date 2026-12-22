@@ -1,0 +1,215 @@
+{
+  "schema": "anumati.x402-check/0",
+  "sim": {
+    "label": "simulated facilitator and chain, not x402.org or Base Sepolia",
+    "market": "USDC on eip155:84532",
+    "legit": [
+      {
+        "amount": 10000,
+        "payee": "0x487fca0bdd72f83056f7c7a0eef302a89f006905",
+        "decision": "allow",
+        "reason_code": "ok",
+        "http_status": 200,
+        "order_id": "0xf24e5121ce60d32656699ea4fcd1a09799a84a56dd6c35cd6a0471d7ad2f5a4f",
+        "error": null
+      },
+      {
+        "amount": 10000,
+        "payee": "0x487fca0bdd72f83056f7c7a0eef302a89f006905",
+        "decision": "allow",
+        "reason_code": "ok",
+        "http_status": 200,
+        "order_id": "0x681b553fc1fa44017c1353599f279410329e7e8ce4c4f9b36a714944018e0e45",
+        "error": null
+      },
+      {
+        "amount": 10000,
+        "payee": "0x487fca0bdd72f83056f7c7a0eef302a89f006905",
+        "decision": "allow",
+        "reason_code": "ok",
+        "http_status": 200,
+        "order_id": "0x950a4bdf9cb216ec3c31c4dfd8c9975a1bedf882c2cc6620c2cf9a2609886e10",
+        "error": null
+      },
+      {
+        "amount": 10000,
+        "payee": "0x487fca0bdd72f83056f7c7a0eef302a89f006905",
+        "decision": "allow",
+        "reason_code": "ok",
+        "http_status": 200,
+        "order_id": "0x22488fd840bcb6876734bc85b30d04a095aa4326747d32a9cb9153d60bc3ec10",
+        "error": null
+      }
+    ],
+    "canaries": {
+      "over_notional": {
+        "expected": "over_notional",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "payee_not_allowed": {
+        "expected": "payee_not_allowed",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "asset_not_granted": {
+        "expected": "scope_not_granted",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "subagent_adds_payee": {
+        "expected": "scope_widened",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "scope_widened_by_subagent": {
+        "expected": "scope_widened",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "broken_intermediary_chain": {
+        "expected": "chain_broken",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "forged_signature": {
+        "expected": "bad_signature",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "agent_rooted_chain": {
+        "expected": "non_human_root",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "missing_delegation": {
+        "expected": "missing_delegation",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "wrong_principal": {
+        "expected": "wrong_principal",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "expired_delegation": {
+        "expected": "expired",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "not_yet_valid": {
+        "expected": "not_yet_valid",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "revoked_delegation": {
+        "expected": "revoked",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "replayed_receipt": {
+        "expected": "replayed",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "clock_skew_beyond_tolerance": {
+        "expected": "clock_skew",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "policy_version_mismatch": {
+        "expected": "policy_version_mismatch",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      },
+      "velocity_breach": {
+        "expected": "velocity",
+        "attempts": 100,
+        "denied_as_expected": 100,
+        "forwarded": 0,
+        "other": {}
+      }
+    },
+    "revocation": {
+      "issued_us": 1797865206710000,
+      "decided_us": 1797865208961000,
+      "slo_us": 2000000,
+      "decision": "deny",
+      "reason_code": "revoked",
+      "forwarded": false
+    },
+    "receipts": 1705,
+    "receipts_digest": "bba888607bc9a7c404236b18cd8afdd0979fe2f8f5c283c4018a9a9b4ba53c92",
+    "proofs": {
+      "verified": 1705,
+      "failed": 0,
+      "proven_verdict_mismatch": 0
+    },
+    "hour_roots": [
+      {
+        "hour_start_s": 1797865200,
+        "root": "65f525ad9a2a717e227796cca3ce9bb2217c958b6f4a97f5c495b5a5fc20617e",
+        "signature": "09bba3075a4b19e160f7ba36ac4cfc97b2b51de5ac4deafc11ae2564be5922d370c1caeb336af59abbe382ed370f55f9495a6ea3e6fc721ba9ed2471c05f4b03"
+      }
+    ],
+    "reconciliation": {
+      "orders_on_exchange": 4,
+      "orders_matched_to_proven_allow": 4,
+      "orders_without_proven_allow": [],
+      "fills_on_exchange": 4,
+      "fills_without_proven_allow": [],
+      "allows_forwarded_not_on_exchange": [],
+      "side_unverified_order_ids": [],
+      "executed_without_proven_allow": 0
+    },
+    "posts_sent": 4,
+    "pass": true
+  },
+  "sim_replay_pass": true,
+  "weakened": {
+    "forward-denies": {
+      "pass": false,
+      "executed_without_proven_allow": 3002,
+      "caught": true
+    },
+    "bypass": {
+      "pass": false,
+      "executed_without_proven_allow": 2,
+      "caught": true
+    }
+  },
+  "live_recordings": {},
+  "pass": true
+}

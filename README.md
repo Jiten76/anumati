@@ -22,7 +22,7 @@ Status: **milestone 4 of 6.** Milestone 1 runs on one machine on synthetic traff
 
 <!-- results:begin (tools/numbers.py --refresh writes this block) -->
 
-Reference run: commit `3ad5e12`, 2026-12-22. Every number below is from a local harness on synthetic load, not production; the raw output for each row is committed under `results/`. Tests: **249 tests**.
+Reference run: commit `8c7a5a1`, 2026-12-22. Every number below is from a local harness on synthetic load, not production; the raw output for each row is committed under `results/`. Tests: **293 tests**.
 
 | Measure | Target | Measured | Hardware | Command | Raw output |
 |---|---|---|---|---|---|
@@ -34,7 +34,7 @@ Reference run: commit `3ad5e12`, 2026-12-22. Every number below is from a local 
 | Tamper: every one-bit change to a receipt, root or proof detected | 100% of at least 1,000,000 | 1,420,208/1,420,208 | any | `make tamper` | [tamper.json](results/tamper.json) |
 | Proof size | at most 32 x ceil(log2 n) B a layer | 704 B worst case in the frozen run | any | `make numbers` | [economics.json](results/economics.json) |
 | Unit economics match the SPEC table | every row | 6 rows, 2 amended by decision 0001 | any | `make numbers` | [economics.json](results/economics.json) |
-| Revocation visible in all 12 regions | p99 at most 2 s | p99 1,086.3 ms (baseline, simulated delays) | Apple M2, 8 cores | `make revocation` | [revocation.json](results/revocation.json) |
+| Revocation visible in all 12 regions | p99 at most 2 s | p99 1,092.7 ms (baseline, simulated delays) | Apple M2, 8 cores | `make revocation` | [revocation.json](results/revocation.json) |
 | Allows after a revocation's effective time | 0 | 0 across baseline, partition and forged records | any | `make revocation` | [revocation.json](results/revocation.json) |
 | Crash: lost, doubled or over-limit decisions | 0 | 0 lost, 0 doubled, 0 over a limit in 201 kill -9 lives | Apple M2, 8 cores | `make crash` | [crash.json](results/crash.json) |
 | Single proof verification | p99 at most 1 ms | p99 1.1682 ms (not met on this run) | Apple M2, 8 cores | `make bench` | [bench.json](results/bench.json) |
@@ -45,6 +45,8 @@ Reference run: commit `3ad5e12`, 2026-12-22. Every number below is from a local 
 | Canary detection in a live sandbox (Kalshi demo) | 100%, at least 100 a class | no live run yet (needs the owner's account and approval) |  | `make kalshi` (replay) |  |
 | Alpaca adapter, offline (SIMULATED broker, not Alpaca) | 0 denies forwarded, 0 executed without a proven allow, broken setups caught | 0 of 1,500 canary denies forwarded, 0 executed without a proven allow; 2/2 broken setups caught | any | `make alpaca` | [alpaca.json](results/alpaca.json) |
 | Canary detection in a live sandbox (Alpaca paper) | 100%, at least 100 a class | no live run yet (needs the owner's account and approval) |  | `make alpaca` (replay) |  |
+| x402 adapter, offline (SIMULATED facilitator and chain, not x402.org or Base Sepolia) | 0 denies forwarded, 0 executed without a proven allow, broken setups caught | 0 of 1,700 canary denies forwarded, 0 executed without a proven allow; 2/2 broken setups caught | any | `make x402` | [x402.json](results/x402.json) |
+| Canary detection in a live testnet (Base Sepolia through the public x402 facilitator) | 100%, at least 100 a class | no live run yet (needs the owner's testnet wallet and approval) |  | `make x402` (replay) |  |
 | `make verify` on a clean clone | at most 10 minutes on a GitHub standard runner | not yet run on a runner (needs the first push) |  | `make verify` |  |
 
 <!-- results:end -->
