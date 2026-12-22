@@ -1,5 +1,5 @@
 {
-  "commit": "0fa70f7",
+  "commit": "675d410",
   "date": "2026-12-22",
   "machine": {
     "cores": 8,
@@ -14,13 +14,13 @@
       "build_report": "build/alpaca/report.json",
       "command": "make alpaca",
       "in_make_verify": true,
-      "produced_utc": "2026-12-22T16:57Z"
+      "produced_utc": "2026-12-22T17:29Z"
     },
     "attenuation": {
       "build_report": "build/attenuation/report.json",
       "command": "make attenuation",
       "in_make_verify": true,
-      "produced_utc": "2026-12-22T16:58Z"
+      "produced_utc": "2026-12-22T17:31Z"
     },
     "bench": {
       "build_report": "build/bench/report.json",
@@ -44,68 +44,74 @@
       "build_report": "build/canary/report.json",
       "command": "make canaries",
       "in_make_verify": true,
-      "produced_utc": "2026-12-22T17:06Z"
+      "produced_utc": "2026-12-22T17:39Z"
     },
     "crash": {
       "build_report": "build/crash/report.json",
       "command": "make crash",
       "in_make_verify": true,
-      "produced_utc": "2026-12-22T16:59Z"
+      "produced_utc": "2026-12-22T17:31Z"
     },
     "economics": {
       "build_report": "build/numbers/report.json",
       "command": "make numbers",
       "in_make_verify": false,
-      "produced_utc": "2026-12-22T17:07Z"
+      "produced_utc": "2026-12-22T17:40Z"
     },
     "increase": {
       "build_report": "build/increase/report.json",
       "command": "make increase",
       "in_make_verify": true,
-      "produced_utc": "2026-12-22T16:57Z"
+      "produced_utc": "2026-12-22T17:29Z"
     },
     "kalshi": {
       "build_report": "build/kalshi/report.json",
       "command": "make kalshi",
       "in_make_verify": true,
-      "produced_utc": "2026-12-22T16:56Z"
+      "produced_utc": "2026-12-22T17:28Z"
     },
     "legit": {
       "build_report": "build/legit/report.json",
       "command": "make legit",
       "in_make_verify": true,
-      "produced_utc": "2026-12-22T17:07Z"
+      "produced_utc": "2026-12-22T17:39Z"
     },
     "periods": {
       "build_report": "build/periods/report.json",
       "command": "make periods",
       "in_make_verify": true,
-      "produced_utc": "2026-12-22T17:01Z"
+      "produced_utc": "2026-12-22T17:33Z"
     },
     "revocation": {
       "build_report": "build/revocation/report.json",
       "command": "make revocation",
       "in_make_verify": true,
-      "produced_utc": "2026-12-22T16:58Z"
+      "produced_utc": "2026-12-22T17:30Z"
     },
     "scenarios": {
       "build_report": "build/scenarios/report.json",
       "command": "make scenarios",
       "in_make_verify": true,
-      "produced_utc": "2026-12-22T16:56Z"
+      "produced_utc": "2026-12-22T17:28Z"
     },
     "tamper": {
       "build_report": "build/tamper/report.json",
       "command": "make tamper",
       "in_make_verify": true,
-      "produced_utc": "2026-12-22T17:02Z"
+      "produced_utc": "2026-12-22T17:35Z"
+    },
+    "witness": {
+      "build_report": "build/witness/report.json",
+      "command": "make witness",
+      "in_make_verify": true,
+      "produced_utc": "2026-12-22T17:34Z"
     },
     "x402": {
       "build_report": "build/x402/report.json",
       "command": "make x402",
       "in_make_verify": true,
-      "produced_utc": "2026-12-22T16:57Z"
+      "produced_utc": "2026-12-22T17:29Z"
     }
   },
-  "tests": 376
+  "tests": 388
 }

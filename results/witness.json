@@ -1,0 +1,185 @@
+{
+  "consistency": {
+    "pairs": 2145,
+    "wrong_verdicts": 0
+  },
+  "cost": {
+    "3600": {
+      "cosign_ms_max": 16.82,
+      "cosign_ms_p50": 3.96,
+      "samples": 72
+    },
+    "60": {
+      "cosign_ms_max": 15.14,
+      "cosign_ms_p50": 4.23,
+      "samples": 180
+    }
+  },
+  "logs": {
+    "3600": {
+      "consistency_proof_hashes_worst": 5,
+      "cosignatures": 72,
+      "detector_findings": 0,
+      "inclusion_path_hashes": 5,
+      "refusals": 0,
+      "statements": 24,
+      "unwitnessed_statements": 0,
+      "witnessed_bytes_mean": 1323
+    },
+    "60": {
+      "consistency_proof_hashes_worst": 6,
+      "cosignatures": 180,
+      "detector_findings": 0,
+      "inclusion_path_hashes": 6,
+      "refusals": 0,
+      "statements": 60,
+      "unwitnessed_statements": 0,
+      "witnessed_bytes_mean": 1404
+    }
+  },
+  "needed": 2,
+  "note": "Three witness processes on one machine with harness keys: the protocol, not independence. Co-sign time includes the pipe and a full flush of the witness's state.",
+  "pass": true,
+  "planted": {
+    "careless_witness_signed_both_histories": {
+      "as_expected": true,
+      "by": "detector",
+      "said": [
+        "two histories: holder A (size 60) and holder B (size 60) hold different roots signed by the operator",
+        "witness witness:w2 signed both"
+      ]
+    },
+    "checkpoint_not_signed_by_the_operator": {
+      "as_expected": true,
+      "by": "witness",
+      "said": [
+        "checkpoint signature does not verify against the operator's key"
+      ]
+    },
+    "checkpoint_of_another_log": {
+      "as_expected": true,
+      "by": "witness",
+      "said": [
+        "checkpoint is for another log"
+      ]
+    },
+    "cosignature_from_an_unknown_witness": {
+      "as_expected": true,
+      "by": "verifier",
+      "said": [
+        "co-signed by 1 of 2 needed witnesses"
+      ]
+    },
+    "cosignature_moved_from_another_checkpoint": {
+      "as_expected": true,
+      "by": "verifier",
+      "said": [
+        "co-signed by 0 of 2 needed witnesses"
+      ]
+    },
+    "enough_careless_witnesses_and_nobody_compares": {
+      "as_expected": true,
+      "by": "nobody, by design",
+      "said": []
+    },
+    "fork_after_the_witness_is_killed_and_restarted": {
+      "as_expected": true,
+      "by": "witness",
+      "said": [
+        "log of 60 does not extend the last one signed (30)"
+      ]
+    },
+    "history_rewritten_to_its_end_and_resigned": {
+      "as_expected": true,
+      "by": "witness",
+      "said": [
+        "log of 60 does not extend the last one signed (30)"
+      ]
+    },
+    "log_rolled_back": {
+      "as_expected": true,
+      "by": "witness",
+      "said": [
+        "log of 20 is smaller than the last one signed (30)"
+      ]
+    },
+    "one_cosignature_only": {
+      "as_expected": true,
+      "by": "verifier",
+      "said": [
+        "co-signed by 1 of 2 needed witnesses"
+      ]
+    },
+    "one_hour_missing_from_the_log": {
+      "as_expected": true,
+      "by": "verifier",
+      "said": [
+        "statement's place in the log does not match its time (a period is missing or moved)"
+      ]
+    },
+    "one_witness_counted_twice": {
+      "as_expected": true,
+      "by": "verifier",
+      "said": [
+        "co-signed by 1 of 2 needed witnesses"
+      ]
+    },
+    "operator_offers_no_consistency_proof": {
+      "as_expected": true,
+      "by": "detector",
+      "said": [
+        "holder A (size 30) and holder B (size 60): the operator offers no proof that one extends the other"
+      ]
+    },
+    "rewritten_statement_with_the_old_log_proof": {
+      "as_expected": true,
+      "by": "verifier",
+      "said": [
+        "statement does not climb to the checkpoint root"
+      ]
+    },
+    "same_size_different_root": {
+      "as_expected": true,
+      "by": "witness",
+      "said": [
+        "same size, different root"
+      ]
+    },
+    "split_view_different_sizes": {
+      "as_expected": true,
+      "by": "detector",
+      "said": [
+        "two histories, or a wrong proof: holder A (size 30) and holder B (size 60) do not join"
+      ]
+    },
+    "split_view_same_size": {
+      "as_expected": true,
+      "by": "detector",
+      "said": [
+        "two histories: holder A (size 60) and holder B (size 60) hold different roots signed by the operator"
+      ]
+    },
+    "witness_state_damaged": {
+      "as_expected": true,
+      "by": "witness",
+      "said": [
+        "witness:w1: state is unreadable, refusing to start: hash mismatch"
+      ]
+    },
+    "witness_state_missing": {
+      "as_expected": true,
+      "by": "witness",
+      "said": [
+        "witness:w1: no state: refusing to start, since a witness that forgets can be shown a second history"
+      ]
+    }
+  },
+  "problems": [],
+  "schema": "anumati.witness-report/0",
+  "tamper": {
+    "mutations": 42992,
+    "survived": 0
+  },
+  "weaken": null,
+  "witnesses": 3
+}

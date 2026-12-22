@@ -24,7 +24,7 @@ Status: **milestones 1 to 7 signed off; milestone 8 (a witnessed log) is built a
 
 <!-- results:begin (tools/numbers.py --refresh writes this block) -->
 
-Reference run: commit `0fa70f7`, 2026-12-22. Every number below is from a local harness on synthetic load, not production; the raw output for each row is committed under `results/`. Tests: **376 tests**.
+Reference run: commit `675d410`, 2026-12-22. Every number below is from a local harness on synthetic load, not production; the raw output for each row is committed under `results/`. Tests: **388 tests**.
 
 | Measure | Target | Measured | Hardware | Command | Raw output |
 |---|---|---|---|---|---|
@@ -36,10 +36,13 @@ Reference run: commit `0fa70f7`, 2026-12-22. Every number below is from a local 
 | Tamper: every one-bit change to a receipt, root or proof detected | 100% of at least 1,000,000 | 1,445,496/1,445,496 | any | `make tamper` | [tamper.json](results/tamper.json) |
 | Signing every minute and every second: one-bit changes detected | 100% of at least 1,000,000 per period | 2,497,992/2,497,992, proofs and statement chains together | any | `make periods` | [periods.json](results/periods.json) |
 | Signing every minute and every second: planted failures caught | every one | 11/11; a full rewrite by the key holder is a known limit | any | `make periods` | [periods.json](results/periods.json) |
-| Cost of signing every hour / minute / second | published, no target | 24 / 1,440 / 86,400 signatures a day; 0.01 / 0.78 / 46.74 MB of statements a day; 9.9 s to check a day of one-second statements (one measured synthetic hour x 24) | Apple M2, 8 cores | `make periods` | [periods.json](results/periods.json) |
+| Cost of signing every hour / minute / second | published, no target | 24 / 1,440 / 86,400 signatures a day; 0.01 / 0.78 / 46.74 MB of statements a day; 11.6 s to check a day of one-second statements (one measured synthetic hour x 24) | Apple M2, 8 cores | `make periods` | [periods.json](results/periods.json) |
+| Witnessed log: forks, rollbacks and split views caught | every planted case | 18/18, with 3 witness processes on one machine (the protocol, not independence) | any | `make witness` | [witness.json](results/witness.json) |
+| Witnessed log: one-bit changes detected | 100% | 42,992/42,992 | any | `make witness` | [witness.json](results/witness.json) |
+| Cost of one witness co-signature | published, no target | median 3.96 ms, including a full flush of the witness's state | Apple M2, 8 cores | `make witness` | [witness.json](results/witness.json) |
 | Proof size | at most 32 x ceil(log2 n) B a layer | 704 B worst case in the frozen run | any | `make numbers` | [economics.json](results/economics.json) |
 | Unit economics match the SPEC table | every row | 6 rows, 2 amended by decision 0001 | any | `make numbers` | [economics.json](results/economics.json) |
-| Revocation visible in all 12 regions | p99 at most 2 s | p99 1,091.1 ms (baseline, simulated delays) | Apple M2, 8 cores | `make revocation` | [revocation.json](results/revocation.json) |
+| Revocation visible in all 12 regions | p99 at most 2 s | p99 1,142.1 ms (baseline, simulated delays) | Apple M2, 8 cores | `make revocation` | [revocation.json](results/revocation.json) |
 | Allows after a revocation's effective time | 0 | 0 across baseline, partition and forged records | any | `make revocation` | [revocation.json](results/revocation.json) |
 | Crash: lost, doubled or over-limit decisions | 0 | 0 lost, 0 doubled, 0 over a limit in 201 kill -9 lives | Apple M2, 8 cores | `make crash` | [crash.json](results/crash.json) |
 | Single proof verification | p99 at most 1 ms | p99 1.1682 ms (not met on this run) | Apple M2, 8 cores | `make bench` | [bench.json](results/bench.json) |
