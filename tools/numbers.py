@@ -71,6 +71,7 @@ SOURCES: dict[str, tuple[str, str]] = {
     "kalshi": ("build/kalshi/report.json", "make kalshi"),
     "alpaca": ("build/alpaca/report.json", "make alpaca"),
     "options": ("build/options/report.json", "make options"),
+    "withdraw": ("build/withdraw/report.json", "make withdraw"),
     "x402": ("build/x402/report.json", "make x402"),
     "increase": ("build/increase/report.json", "make increase"),
     "economics": ("build/numbers/report.json", "make numbers"),
@@ -78,7 +79,7 @@ SOURCES: dict[str, tuple[str, str]] = {
     "bench-decision": ("build/bench/report-decision.json", "make bench BENCH_ARGS=\"--only latency\""),
     "bench-commit": ("build/bench/report-commit.json", "make bench BENCH_ARGS=\"--only commit\""),
 }
-IN_VERIFY = ("scenarios", "legit", "canary", "attenuation", "tamper", "periods", "witness", "watch", "revocation", "crash", "kalshi", "alpaca", "x402", "increase", "options")
+IN_VERIFY = ("scenarios", "legit", "canary", "attenuation", "tamper", "periods", "witness", "watch", "revocation", "crash", "kalshi", "alpaca", "x402", "increase", "options", "withdraw")
 
 # Deterministic fields: a fresh run must reproduce them exactly.
 EXACT: dict[str, tuple[str, ...]] = {
@@ -94,6 +95,7 @@ EXACT: dict[str, tuple[str, ...]] = {
     "kalshi": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
     "alpaca": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
     "options": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
+    "withdraw": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
     "x402": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
     "increase": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
 }
@@ -300,6 +302,8 @@ def render(results: Path) -> str:
         *adapter_rows(r, link, "kalshi", "Kalshi", "exchange", "Kalshi demo"),
         *adapter_rows(r, link, "alpaca", "Alpaca", "broker", "Alpaca paper"),
         *adapter_rows(r, link, "options", "Alpaca options", "broker", "Alpaca paper, options", simulated="SIMULATED broker and contracts, not Alpaca"),
+        *adapter_rows(r, link, "withdraw", "On-chain withdrawal", "chain", "Base Sepolia withdrawals", simulated="SIMULATED chain, not Base Sepolia",
+                      needs="the owner's testnet wallets and approval", live_kind="testnet"),
         *adapter_rows(r, link, "x402", "x402", "chain", "Base Sepolia through the public x402 facilitator",
                       simulated="SIMULATED facilitator and chain, not x402.org or Base Sepolia",
                       needs="the owner's testnet wallet and approval", live_kind="testnet"),

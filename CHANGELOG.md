@@ -6,6 +6,8 @@ Nothing has been released or published yet.
 
 ## [Unreleased]
 
+- M11: on-chain withdrawals, offline: destinations signed for by address and chain, checksums required, 60-second signatures (decision 0015, `make withdraw`).
+- Adapters, ids and receipts refuse a value followed by a newline. Python's `$` had accepted it; no wrong payment was possible.
 - M10: settlement watcher, offline: alerts on USDC that leaves the wallet without a proven allow, through reorganizations and incomplete answers (decision 0014, `make watch`).
 - M9: options on Alpaca paper, offline: buy to open only, contract rules held by the gateway, and positions and exercises reconciled (decision 0013, `make options`).
 - M8: an append-only log of signed statements, witness processes that co-sign only what extends the last state they signed, a split-view detector, and `--witnessed` in the verifier (decision 0012, `make witness`).

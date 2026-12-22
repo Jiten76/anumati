@@ -235,3 +235,92 @@ def transfer_authorization_digest(domain_sep: bytes, auth: dict[str, str]) -> by
                        + word(int(auth["value"])) + word(int(auth["validAfter"])) + word(int(auth["validBefore"]))
                        + word(auth["nonce"]))
     return typed_digest(domain_sep, struct)
+
+
+# ---------------------------------------------------------------- RLP and EIP-1559 transactions
+
+Rlp = bytes | list["Rlp"]
+
+
+def _head(n: int, short: int) -> bytes:
+    if n < 56:
+        return bytes([short + n])
+    size = n.to_bytes((n.bit_length() + 7) // 8, "big")
+    return bytes([short + 55 + len(size)]) + size
+
+
+def rlp(v: Rlp) -> bytes:
+    if isinstance(v, bytes):
+        return v if len(v) == 1 and v[0] < 0x80 else _head(len(v), 0x80) + v
+    body = b"".join(rlp(x) for x in v)
+    return _head(len(body), 0xC0) + body
+
+
+def _unrlp(b: bytes) -> tuple[Rlp, bytes]:
+    if not b:
+        raise ValueError("RLP ends early")
+    t = b[0]
+    if t < 0x80:
+        return b[:1], b[1:]
+    base = 0x80 if t < 0xC0 else 0xC0
+    n, at = t - base, 1
+    if n > 55:
+        at = 1 + n - 55
+        n = int.from_bytes(b[1:at], "big")
+    if len(b) < at + n:
+        raise ValueError("RLP ends early")
+    body, rest = b[at:at + n], b[at + n:]
+    if base == 0x80:
+        return body, rest
+    items: list[Rlp] = []
+    while body:
+        item, body = _unrlp(body)
+        items.append(item)
+    return items, rest
+
+
+def unrlp(b: bytes) -> Rlp:
+    v, rest = _unrlp(b)
+    if rest or rlp(v) != b:
+        raise ValueError("not canonical RLP")
+    return v
+
+
+def _num(n: int) -> bytes:
+    return n.to_bytes((n.bit_length() + 7) // 8, "big")
+
+
+TX_FIELDS = ("chain_id", "nonce", "max_priority_fee_per_gas", "max_fee_per_gas", "gas_limit", "to", "value", "data")
+
+
+def tx_fields(tx: dict[str, int | str]) -> list[Rlp]:
+    """The unsigned fields of an EIP-1559 transaction in the order the EIP gives, with an empty access list."""
+    return [*(bytes.fromhex(v[2:]) if isinstance(v, str) else _num(v) for v in (tx[f] for f in TX_FIELDS)), []]
+
+
+def tx_digest(tx: dict[str, int | str]) -> bytes:
+    return keccak256(b"\x02" + rlp(tx_fields(tx)))
+
+
+def signed_tx(tx: dict[str, int | str], signature: str) -> str:
+    """The raw transaction. ``signature`` is r, s and v (27 or 28), as KeySigner gives it."""
+    raw = bytes.fromhex(signature[2:])
+    r, s, v = int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:64], "big"), raw[64]
+    return "0x" + (b"\x02" + rlp([*tx_fields(tx), _num(v - 27), _num(r), _num(s)])).hex()
+
+
+def read_tx(raw: str) -> tuple[dict[str, int | str], str]:
+    """The fields and signature of a raw EIP-1559 transaction."""
+    b = bytes.fromhex(raw.removeprefix("0x"))
+    if b[:1] != b"\x02":
+        raise ValueError("not an EIP-1559 transaction")
+    f = unrlp(b[1:])
+    if not isinstance(f, list) or len(f) != 12 or f[8] != [] or not all(isinstance(x, bytes) for i, x in enumerate(f) if i != 8):
+        raise ValueError("unexpected transaction fields")
+    v = [x for x in f if isinstance(x, bytes)]
+    tx: dict[str, int | str] = {name: "0x" + v[i].hex() if name in ("to", "data") else int.from_bytes(v[i], "big") for i, name in enumerate(TX_FIELDS)}
+    return tx, "0x" + (v[9].rjust(32, b"\0") + v[10].rjust(32, b"\0") + bytes([27 + int.from_bytes(v[8], "big")])).hex()
+
+
+def tx_hash(raw: str) -> str:
+    return "0x" + keccak256(bytes.fromhex(raw.removeprefix("0x"))).hex()

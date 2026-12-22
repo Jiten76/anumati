@@ -40,7 +40,7 @@ class SimChain:
         self.requests = 0
 
     # ------------------------------------------------------------ the token
-    def _transfer_with_authorization(self, auth: Mapping[str, str], signature: str) -> str:
+    def _transfer_with_authorization(self, auth: Mapping[str, str], signature: str, tx: str | None = None) -> str:
         frm, to = auth["from"].lower(), auth["to"].lower()
         value = int(auth["value"])
         if int(auth["validAfter"]) >= int(auth["validBefore"]):
@@ -55,7 +55,7 @@ class SimChain:
         self.balances[frm] -= value
         self.balances[to] = self.balances.get(to, 0) + value
         self.block += 1
-        tx = "0x" + evm.keccak256(f"sim-tx/{self.block}/{auth['nonce']}".encode()).hex()
+        tx = tx or "0x" + evm.keccak256(f"sim-tx/{self.block}/{auth['nonce']}".encode()).hex()
         self.txs[tx] = self.block
         base = len([lg for lg in self.logs if lg["blockNumber"] == hex(self.block)])
         self.logs.append({"address": x.USDC, "blockNumber": hex(self.block), "transactionHash": tx, "logIndex": hex(base),

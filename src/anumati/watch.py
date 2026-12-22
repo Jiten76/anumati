@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from anumati import verify as V
-from anumati.adapters import evm
+from anumati.adapters import evm, withdraw
 from anumati.adapters import x402 as x
 from anumati.adapters.base import Clock, OutcomeUnknown, Transport, WallClock
 
@@ -307,7 +307,7 @@ class Watcher:
             if t is None and unsure:
                 continue
             order = {} if t is None else {"to": t["to"], "value": t["value"]}
-            problems, _ = x.judge(order, r["action"])
+            problems, _ = (withdraw.judge if r["action"]["venue"] == withdraw.VENUE else x.judge)(order, r["action"])
             if nonce in used and not unsure:
                 problems.append("the receipt was paid twice")
             used.add(nonce)

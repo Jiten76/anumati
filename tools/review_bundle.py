@@ -43,7 +43,7 @@ BUNDLE_FILES = [
     "src/anumati/ids.py", "src/anumati/canonical.py", "src/anumati/receipt.py", "src/anumati/check.py",
     "src/anumati/scope.py", "src/anumati/grants.py", "src/anumati/merkle.py", "src/anumati/evidence.py",
     "src/anumati/verify.py", "src/anumati/periods.py", "docs/witness.md", "docs/decisions/0012-witness.md", "expectations/witness.json", "src/anumati/log.py", "src/anumati/witness.py", "src/anumati/decisionlog.py", "src/anumati/adapters/base.py", "src/anumati/adapters/runner.py",
-    "docs/watch.md", "docs/decisions/0014-settlement-watcher.md", "expectations/watch.json", "src/anumati/watch.py", "docs/options.md", "docs/decisions/0013-options-mapping.md", "expectations/options.json", "src/anumati/adapters/options.py", "src/anumati/handoff.py", "src/anumati/second_line.py", "frozen/policy.json", "tests/vectors.py",
+    "docs/withdraw.md", "docs/decisions/0015-withdrawals.md", "expectations/withdraw.json", "src/anumati/adapters/withdraw.py", "docs/watch.md", "docs/decisions/0014-settlement-watcher.md", "expectations/watch.json", "src/anumati/watch.py", "docs/options.md", "docs/decisions/0013-options-mapping.md", "expectations/options.json", "src/anumati/adapters/options.py", "src/anumati/handoff.py", "src/anumati/second_line.py", "frozen/policy.json", "tests/vectors.py",
     "tests/test_schema_v1.py", "tests/test_handoff.py", "tests/test_checker_frozen.py",
 ]
 

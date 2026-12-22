@@ -95,6 +95,18 @@ Checked 2026-12-22. Sources: `docs.base.org/base-chain/network-information/block
 | Ways USDC leaves a wallet | `transfer`, `transferFrom`, the two authorization functions, and `burn` by a minter. `burn` also emits `Transfer`. **Not read:** `FiatTokenV2`, `Rescuable` and the other parents | every `Transfer` out is judged, and the balance check covers paths not read |
 | Events | `AuthorizationUsed` and `AuthorizationCanceled` (EIP-3009), `Approval` and `Transfer` (ERC-20) | the topics |
 
+### Withdrawals (M11)
+
+Checked 2026-12-22. Sources: EIP-55, EIP-1559 and EIP-2718 on `eips.ethereum.org`; the RLP page on `ethereum.org`; CAIP-10 for `eip155` on `namespaces.chainagnostic.org`; `docs.base.org/specifications/transactions/network-fees`; Circle's `FiatTokenV2.sol` and `FiatTokenV1.sol`; one signed-transaction vector from the `eth-account` tests.
+
+| Fact | As read | Used in |
+|---|---|---|
+| Address checksum | EIP-55; example `0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed`. An address without it is accepted by most software | `destination` refuses it |
+| Account id | CAIP-10: `eip155:<chain>:<address>`, checksummed form recommended; the page is a draft | the receipt's `payee` |
+| Transaction | EIP-1559, type 2. The EIP does not define the parity bit in words; the vector confirms the reading used here | `evm.signed_tx` |
+| Token call | `transferWithAuthorization` with `v`, `r`, `s` in `FiatTokenV2`. A plain transfer to the zero address reverts. **Found no check** against sending to the token contract itself | refused by the adapter |
+| Fees | L2 gas plus an L1 data fee, from the sender's ETH. Minimum base fee 0.005 gwei | the bound covers the L2 part |
+
 **Terms of use: NOT FOUND.** No terms page was found for x402.org or its facilitator, and Base's and Circle's faucet terms were not read. Before the first live run the owner should look for current terms (x402 Foundation, Circle faucet, Base public RPC) and record what was found here, with dates.
 
 **What a recorded run claims:** that Anumati allowed, denied, receipted, proved and revoked correctly in front of a real payment protocol on a public testnet, and that the USDC contract's own event logs show no payment without a proven allow. Every settled payment has a transaction hash anyone can look up on the explorer without trusting this repository. It claims nothing about mainnet, real money, fees or the facilitator's reliability.

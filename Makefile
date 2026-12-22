@@ -1,7 +1,7 @@
 # Anumati. Standard library plus pytest; no network needed.
 PY ?= python3
 
-.PHONY: watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
+.PHONY: withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
 
 test:
 	$(PY) -m pytest -q
@@ -133,6 +133,13 @@ watch:
 	@mkdir -p build/watch
 	@PYTHONPATH=src $(PY) -m anumati.watch_run > build/watch/run.log; s=$$?; cat build/watch/run.log; exit $$s
 
+# M11, decision 0015: on-chain withdrawals against a SIMULATED chain (not Base Sepolia):
+# lookalike and mistyped destinations, wrong chains, four broken gateways. No network,
+# no real keys. docs/withdraw.md. Report: build/withdraw/report.json
+withdraw:
+	@mkdir -p build/withdraw
+	@PYTHONPATH=src $(PY) tools/adapter_check.py withdraw > build/withdraw/run.log; s=$$?; cat build/withdraw/run.log; exit $$s
+
 # SPEC G6 and G13, addendum reperformance: the unit-economics table recomputed from
 # the build, proof sizes against 32 x ceil(log2 n), the README results block against
 # the committed outputs in results/, the README test count against pytest, and every
@@ -166,7 +173,7 @@ attenuation:
 # the attenuation properties, the twelve-region revocation harness, the crash
 # harness, the gateway contract, the legitimate corpus, the number gate, the tests;
 # from M2 and M3, each adapter offline and every committed live recording replayed.
-verify: freeze-check scenarios evidence tamper periods witness canaries attenuation revocation crash contract legit kalshi alpaca x402 increase options watch numbers test
+verify: freeze-check scenarios evidence tamper periods witness canaries attenuation revocation crash contract legit kalshi alpaca x402 increase options withdraw watch numbers test
 
 # SPEC Part G, G12: lint and strict types (needs the dev extras: pip install -e '.[dev]').
 # CI runs this on every push; not part of verify, so a clean clone without the dev
