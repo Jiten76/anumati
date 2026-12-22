@@ -1,6 +1,6 @@
 # 0012: A witness that co-signs only what extends what it saw
 
-Status: **PROPOSED 2026-12-22, for the owner to confirm at the end of M8.** Written and committed, with `expectations/witness.json`, before any M8 code. Nothing under `frozen/` changes, and neither do the receipt schema, the hourly and faster statements and proofs, or the gateway contract.
+Status: **DECIDED 2026-12-22: confirmed by the owner as built in M8, known limits accepted.** Written and committed, with `expectations/witness.json`, before any M8 code. Nothing under `frozen/` changes, and neither do the receipt schema, the hourly and faster statements and proofs, or the gateway contract.
 
 ## Why
 
