@@ -1,0 +1,29 @@
+{
+  "schema": "anumati.signing-period-expectations/0",
+  "frozen": "2026-12-22, committed before any M7 code (decision 0011)",
+  "default_period_s": 3600,
+  "periods": {
+    "3600": {"proof_schema": "anumati.proof/0", "statement_schema": "anumati.hour/0", "signatures_per_day": 24, "statements_in_the_frozen_hour": 1, "period_path_hashes": 12, "full_proof_path_bytes_at_50000": 1024, "longest_wait_for_a_signature_s": 3600},
+    "60": {"proof_schema": "anumati.proof/1", "statement_schema": "anumati.period/0", "signatures_per_day": 1440, "statements_in_the_frozen_hour": 60, "period_path_hashes": 6, "full_proof_path_bytes_at_50000": 832, "longest_wait_for_a_signature_s": 60},
+    "1": {"proof_schema": "anumati.proof/1", "statement_schema": "anumati.period/0", "signatures_per_day": 86400, "statements_in_the_frozen_hour": 3600, "period_path_hashes": 0, "full_proof_path_bytes_at_50000": 640, "longest_wait_for_a_signature_s": 1}
+  },
+  "every_frozen_receipt_proves_at_every_period": true,
+  "tamper": {"min_mutations_per_period": 1000000, "survived": 0, "chain_survived": 0},
+  "planted": {
+    "idle_period_skipped": "gap",
+    "period_dropped_and_relinked": "gap",
+    "periods_swapped": "gap",
+    "last_period_missing": "chain ends before",
+    "first_period_missing": "chain starts at",
+    "one_period_rewritten_and_resigned": "prev does not match",
+    "hourly_proof_offered_for_a_faster_period": "period differs from the one expected",
+    "faster_proof_offered_as_hourly": "period differs from the one expected",
+    "minute_proof_offered_as_second": "period differs from the one expected",
+    "hour_statement_covering_60_seconds": "hour statement does not cover 3600 seconds",
+    "period_statement_signed_as_an_hour": "signature does not verify"
+  },
+  "must_not_be_caught_yet": {
+    "chain_rewritten_to_its_end_and_resigned": "verifies on its own; needs an outside copy of an earlier statement (M8)"
+  },
+  "measured_no_target": ["sign_us_per_statement", "statement_bytes_per_day", "chain_verify_s_per_day", "proof_bytes"]
+}
