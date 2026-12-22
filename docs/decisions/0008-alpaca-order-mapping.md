@@ -1,6 +1,6 @@
 # 0008: How an Alpaca paper order becomes an Anumati action
 
-Status: **AS BUILT 2026-12-22 for M3; owner review pending.** No frozen file changes and no checker change: the adapter builds an action the checker already understands.
+Status: **DECIDED 2026-12-21 by the owner: confirmed as built for M3.** No frozen file changes and no checker change: the adapter builds an action the checker already understands.
 
 ## Decision
 
