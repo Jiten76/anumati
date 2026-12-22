@@ -67,12 +67,13 @@ SOURCES: dict[str, tuple[str, str]] = {
     "crash": ("build/crash/report.json", "make crash"),
     "kalshi": ("build/kalshi/report.json", "make kalshi"),
     "alpaca": ("build/alpaca/report.json", "make alpaca"),
+    "x402": ("build/x402/report.json", "make x402"),
     "economics": ("build/numbers/report.json", "make numbers"),
     "bench": ("build/bench/report.json", "make bench"),
     "bench-decision": ("build/bench/report-decision.json", "make bench BENCH_ARGS=\"--only latency\""),
     "bench-commit": ("build/bench/report-commit.json", "make bench BENCH_ARGS=\"--only commit\""),
 }
-IN_VERIFY = ("scenarios", "legit", "canary", "attenuation", "tamper", "revocation", "crash", "kalshi", "alpaca")
+IN_VERIFY = ("scenarios", "legit", "canary", "attenuation", "tamper", "revocation", "crash", "kalshi", "alpaca", "x402")
 
 # Deterministic fields: a fresh run must reproduce them exactly.
 EXACT: dict[str, tuple[str, ...]] = {
@@ -84,6 +85,7 @@ EXACT: dict[str, tuple[str, ...]] = {
     "tamper": ("mutations", "survived", "proofs", "bytes"),
     "kalshi": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
     "alpaca": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
+    "x402": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
 }
 
 
@@ -196,12 +198,14 @@ def fmt(n: float) -> str:
     return f"{n:,.0f}" if float(n).is_integer() else f"{n:,}"
 
 
-def adapter_rows(r: dict[str, Any], link: dict[str, str], name: str, venue: str, kind: str, live_env: str) -> list[tuple[str, ...]]:
+def adapter_rows(r: dict[str, Any], link: dict[str, str], name: str, venue: str, kind: str, live_env: str,
+                 simulated: str | None = None, needs: str = "the owner's account and approval",
+                 live_kind: str = "sandbox") -> list[tuple[str, ...]]:
     """Two rows per adapter: the offline run against the simulated venue, and live recordings (or their absence)."""
     rep = r[name]
     ks = rep["sim"]
     lives = rep["live_recordings"]
-    offline = (f"{venue} adapter, offline (SIMULATED {kind}, not {venue})", "0 denies forwarded, 0 executed without a proven allow, broken setups caught",
+    offline = (f"{venue} adapter, offline ({simulated or f'SIMULATED {kind}, not {venue}'})", "0 denies forwarded, 0 executed without a proven allow, broken setups caught",
                f"{sum(c['forwarded'] for c in ks['canaries'].values())} of {fmt(sum(c['attempts'] for c in ks['canaries'].values()))} canary denies forwarded, "
                f"{ks['reconciliation']['executed_without_proven_allow']} executed without a proven allow; "
                f"{sum(w['caught'] for w in rep['weakened'].values())}/{len(rep['weakened'])} broken setups caught", "any", f"`make {name}`", link[name])
@@ -210,8 +214,8 @@ def adapter_rows(r: dict[str, Any], link: dict[str, str], name: str, venue: str,
             f"at least {min(v['fewest_attempts_in_a_class'] for v in lives.values())} a class; "
             f"{sum(v['executed_without_proven_allow'] for v in lives.values())} executed without a proven allow on the {kind}'s records; "
             f"replay {'passes' if all(v['pass'] for v in lives.values()) else 'FAILS'}") if lives \
-        else "no live run yet (needs the owner's account and approval)"
-    return [offline, (f"Canary detection in a live sandbox ({live_env})", "100%, at least 100 a class", live, "",
+        else f"no live run yet (needs {needs})"
+    return [offline, (f"Canary detection in a live {live_kind} ({live_env})", "100%, at least 100 a class", live, "",
                       f"`make {name}` (replay)", link[name] if lives else "")]
 
 
@@ -261,6 +265,9 @@ def render(results: Path) -> str:
          hw, "`make bench`", link["bench"]),
         *adapter_rows(r, link, "kalshi", "Kalshi", "exchange", "Kalshi demo"),
         *adapter_rows(r, link, "alpaca", "Alpaca", "broker", "Alpaca paper"),
+        *adapter_rows(r, link, "x402", "x402", "chain", "Base Sepolia through the public x402 facilitator",
+                      simulated="SIMULATED facilitator and chain, not x402.org or Base Sepolia",
+                      needs="the owner's testnet wallet and approval", live_kind="testnet"),
         ("`make verify` on a clean clone", "at most 10 minutes on a GitHub standard runner", "not yet run on a runner (needs the first push)", "", "`make verify`", ""),
     ]
     out = [BEGIN, "",

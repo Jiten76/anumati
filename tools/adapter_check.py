@@ -1,6 +1,6 @@
-"""``make kalshi`` and ``make alpaca``: an adapter, offline. No network, no keys.
+"""``make kalshi``, ``make alpaca`` and ``make x402``: an adapter, offline. No network, no keys.
 
-    PYTHONPATH=src python tools/adapter_check.py kalshi|alpaca
+    PYTHONPATH=src python tools/adapter_check.py kalshi|alpaca|x402
 
 1. One full run against the venue's simulated exchange (SIMULATED, not the venue) must pass.
 2. That run's recording must replay exactly (Tier A machinery).
@@ -21,12 +21,12 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from anumati.adapters import alpaca_run, kalshi_run
+from anumati.adapters import alpaca_run, kalshi_run, x402_run
 from anumati.adapters.runner import run as run_venue
 from anumati.adapters.runner import summary
 
 ROOT = Path(__file__).resolve().parents[1]
-VENUES = {"kalshi": kalshi_run.VENUE, "alpaca": alpaca_run.VENUE}
+VENUES = {"kalshi": kalshi_run.VENUE, "alpaca": alpaca_run.VENUE, "x402": x402_run.VENUE}
 
 
 def main(name: str) -> int:

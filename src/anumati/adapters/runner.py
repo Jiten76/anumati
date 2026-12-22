@@ -4,7 +4,8 @@ One run, whatever the venue (writes stay tiny; never a load test):
 
 1. Preflight reads (venue-specific): is the venue open for orders, what to trade.
 2. Synthetic delegations signed with harness keys.
-3. Four legitimate orders that rest and do not fill, then cancelled.
+3. Four legitimate orders that rest and do not fill, then cancelled (x402 payments
+   settle and cannot be cancelled: four payments of 0.01 test USDC).
 4. Canaries: every applicable class, 100 attempts each by default, decided by the
    real check. All must be denied with the expected reason; none may reach the venue.
 5. Revoke the main grant, wait the revocation time T, try again: denied revoked.
@@ -156,9 +157,10 @@ def run(venue: Venue, mode: str, out: Path, recording: Path | None = None, weake
             order_id, error = venue.accepted(s.status, s.response)
             legit.append({**shown, "decision": s.receipt["decision"], "reason_code": s.receipt["reason_code"],
                           "http_status": s.status, "order_id": order_id, "error": error})
-        for row in legit:
-            if row["order_id"]:
-                row["cancel_status"] = venue.cancel(transport, ctx, row["order_id"])
+        if getattr(venue, "cancellable", True):  # an x402 payment cannot be pulled back, so it has no cancel step
+            for row in legit:
+                if row["order_id"]:
+                    row["cancel_status"] = venue.cancel(transport, ctx, row["order_id"])
         if sim is not None and weaken == "bypass":
             venue.inject_bypass(sim, ctx)
 
@@ -281,11 +283,12 @@ def run(venue: Venue, mode: str, out: Path, recording: Path | None = None, weake
     (out / "proofs.jsonl.gz").write_bytes(gz(jsonl(proofs)))
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     if mode == "live":
-        for env_name in venue.secret_envs:
-            value = os.environ.get(env_name, "")
+        secrets = [(env_name, os.environ.get(env_name, "")) for env_name in venue.secret_envs]
+        secrets += [("a key file the venue read", v) for v in getattr(venue, "secret_values", lambda: [])()]
+        for what, value in secrets:
             for name in ("exchanges.jsonl", "meta.json", "report.json"):
-                if value and value in (out / name).read_text():
-                    raise RuntimeError(f"{name} contains the value of {env_name}: the recording is not safe to keep")
+                if value and value.lower() in (out / name).read_text().lower():
+                    raise RuntimeError(f"{name} contains the value of {what}: the recording is not safe to keep")
     return report
 
 

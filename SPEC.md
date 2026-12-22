@@ -335,6 +335,8 @@ Found by reading the current snapshot gate. Recommended for this repo from day o
 
    > **As built (M3, offline):** `src/anumati/adapters/alpaca.py` and `alpaca_run.py`. The shared boundary, recording, replay and run plan moved to `adapters/base.py` and `adapters/runner.py`; the Kalshi simulated run's receipts are byte-identical after the move. Mapping in decision 0008 (limit orders only, whole shares, symbol in `market`). `make alpaca` (in `make verify`) runs the plan against a simulated broker, replays it, shows both broken setups caught, and replays every committed recording. **No live paper run yet:** it needs the owner's paper account and key, and approval for each run.
 4. **M4.** x402 adapter on Base Sepolia through the public testnet facilitator (wallet spend).
+
+   > **As built (M4, offline):** `src/anumati/adapters/x402.py`, `x402_run.py` and `evm.py`. The gateway holds the wallet key and signs only an allow, with the EIP-3009 nonce set to the receipt's `action_id`; reconciliation reads the USDC contract's own event logs from the chain. Mapping in decision 0009 (scheme `exact` on `eip155:84532` only, amount in USDC's smallest unit, payee on the human-signed allowlist per A5). `make x402` (in `make verify`) runs the plan against a simulated facilitator and chain, replays it, shows both broken setups caught, and replays every committed recording. **No live testnet run yet:** it needs the owner's testnet wallet, funded from a faucet, and approval for each run.
 5. **M5.** ACH adapter against a bank sandbox with return simulation (Plaid Transfer or Increase).
 6. **M6.** Freeze receipt schema v1; ingest stubs and a handoff note for Yukti, Sakshi and Pramana (Part E). No changes to those repos.
 

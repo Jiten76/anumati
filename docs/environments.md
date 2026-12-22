@@ -48,3 +48,27 @@ Checked 2026-12-21 from docs.alpaca.markets. These pages were read (each shows a
 **Terms of use: NOT CHECKED.** The docs link `https://s3.amazonaws.com/files.alpaca.markets/disclosures/library/TermsAndConditions.pdf`. Its text could not be read automatically; the file's metadata says 2021-08-31, which may not be the current version. The owner should read the current terms and record the URL, version and date here before the first live run.
 
 **What a recorded run claims, and load:** the same as for Kalshi above. Control behaviour against the real interface only, never execution quality, and never a load test.
+
+## x402 on Base Sepolia (M4)
+
+Checked 2026-12-21. Sources read: `https://x402.org/facilitator/supported` (the live answer); the x402 specification files `specs/x402-specification-v2.md` (protocol version 2, history entry v2.0 2025-12-09), `specs/transports-v2/http.md` and `specs/schemes/exact/scheme_exact_evm.md` as published in a development fork of the canonical repository `github.com/x402-foundation/x402` (the fork's README points there); `docs.x402.org/core-concepts/facilitator`; Circle's USDC contract address page; and docs.base.org pages `get-started/connect-to-base`, `get-started/get-funds` and the `eth_getLogs` reference. The page `https://x402.org/facilitator` itself returned 404.
+
+| Fact | As read | Used in |
+|---|---|---|
+| Facilitator | `https://x402.org/facilitator`, with `GET /supported`, `POST /verify`, `POST /settle`. `/supported` answered plain JSON with no key, listing x402 version 2 `exact` on `eip155:84532` (also `upto` and `batch-settlement`, and a legacy version 1 `exact` on `base-sepolia`) | `FACILITATOR_URL`, the only facilitator `LiveTransport` accepts; the preflight requires v2 `exact` on `eip155:84532` |
+| Facilitator use | docs.x402.org: the public x402.org facilitator "is intended for development and testnet workflows". No key, sign-up or rate limit is documented. Its client's default timeout is 90 s | `LiveTransport` timeout 90 s, requests paced 350 ms apart |
+| Protocol version | Version 2 is current. Headers: `PAYMENT-REQUIRED` (402 answer), `PAYMENT-SIGNATURE` (buyer), `PAYMENT-RESPONSE` (settlement), each base64 JSON. Version 1 used a JSON body and `maxAmountRequired` | `payment_required`, `decode_payment_required` |
+| PaymentRequirements | `scheme`, `network`, `amount`, `asset`, `payTo`, `maxTimeoutSeconds`, `extra` (`name`, `version`, optional `assetTransferMethod`, default `eip3009`) | `to_action`, decision 0009 |
+| PaymentPayload | `x402Version`, `accepted` (the chosen requirements), `payload` = `signature` + `authorization` {`from`, `to`, `value`, `validAfter`, `validBefore`, `nonce`}; verify and settle take `{x402Version, paymentPayload, paymentRequirements}` and answer `isValid`/`invalidReason`/`payer` and `success`/`errorReason`/`transaction`/`network` | `forward`, `accepted` in `x402_run.py` |
+| Settlement | The facilitator calls `transferWithAuthorization` (EIP-3009) on the token with the buyer's signature; the facilitator pays gas | the payer needs test USDC only, no test ETH |
+| EIP-712 domain | name and version from `extra` (`USDC`, `2`), chain id 84532, verifying contract = the token. The type string is not quoted in the spec; the adapter uses EIP-3009's `TransferWithAuthorization(address from,address to,uint256 value,uint256 validAfter,uint256 validBefore,bytes32 nonce)` | `evm.py`; the preflight compares the result with USDC's on-chain `DOMAIN_SEPARATOR()` and stops on any difference |
+| USDC on Base Sepolia | `0x036CbD53842c5426634e7929541eC2318f3dCF7e` (Circle); testnet tokens "have no financial value" | `USDC` |
+| Faucet | `https://faucet.circle.com/`, Base Sepolia: 20 USDC per address every 2 hours | owner step in `docs/x402.md` |
+| Chain | Base Sepolia, chain id 84532, public RPC `https://sepolia.base.org` ("free, rate limited, and best effort"; no number given), explorer `https://sepolia.basescan.org`. A block every 200 ms | `RPC_URL`, the only RPC `LiveTransport` accepts |
+| Log reads | docs.base.org advises keeping `eth_getLogs` ranges under 2,000 blocks | `get_logs` reads 1,000 blocks at a time |
+
+**Terms of use: NOT FOUND.** No terms page was found for x402.org or its facilitator, and Base's and Circle's faucet terms were not read. Before the first live run the owner should look for current terms (x402 Foundation, Circle faucet, Base public RPC) and record what was found here, with dates.
+
+**What a recorded run claims:** that Anumati allowed, denied, receipted, proved and revoked correctly in front of a real payment protocol on a public testnet, and that the USDC contract's own event logs show no payment without a proven allow. Every settled payment has a transaction hash anyone can look up on the explorer without trusting this repository. It claims nothing about mainnet, real money, fees or the facilitator's reliability.
+
+**Load:** never. A run settles four payments of 0.01 test USDC. Denied canaries are never signed and send nothing.
