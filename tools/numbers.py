@@ -316,6 +316,11 @@ def scrub(text: str) -> str:
 
 
 def refresh(results: Path, eco_report: dict[str, Any]) -> None:
+    # Read the commit before writing anything: rewriting results/ (tracked) would otherwise mark the tree dirty itself.
+    # results/ and README.md are this function's own outputs, so changes to them do not count as uncommitted code.
+    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    dirty = bool(subprocess.run(["git", "status", "--porcelain", "--untracked-files=no", "--", ".", ":(exclude)results", ":(exclude)README.md"],
+                                cwd=ROOT, capture_output=True, text=True).stdout.strip())
     results.mkdir(exist_ok=True)
     for name, (src, _cmd) in SOURCES.items():
         if name == "economics":
@@ -325,8 +330,6 @@ def refresh(results: Path, eco_report: dict[str, Any]) -> None:
             raise SystemExit(f"missing {src}: run make verify (and the bench runs) first")
         (results / f"{name}.json").write_text(scrub(path.read_text()))
     (results / "economics.json").write_text(json.dumps(eco_report, indent=2, sort_keys=True) + "\n")
-    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    dirty = bool(subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT, capture_output=True, text=True).stdout.strip())
     manifest = {
         "schema": "anumati.results-manifest/0",
         "commit": commit + ("+uncommitted" if dirty else ""),
