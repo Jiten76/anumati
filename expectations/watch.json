@@ -1,0 +1,44 @@
+{
+  "schema": "anumati.watch-expectations/0",
+  "frozen": "2026-12-22, committed before any M10 code (decision 0014)",
+  "settings": {"signing_period_s": 60, "proof_grace_s": 30, "valid_s": 65, "failed_reads_before_alert": 3, "stalled_after_s": 60},
+  "simulated_chain": {"block_ms": 200, "finality_lag_s": 120, "read_every_s": 2, "note": "block time as documented by Base; the finality lag is invented and shorter than the real one"},
+  "honest": {"payments": 6, "settled": 6, "alerts": 0},
+  "planted": {
+    "plain_transfer": {"alerts": ["transfer_without_authorization"], "within_s": 4},
+    "second_transfer_inside_an_allowed_payment": {"alerts": ["transfer_without_authorization"], "within_s": 4},
+    "approval_then_pulled_by_the_spender": {"alerts": ["approval_outside_gateway", "transfer_without_authorization"], "within_s": 4},
+    "authorization_cancelled_with_the_key": {"alerts": ["cancellation_outside_gateway"], "within_s": 4},
+    "payment_naming_no_receipt": {"alerts": ["no_proven_allow"], "within_s": 94},
+    "payment_with_a_forged_proof": {"alerts": ["no_proven_allow"], "within_s": 94},
+    "payment_naming_a_denied_receipt": {"alerts": ["denied_receipt"], "within_s": 94},
+    "payment_larger_than_its_receipt": {"alerts": ["differs_from_receipt"], "within_s": 94},
+    "payment_to_someone_else": {"alerts": ["differs_from_receipt"], "within_s": 94},
+    "receipt_used_after_its_signature_expired": {"alerts": ["outside_validity"], "within_s": 94},
+    "unauthorized_transfer_reorged_away": {"alerts": ["transfer_without_authorization"], "status": "reorged_out"},
+    "unauthorized_transfer_only_in_the_replacement_blocks": {"alerts": ["transfer_without_authorization"], "within_s": 4},
+    "endpoint_leaves_out_a_transfer": {"alerts": ["records_incomplete"], "within_s": 10},
+    "endpoint_leaves_out_a_transfer_for_one_read": {"alerts": ["transfer_without_authorization"], "within_s": 6},
+    "endpoint_is_behind_then_catches_up": {"alerts": ["transfer_without_authorization"]},
+    "endpoint_down_for_90_seconds": {"alerts": ["stalled"]},
+    "killed_before_saving_then_restarted": {"alerts": ["transfer_without_authorization"]},
+    "transfer_while_the_watcher_was_down": {"alerts": ["transfer_without_authorization"]},
+    "finalized_block_replaced": {"alerts": ["finality_violated"], "stops": true}
+  },
+  "must_stay_quiet": {
+    "allowed_payment_reorged_into_a_later_block": {"settled": 6},
+    "allowed_payment_reorged_away_for_good": {"settled": 5},
+    "chain_replaced_in_the_middle_of_a_read": {"settled": 6},
+    "money_received": {"settled": 6}
+  },
+  "refuses_to_start": ["state_missing", "state_damaged", "wrong_chain", "state_of_another_wallet"],
+  "known_limit_not_caught": ["endpoint_hides_the_transfer_and_the_balance_change"],
+  "random_schedules": {"count": 300, "missed": 0, "false_alerts": 0, "wrong_settled": 0,
+    "each_mixes": "allowed payments, unauthorized transfers, reorganizations, left-out logs, lag, outages and restarts, compared with the simulator's own final chain"},
+  "weakened_runs_must_fail": {
+    "ignore-reorgs": "never asks for its last mark again",
+    "trust-empty-answers": "does not check that the balance adds up",
+    "no-deadline": "waits forever for a proof",
+    "start-at-newest": "after a restart, begins at the newest block"
+  }
+}
