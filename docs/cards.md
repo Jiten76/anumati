@@ -15,6 +15,7 @@ A merchant asks for money, the card issuer asks Anumati "approve or decline?", a
 | Cash, cash-like purchases, fuel pumps, refunds, other currencies | declined before a decision |
 | The same question twice | decided once and answered once |
 | The reply to an approval is lost | the question is looked up, never answered again |
+| A question about another card, or asked in another agent's name | left alone; the issuer declines when it times out |
 | Too little time left, or the gateway is down | no answer, which the issuer treats as a decline by default |
 | **The merchant charges more than was approved, or with no approval** | **not stopped: the issuer does not ask. Reported afterwards from its records** |
 
@@ -52,4 +53,5 @@ It simulates 11 merchant requests, two settlements and one reversal. Card number
 - Nothing about a real card network, real merchants or real timing.
 - The merchant id and category come from the merchant's side. Anumati checks them against the grant; it cannot check that they are true.
 - After a restart, an increase of an earlier approval is denied, because the link from the issuer's authorization to its receipt is kept in memory. The spending limits themselves survive a restart.
+- A hold the merchant released and then charged in full is not reported: the charge still fits what was approved.
 - One card for one agent. A live program would need a card-to-grant table that the human signs for.

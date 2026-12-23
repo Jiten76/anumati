@@ -89,7 +89,7 @@ def test_the_deadline_boundary_and_an_unreadable_deadline() -> None:
     from datetime import UTC, datetime
     assert int(datetime(2026, 12, 23, 18, 0, 5, tzinfo=UTC).timestamp()) * 1_000_000 == T0
     cd.check_deadline({"timeout_at": "2026-12-23T18:00:05.500000Z"}, T0)
-    for bad in ({}, {"timeout_at": None}, {"timeout_at": "soon"}):
+    for bad in ({}, {"timeout_at": None}, {"timeout_at": "soon"}, {"timeout_at": "2026-12-23T18:00:09"}):
         with pytest.raises(AdapterRefused, match="deadline"):
             cd.check_deadline(bad, T0)
 
@@ -153,6 +153,44 @@ def _decide(what: str) -> tuple[str, str]:
 @pytest.mark.parametrize("row", EXP["scenarios"], ids=lambda r: r["id"])
 def test_scenarios_decide_as_frozen(row: dict[str, str]) -> None:
     assert _decide(row["what"]) == (row["decision"], row["reason"])
+
+
+def _two_grants(tmp_path: Path, split: bool) -> list[str]:
+    """Two purchases (or a purchase and its increase) under two subagent grants that share one parent."""
+    reg, g = build_grants(T0)
+    main = reg.grants[g["main"]].body
+    state = RegionState(region="r01", policy_versions={POLICY.version}, revocation_watermark_us=T0)
+    out = []
+    for i, sub in enumerate(("agent:a", "agent:b")):
+        reg.keys.setdefault(sub, reg.keys[SUB])
+        grant = reg.add(sign_grant({**main, "grantor": AGENT, "grantee": sub, "parent": g["main"], "nonce": sub}, harness_private_key(AGENT)))
+        first = None if split or i == 0 else {"payment": "p", "authorization": "s0"}
+        fields = cd.mapper(CARD, lambda auth: derive_action_id("agent:a", auth))(question(f"s{i}", CARD, purchase(3_000 if split else 100), first))
+        a = {"action_id": derive_action_id(sub, f"s{i}"), "by": sub, "grant": grant, "principal_account": HUMAN, "policy_version": POLICY.version, "client_ts_us": T0, **fields}
+        r = check(a, T0, state, reg, POLICY)
+        record(r, a, T0, state)
+        out.append(r.reason.value)
+    return out
+
+
+def test_two_subagents_cannot_split_a_purchase_under_one_parent(tmp_path: Path) -> None:
+    assert _two_grants(tmp_path, split=True) == ["ok", "over_notional"]
+
+
+def test_an_increase_needs_the_same_grant_as_its_first_authorization(tmp_path: Path) -> None:
+    assert _two_grants(tmp_path, split=False) == ["ok", "scope_not_granted"]
+
+
+def test_a_grant_without_dollars_buys_nothing() -> None:
+    from anumati.check import _card_scope
+    reg, g = build_grants(T0)
+    chain = [reg.grants[g["main"]]]
+    state = RegionState(region="r01", policy_versions={POLICY.version}, revocation_watermark_us=T0)
+    action = _to_action(question("q", CARD, purchase(100)))
+    scope = chain[0].body["scope"]["card"]
+    assert _card_scope(action, scope, chain, state) is None
+    denied = _card_scope(action, {**scope, "currencies": ["EUR"]}, chain, state)
+    assert denied is not None and denied.reason.value == "scope_not_granted"
 
 
 def test_a_grant_that_narrows_never_buys_what_its_parent_could_not() -> None:
@@ -244,6 +282,105 @@ def test_one_question_gets_one_answer(what: str, tmp_path: Path) -> None:
     assert sim.answers == want["answers_sent"]
 
 
+def _ask(sim: SimIssuer, p: dict[str, Any], **change: Any) -> dict[str, Any]:
+    d: dict[str, Any] = json.loads(json.dumps(sim.decisions[sim.start(cd.AUTHORIZE, {"card_id": CARD, **p})]))
+    d["card_authorization"].update(change)
+    return d
+
+
+@pytest.mark.parametrize("second", ["clock skew", "zero amount", "another policy", "another agent"])
+def test_a_repeat_that_looks_different_gets_no_second_answer(second: str, tmp_path: Path) -> None:
+    gw, sim, who, state = _gateway(tmp_path)
+    d = _ask(sim, purchase(100))
+    assert gw.answer(d, **who).forwarded
+    if second == "clock skew":
+        who["client_skew_us"] = 1_000_000
+    elif second == "zero amount":
+        d["card_authorization"]["settlement_amount"] = 0
+    elif second == "another policy":
+        who["policy_version"] = "0" * 64
+    else:
+        who["by"] = SUB
+    assert not gw.answer(d, **who).forwarded
+    assert sim.answers == 1 and gw.declines_sent == 0 and len(state.ledger) == 1
+
+
+def test_a_lost_approval_is_not_followed_by_a_decline(tmp_path: Path) -> None:
+    gw, sim, who, _ = _gateway(tmp_path)
+    d, sim.lose_answer = _ask(sim, purchase(100)), "before"
+    with pytest.raises(OutcomeUnknown):
+        gw.answer(d, **who)
+    sim.lose_answer = None
+    gw.answer(d, **who, policy_version="0" * 64)
+    assert sim.answers == 1 and sim.decisions[d["id"]]["status"] == "pending"
+
+
+def test_a_question_declined_before_a_decision_cannot_be_approved_later(tmp_path: Path) -> None:
+    gw, sim, who, _ = _gateway(tmp_path)
+    d = _ask(sim, purchase(100))
+    assert gw.answer({**d, "card_authorization": {**d["card_authorization"], "settlement_amount": 0}}, **who).refused == "bad_amount"
+    assert gw.answer(d, **who).refused == "already_answered" and sim.answers == 1
+
+
+def test_only_the_cards_own_agent_can_answer(tmp_path: Path) -> None:
+    gw, sim, who, state = _gateway(tmp_path)
+    s = gw.answer(_ask(sim, purchase(100)), **{**who, "by": SUB})
+    assert s.refused == "wrong_agent" and sim.answers == 0 and not state.decided_action_ids
+
+
+def test_another_card_or_an_answered_question_is_left_alone(tmp_path: Path) -> None:
+    gw, sim, who, _ = _gateway(tmp_path)
+    assert gw.answer(_ask(sim, purchase(100), card_id="card_other"), **who).refused == "unknown_card"
+    assert gw.answer({**_ask(sim, purchase(100)), "status": "responded"}, **who).refused == "not_pending"
+    assert sim.answers == 0
+
+
+def test_a_real_question_cannot_take_the_test_runs_path(tmp_path: Path) -> None:
+    gw, sim, who, state = _gateway(tmp_path)
+    with pytest.raises(ValueError, match="answer"):
+        gw.submit({"made_up": _ask(sim, purchase(100))}, idempotency_key="", **who)
+    assert not state.decided_action_ids
+
+
+@pytest.mark.parametrize("details", [None, [], "x", {"category": "incremental_authorization", "incremental_authorization": "x"}])
+def test_malformed_details_are_declined_not_a_crash(details: Any, tmp_path: Path) -> None:
+    gw, sim, who, _ = _gateway(tmp_path)
+    assert gw.answer(_ask(sim, purchase(100), request_details=details), **who).refused == "unsupported_kind"
+    assert sim.answers == 1 and gw.declines_sent == 1
+
+
+@pytest.mark.parametrize("did", [None, 7, "", "a/../b", "a\n"])
+def test_a_question_without_a_usable_id_is_left_alone(did: Any, tmp_path: Path) -> None:
+    gw, sim, who, _ = _gateway(tmp_path)
+    assert gw.answer({**_ask(sim, purchase(100)), "id": did}, **who).refused == "bad_question" and sim.answers == 0
+
+
+@pytest.mark.parametrize("trouble", ["events lost", "events empty", "events odd", "question refused", "question lost"])
+def test_one_bad_read_does_not_lose_the_question(trouble: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    gw, sim, who, _ = _gateway(tmp_path)
+    real, left = sim.request, [1]
+
+    def flaky(method: str, path: str, query: Any = None, body: Any = None) -> tuple[int, Any]:
+        if method == "GET" and path.startswith("/events" if "events" in trouble else "/real_time_decisions") and left[0]:
+            left[0] = 0
+            if "lost" in trouble:
+                raise OutcomeUnknown("HTTP 503")
+            return {"events empty": (200, {"data": None}), "events odd": (200, {"data": ["x", {}]})}.get(trouble, (429, {}))
+        return real(method, path, query, body)
+
+    monkeypatch.setattr(sim, "request", flaky)
+    assert gw.submit({"purchase": purchase(100)}, idempotency_key="", **who).forwarded and left == [0]
+
+
+def test_an_error_does_not_leave_the_merchants_request_open(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    gw, sim, who, _ = _gateway(tmp_path)
+    monkeypatch.setattr(sim, "events", [])
+    monkeypatch.setattr(cd, "MAX_POLLS", 0)
+    with pytest.raises(RuntimeError, match="polling"):
+        gw.submit({"purchase": purchase(100)}, idempotency_key="", **who)
+    assert sim.asked == {}
+
+
 def test_a_late_question_is_neither_decided_nor_answered(tmp_path: Path) -> None:
     gw, sim, who, state = _gateway(tmp_path)
     did = sim.start(cd.AUTHORIZE, {"card_id": CARD, **purchase(100)})
@@ -333,6 +470,47 @@ def test_a_fuel_pump_raise_is_reported() -> None:
     assert _reconciled(sim, _receipt("q1", purchase(2_000)))["executed_without_proven_allow"] == 1
 
 
+def test_one_receipt_allows_one_approval() -> None:
+    sim, proven = SimIssuer(), _receipt("q1", purchase(2_000)) | _receipt("q2", purchase(500), first="q1")
+    p = sim.authorize(2_000, NAMED, STATIONERY, "US", "q1")
+    for _ in range(3):
+        sim.increase(p, 500, "q2")
+    sim.settle(p, 3_500)
+    assert _reconciled(sim, proven)["executed_without_proven_allow"] == 3  # two extra increases and the charge
+    twice = SimIssuer()
+    for _ in range(2):
+        twice.settle(twice.authorize(2_000, NAMED, STATIONERY, "US", "q1"), 2_000)
+    assert _reconciled(twice, proven)["executed_without_proven_allow"] == 2
+
+
+@pytest.mark.parametrize(("field", "value"), [("currency", "EUR"), ("merchant_country", "CA")])
+def test_currency_and_country_are_compared(field: str, value: str) -> None:
+    sim = SimIssuer()
+    sim.authorize(2_000, NAMED, STATIONERY, "US", "q1")["elements"][0]["card_authorization"][field] = value
+    assert _reconciled(sim, _receipt("q1", purchase(2_000)))["executed_without_proven_allow"] == 1
+
+
+def test_a_charge_in_another_currency_or_through_the_increases_hold() -> None:
+    proven = _receipt("q1", purchase(2_000)) | _receipt("q2", purchase(500), first="q1")
+    for euros in (False, True):
+        sim = SimIssuer()
+        p = sim.authorize(2_000, NAMED, STATIONERY, "US", "q1")
+        sim.increase(p, 500, "q2")["pending_transaction_id"] = "pending_of_the_increase"
+        x = sim.settle(p, 2_500)
+        x.update({"currency": "EUR"} if euros else {"pending_transaction_id": "pending_of_the_increase"})
+        assert _reconciled(sim, proven)["executed_without_proven_allow"] == int(euros)
+
+
+def test_nothing_more_may_be_charged_after_a_one_message_charge() -> None:
+    sim = SimIssuer()
+    p = sim.new_payment()
+    sim._add(p, "card_financial", amount=2_000, direction="settlement", merchant_acceptor_id=NAMED, merchant_category_code=STATIONERY,
+             merchant_country="US", real_time_decision_id="q1")
+    assert _reconciled(sim, _receipt("q1", purchase(2_000)))["executed_without_proven_allow"] == 0
+    p["elements"].append({"category": "card_settlement", "card_settlement": {"id": "s", "amount": 2_000, "currency": "USD", "card_authorization": p["elements"][0]["card_financial"]["id"]}})
+    assert _reconciled(sim, _receipt("q1", purchase(2_000)))["executed_without_proven_allow"] == 1
+
+
 def test_an_increase_must_name_the_same_first_authorization() -> None:
     sim = SimIssuer()
     p = sim.authorize(2_000, NAMED, STATIONERY, "US", "q1")
@@ -354,6 +532,20 @@ def test_live_transport_refuses_any_other_host(url: str) -> None:
 def test_live_transport_refuses_calls_the_run_does_not_need(path: str) -> None:
     with pytest.raises(ValueError, match="refusing"):
         cd.LiveTransport(api_key="k").request("POST", path, None, {})
+
+
+def test_reads_give_up_quickly_while_the_issuer_waits(monkeypatch: pytest.MonkeyPatch) -> None:
+    used: dict[str, float] = {}
+
+    def fake(self: Any, method: str, path: str, query: Any = None, body: Any = None) -> tuple[int, Any]:
+        used[path] = self.timeout_s
+        return 200, {}
+
+    monkeypatch.setattr(inc.LiveTransport, "request", fake)
+    t = cd.LiveTransport(api_key="k")
+    for path in ("/events", "/real_time_decisions/x", "/real_time_decisions/x/action", "/card_payments"):
+        t.request("GET", path)
+    assert list(used.values()) == [cd.QUICK_S] * 3 + [cd.SLOW_S]
 
 
 def test_the_merchants_request_stays_open_while_the_question_is_answered(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -454,6 +646,28 @@ def test_the_second_line_sees_an_overcharge_and_the_widened_subagent(sim_run: tu
     assert sakshi_reconcile(more)["run_decision"] == "deny"
     found = yukti_delegation(export_yukti(loaded))["findings"]
     assert any(f["rule"] == "delegation_escalation" and f"card.merchant_categories:{GAMBLING}" in f["values"] for f in found)
+
+
+def test_an_approved_increase_missing_from_the_issuer_is_reported(sim_run: tuple[dict[str, Any], Path], monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    real = cd.issuer_records
+    monkeypatch.setattr(cd, "issuer_records", lambda *a: ([o for o in real(*a)[0] if o["kind"] == "initial"], real(*a)[1]))
+    r = run("sim", tmp_path / "o", attempts=1, log_dir=tmp_path / "log")
+    assert not r["pass"] and len(r["reconciliation"]["allows_forwarded_not_on_exchange"]) == 1
+
+
+@pytest.mark.parametrize(("field", "value"), [("amount_minor", 900_000), ("payee", SHOP2), ("merchant_category", GAMBLING), ("merchant_country", "GB"), ("currency", "EUR")])
+def test_the_second_line_compares_card_records_with_their_receipts(field: str, value: Any, sim_run: tuple[dict[str, Any], Path]) -> None:
+    bundle = json.loads(json.dumps(export_sakshi(load_run(sim_run[1]))))
+    next(r for r in bundle["independent"] if r["raw"].get("payee") == NAMED)["raw"][field] = value
+    out = sakshi_reconcile(bundle)
+    assert out["run_decision"] == "deny" and out["counts"]["corroborated"] == 3
+
+
+def test_the_second_line_flags_a_charge_it_cannot_read(sim_run: tuple[dict[str, Any], Path]) -> None:
+    for change in ({"amount_minor": None}, {"currency": "EUR"}):
+        bundle = json.loads(json.dumps(export_sakshi(load_run(sim_run[1]))))
+        next(r for r in bundle["independent"] if r["kind"] == "fill")["raw"].update(change)
+        assert sakshi_reconcile(bundle)["run_decision"] == "deny"
 
 
 def test_the_offline_verifier_keeps_each_rail_under_its_own_schema(sim_run: tuple[dict[str, Any], Path]) -> None:

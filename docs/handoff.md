@@ -44,7 +44,7 @@ The run verdict is the worst single state, as in Sakshi.
 **Stand-in:** `src/anumati/second_line.py::sakshi_reconcile`. Tests: `test_sakshi_flags_execution_without_allow` (a gateway that forwards denies gives 27 unreported rail records in a simulated run, verdict DENY), an order placed around the gateway, an edited allow, and an allow the rail never saw.
 
 **Not built:**
-- Field-level `contradicted`, except that a card payment's charges are added up against its proven allows. Elsewhere, where the rail moved a different amount or side than was allowed. Anumati's own reconciliation does this per rail (`judge` in each adapter). Sakshi needs a field map per rail to do it independently.
+- Field-level `contradicted`, except on card records, whose amount, currency, merchant, category, country and kind are compared, and whose charges are added up. Elsewhere, where the rail moved a different amount or side than was allowed. Anumati's own reconciliation does this per rail (`judge` in each adapter). Sakshi needs a field map per rail to do it independently.
 - Sakshi's `ReportedAction` and `LogRecord` types are not used. Wiring this in means a new record source (`rail_venue_log`) and an ingest parser in Sakshi.
 
 ## Yukti: does every delegation stay inside its parent?

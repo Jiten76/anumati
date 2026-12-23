@@ -49,6 +49,15 @@ def _proven_allows(bundle: dict[str, Any]) -> tuple[dict[str, dict[str, Any]], i
     return proven, failed
 
 
+_CARD_FIELDS = (("amount_minor", "amount_minor"), ("currency", "currency"), ("payee", "payee"), ("merchant_category", "merchant_category"),
+                ("merchant_country", "merchant_country"), ("kind", "authorization_kind"))  # the issuer's record, the receipt
+
+
+def _card_differs(raw: dict[str, Any], action: dict[str, Any]) -> list[str]:
+    """A card record names its receipt by the issuer's question, so what was charged is compared too."""
+    return [r for r, a in _CARD_FIELDS if raw.get(r) != action.get(a)] if action["rail"] == "card" else []
+
+
 def sakshi_reconcile(bundle: dict[str, Any]) -> dict[str, Any]:
     """Sakshi's side: the rail is the independent log; a proven allow receipt is the authorization."""
     proven, proof_failures = _proven_allows(bundle)
@@ -63,6 +72,9 @@ def sakshi_reconcile(bundle: dict[str, Any]) -> dict[str, Any]:
         if isinstance(aid, str) and aid in matched_actions:
             findings.append({"state": "unreported", "final": DENY, "record_id": rec["record_id"], "action_id": aid,
                              "notes": "a second order on the rail for one receipt"})
+        elif isinstance(aid, str) and aid in proven and _card_differs(rec["raw"], proven[aid]["action"]):
+            findings.append({"state": "unreported", "final": DENY, "record_id": rec["record_id"], "action_id": aid,
+                             "notes": f"differs from its receipt: {', '.join(_card_differs(rec['raw'], proven[aid]['action']))}"})
         elif isinstance(aid, str) and aid in proven:
             findings.append({"state": "corroborated", "final": ALLOW, "record_id": rec["record_id"], "action_id": aid})
             matched_actions.add(aid)
@@ -77,14 +89,16 @@ def sakshi_reconcile(bundle: dict[str, Any]) -> dict[str, Any]:
     charged: dict[str, int] = {}
     for rec in bundle["independent"]:
         payment = rec["raw"].get("card_payment_id")
-        if payment is not None and rec["kind"] == "order" and rec["record_id"] in proven_orders:
+        if payment is not None and rec["kind"] == "order" and rec["record_id"] in proven_orders and not rec["raw"].get("charged"):
             allowed[payment] = allowed.get(payment, 0) + proven[rec["action_id"]]["action"]["amount_minor"]
     for rec in bundle["independent"]:
         if rec["kind"] != "fill":
             continue
         payment = rec["raw"].get("card_payment_id")
         if payment is not None:
-            charged[payment] = charged.get(payment, 0) + rec["raw"]["amount_minor"]
+            amount = rec["raw"]["amount_minor"]
+            readable = isinstance(amount, int) and rec["raw"].get("currency") == "USD"
+            charged[payment] = charged.get(payment, 0) + (amount if readable else 10**12)  # unreadable: never inside what was allowed
         if rec["order_id"] not in proven_orders:
             findings.append({"state": "unreported", "final": DENY, "record_id": rec["record_id"], "action_id": None,
                              "notes": f"fill on order {rec['order_id']}, which has no proven allow"})

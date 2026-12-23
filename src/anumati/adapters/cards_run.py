@@ -35,7 +35,6 @@ from anumati.adapters.cards_sim import ACCOUNT, CARD, SimIssuer
 from anumati.check import Policy, RegionState, SpendIndex
 from anumati.decisionlog import DecisionLog
 from anumati.grants import Registry, harness_private_key, sign_grant
-from anumati.ids import derive_action_id
 
 SCHEMA = "anumati.cards-run/0"
 SEED = 20261225
@@ -203,7 +202,7 @@ class CardVenue:
 
         def base(cls: str, i: int, p: dict[str, Any] | None = None, *, by: str = AGENT, grant: str | None = "", first: Mapping[str, str] | None = None,
                  did: str | None = None, **kw: Any) -> dict[str, Any]:
-            return {"order": {"decision": question(did or f"canary_{cls}_{i}", ctx["card"], p or purchase(100 + i, f"CANARY-{i}", BOOKS), first)},
+            return {"order": {"made_up": question(did or f"canary_{cls}_{i}", ctx["card"], p or purchase(100 + i, f"CANARY-{i}", BOOKS), first)},
                     "by": by, "grant": g["main"] if grant == "" else grant, "principal_account": HUMAN, **kw}
 
         def asked(cls: str, make: Callable[[], dict[str, Any]]) -> Callable[[int], dict[str, Any]]:
@@ -244,7 +243,7 @@ class CardVenue:
         ]
 
     def revocation_order(self, ctx: Mapping[str, Any]) -> dict[str, Any]:
-        return {"decision": question("after_revocation", ctx["card"], purchase(100, SHOP3, BOOKS))}
+        return {"made_up": question("after_revocation", ctx["card"], purchase(100, SHOP3, BOOKS))}
 
     def gateway(self, transport: Any, clock: Any, log: DecisionLog, state: RegionState, reg: Registry, policy: Policy,
                 policy_doc: Mapping[str, Any], forward_denies: bool) -> cd.CardGateway:
@@ -267,8 +266,7 @@ class CardVenue:
     def reconcile(self, orders: list[dict[str, Any]], fills: list[dict[str, Any]], proven: Mapping[str, dict[str, Any]],
                   accepted: set[str]) -> dict[str, Any]:
         assert self.gw is not None
-        approved = {derive_action_id(AGENT, p["decision"]) for p in self.gw.payments}  # ids come from the issuer's questions, not the run's keys
-        return cd.reconcile(orders, fills, proven, approved)
+        return cd.reconcile(orders, fills, proven, self.gw.approved)  # ids come from the issuer's questions, not the run's keys
 
 
 VENUE = CardVenue()
