@@ -1,6 +1,6 @@
 # 0015: Withdrawals on chain, to a destination a human signed for on that chain
 
-Status: **PROPOSED 2026-12-22, for the owner to confirm at the end of M11.** Written and committed, with `expectations/withdraw.json`, before any M11 code. No frozen file, receipt schema, checker or gateway contract changes.
+Status: **DECIDED 2026-12-22 by the owner: confirmed as built for M11.** Written and committed, with `expectations/withdraw.json`, before any M11 code. No frozen file, receipt schema, checker or gateway contract changes.
 
 ## Decision
 
