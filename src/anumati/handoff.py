@@ -32,6 +32,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from anumati.ids import short_client_id
 from anumati.receipt import SCHEMA_ID
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -78,14 +79,22 @@ def export_sakshi(run: dict[str, Any]) -> dict[str, Any]:
         decided.append({"action_id": a["action_id"], "receipt_id": r["receipt_id"], "decision": r["decision"],
                         "reason_code": r["reason_code"], "rail": a["rail"], "venue": a["venue"],
                         "amount_minor": a["amount_minor"], "currency": a["currency"], "decided_at_us": r["decided_at"]["t_us"]})
+    short: dict[str, list[str]] = {}  # venues with short order ids carry the start of the action_id (decision 0017)
+    for r in run["receipts"]:
+        ids = short.setdefault(short_client_id(r["action"]["action_id"]), [])
+        if r["action"]["action_id"] not in ids:
+            ids.append(r["action"]["action_id"])
     independent = []
     for row in run["rail"]:
         rec = row["record"]
+        named = rec.get("client_order_id")
+        if isinstance(named, str) and len(short.get(named, [])) == 1:
+            named = short[named][0]
         independent.append({
             "source": RAIL_SOURCE, "kind": row["kind"],
             "record_id": str(rec.get("id", rec.get("order_id", rec.get("fill_id", "")))),
             # an order names its receipt through the idempotency key / client order id the adapter set to action_id
-            "action_id": rec.get("client_order_id") if row["kind"] == "order" else None,
+            "action_id": named if row["kind"] == "order" else None,
             # a fill names its order, not its receipt
             "order_id": str(rec["order_id"]) if row["kind"] == "fill" and rec.get("order_id") is not None else None,
             "raw": rec,

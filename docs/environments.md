@@ -135,3 +135,24 @@ Checked 2026-12-21 from increase.com/documentation. These pages were read: `api/
 **Not stated in the docs, so open until the first live run:** whether an ACH transfer to an External Account that points at another account in the same sandbox completes like an external one, the starting status of a new transfer, and which transaction category the settlement leg posts under. The simulator's choices are labelled as its own; the first recording settles them.
 
 **What a recorded run claims, and load:** control behaviour in front of a real bank API's sandbox, with simulated money, including a return arriving on an allowed transfer. Nothing about real ACH timing, return rates or production banking. A run creates four transfers and a dozen simulation calls; never a load test.
+
+## Gemini sandbox, crypto spot (M12)
+
+Checked 2026-12-23 from developer.gemini.com: `/get-started/sandbox`, `/authentication/api-key`, `/client-order-id`, `/rate-limit`, `/roles`, `/error-codes`, and under `/trading/rest-api/orders` the pages for creating, cancelling and reading an order, active orders, past orders, past trades and notional volume. Also `gemini.com/fees/api-fee-schedule` and `gemini.com/legal/api-agreement`. The developer pages show no date.
+
+| Fact | As read | Used in |
+|---|---|---|
+| Sandbox host | `https://api.sandbox.gemini.com`; bots simulate the market; new accounts are credited with test balances | `BASE_URL`, the only host `LiveTransport` accepts |
+| Signing | The JSON payload goes in a header, base64, signed with HMAC-SHA384; the HTTP body is empty. A key uses either a time-based nonce (seconds, within 30) or a rising one | `LiveTransport.headers`: seconds that always rise, which suits both |
+| Roles | Trader places and cancels orders and reads trades. Withdrawing needs Fund Manager | owner steps in `docs/crypto.md` |
+| Order types | Limit and stop-limit. The guide says the API does not support market orders, while the field table lists `exchange market`; the adapter refuses it either way | `to_action` |
+| Our id | Must match `[:\-_\.#a-zA-Z0-9]{1,36}`. "Should be unique"; **not found:** whether a repeat is rejected | 32 characters, decision 0017 |
+| Lookup | Order status accepts our id instead of theirs. **Not found:** what comes back when two orders share it | `lookup` accepts one, and stops on more |
+| Fees | Charged in the pair's second currency. Highest published spot rate: `0.600% 1.200%` (maker, taker), schedule dated September 1, 2026. **Not found:** whether the sandbox charges the same | `FEE_BOUND_BPS`; the preflight reads the account's own rates |
+| Pair rules | Read from the sandbox itself on 2026-12-23: BTC/USD tick 0.00000001, minimum 0.00001; ETH/USD tick 0.000001, minimum 0.001; prices in cents | `PAIRS`; the preflight checks BTC/USD again |
+| Records | Open orders, closed orders and trades are separate calls, newest first, at most 500 each | `list_orders`, `list_fills` |
+| Rate limits | 600 private requests a minute, 5 a second recommended | the run waits 1.1 s between requests |
+
+**Terms of use: PARTLY READ.** The API Agreement is dated October 12, 2025, puts the User Agreement above it and does not mention the sandbox. The User Agreement was not read. The owner reads and accepts both before the first live run.
+
+**What a recorded run claims:** that Anumati allowed, denied, receipted, proved and revoked correctly in front of Gemini's sandbox, and that the sandbox's own records show no order without a proven allow. It claims nothing about prices, fills or fees.

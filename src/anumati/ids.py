@@ -39,3 +39,13 @@ def synthetic_action_id(label: str) -> str:
 
 def is_action_id(v: Any) -> bool:
     return isinstance(v, str) and bool(_HEX64.match(v))
+
+
+SHORT_ID_CHARS = 32
+
+
+def short_client_id(action_id: str) -> str:
+    """The part of an ``action_id`` sent to a venue whose order ids are too short for all 64 characters (decision 0017)."""
+    if not is_action_id(action_id):
+        raise ValueError("not an action_id")
+    return action_id[:SHORT_ID_CHARS]

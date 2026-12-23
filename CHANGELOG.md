@@ -6,6 +6,7 @@ Nothing has been released or published yet.
 
 ## [Unreleased]
 
+- M12: crypto spot orders on the Gemini sandbox, offline: fees inside the cap, pairs granted by name, no second send (decisions 0016 and 0017, `make crypto`). The second-line export resolves short order ids and flags a second order for one receipt.
 - M11: on-chain withdrawals, offline: destinations signed for by address and chain, checksums required, 60-second signatures (decision 0015, `make withdraw`).
 - Adapters, ids and receipts refuse a value followed by a newline. Python's `$` had accepted it; no wrong payment was possible.
 - M10: settlement watcher, offline: alerts on USDC that leaves the wallet without a proven allow, through reorganizations and incomplete answers (decision 0014, `make watch`).

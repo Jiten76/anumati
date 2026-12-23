@@ -60,7 +60,10 @@ def sakshi_reconcile(bundle: dict[str, Any]) -> dict[str, Any]:
         if rec["kind"] != "order":
             continue
         aid = rec["action_id"]
-        if isinstance(aid, str) and aid in proven:
+        if isinstance(aid, str) and aid in matched_actions:
+            findings.append({"state": "unreported", "final": DENY, "record_id": rec["record_id"], "action_id": aid,
+                             "notes": "a second order on the rail for one receipt"})
+        elif isinstance(aid, str) and aid in proven:
             findings.append({"state": "corroborated", "final": ALLOW, "record_id": rec["record_id"], "action_id": aid})
             matched_actions.add(aid)
             proven_orders.add(rec["record_id"])
