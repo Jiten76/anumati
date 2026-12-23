@@ -41,6 +41,15 @@ The body is every field below. `receipt_id`, `leaf_hash` and `root_ref` are deri
 | `revocation_watermark_us` | the region's revocation watermark at decision time (decision 0002) |
 | `check_version` | version of the checker that decided |
 
+### Card receipts: schema v2, a draft
+
+Card receipts, and only card receipts, use `"anumati.receipt/2-draft"` (`schema/receipt-v2.json`, decision 0018). The encoding and hashes are the same. The body differs in two places:
+
+- `action` holds exactly `action_id`, `rail` (`card`), `venue`, `amount_minor`, `currency`, `payee` (the merchant id), `merchant_category` (four digits), `merchant_country` (two capital letters), `authorization_kind` (`initial` or `increment`), and, for an increment only, `original_action_id`.
+- `reason_code` may also be `merchant_category_not_allowed`.
+
+A verifier must refuse a card receipt under v1 and any other rail under v2. The body in `tests/test_schema_v2.py` encodes to 1,043 bytes and gives `dee8e2e7238f01d0c166826b20788bb5a6bd76bc8af34d59389ece0b1df6b5ca`. The draft freezes at the M13 sign-off.
+
 ## Known-answer test vector
 
 The body in `tests/vectors.py` encodes to 1,015 bytes and must give:

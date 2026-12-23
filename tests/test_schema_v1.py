@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 from vectors import VECTOR_BODY
 
-from anumati.codes import Decision, Rail, ReasonCode
+from anumati.codes import V1_RAILS, V1_REASONS, Decision
 from anumati.harness import run_all
 from anumati.ids import derive_action_id, synthetic_action_id
 from anumati.receipt import (
@@ -94,8 +94,8 @@ def test_schema_file_agrees_with_the_code() -> None:
     assert list(a["properties"]) == list(ACTION_REQUIRED + ACTION_OPTIONAL)
     assert b["properties"]["decided_at"]["required"] == list(DECIDED_AT_FIELDS)
     assert b["properties"]["decision"]["enum"] == [d.value for d in Decision]
-    assert b["properties"]["reason_code"]["enum"] == [r.value for r in ReasonCode]
-    assert a["properties"]["rail"]["enum"] == [r.value for r in Rail]
+    assert b["properties"]["reason_code"]["enum"] == [r.value for r in V1_REASONS]
+    assert a["properties"]["rail"]["enum"] == [r.value for r in V1_RAILS]
     assert DOC["derived_fields"] == list(DERIVED_FIELDS)
     assert DOC["root_ref"]["required"] == list(ROOT_REF_FIELDS)
 

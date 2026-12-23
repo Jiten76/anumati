@@ -73,6 +73,7 @@ SOURCES: dict[str, tuple[str, str]] = {
     "options": ("build/options/report.json", "make options"),
     "withdraw": ("build/withdraw/report.json", "make withdraw"),
     "crypto": ("build/crypto/report.json", "make crypto"),
+    "cards": ("build/cards/report.json", "make cards"),
     "x402": ("build/x402/report.json", "make x402"),
     "increase": ("build/increase/report.json", "make increase"),
     "economics": ("build/numbers/report.json", "make numbers"),
@@ -80,7 +81,7 @@ SOURCES: dict[str, tuple[str, str]] = {
     "bench-decision": ("build/bench/report-decision.json", "make bench BENCH_ARGS=\"--only latency\""),
     "bench-commit": ("build/bench/report-commit.json", "make bench BENCH_ARGS=\"--only commit\""),
 }
-IN_VERIFY = ("scenarios", "legit", "canary", "attenuation", "tamper", "periods", "witness", "watch", "revocation", "crash", "kalshi", "alpaca", "x402", "increase", "options", "withdraw", "crypto")
+IN_VERIFY = ("scenarios", "legit", "canary", "attenuation", "tamper", "periods", "witness", "watch", "revocation", "crash", "kalshi", "alpaca", "x402", "increase", "options", "withdraw", "crypto", "cards")
 
 # Deterministic fields: a fresh run must reproduce them exactly.
 EXACT: dict[str, tuple[str, ...]] = {
@@ -98,6 +99,7 @@ EXACT: dict[str, tuple[str, ...]] = {
     "options": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
     "withdraw": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
     "crypto": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
+    "cards": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
     "x402": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
     "increase": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
 }
@@ -308,6 +310,8 @@ def render(results: Path) -> str:
                       needs="the owner's testnet wallets and approval", live_kind="testnet"),
         *adapter_rows(r, link, "crypto", "Crypto spot", "exchange", "Gemini sandbox", simulated="SIMULATED exchange, not Gemini",
                       needs="the owner's sandbox account and approval"),
+        *adapter_rows(r, link, "cards", "Card authorization", "issuer", "Increase sandbox cards", simulated="SIMULATED issuer, not Increase",
+                      needs="the owner's sandbox card and approval"),
         *adapter_rows(r, link, "x402", "x402", "chain", "Base Sepolia through the public x402 facilitator",
                       simulated="SIMULATED facilitator and chain, not x402.org or Base Sepolia",
                       needs="the owner's testnet wallet and approval", live_kind="testnet"),

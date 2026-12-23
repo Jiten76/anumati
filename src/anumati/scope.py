@@ -9,7 +9,7 @@ Field rules:
 
 * ``rails``: set subset.
 * Scope lists (instrument classes, sides, venues, assets, payee allowlist,
-  directions, counterparty classes): set subset. A missing list grants nothing.
+  directions, counterparty classes, merchant categories and countries): set subset. A missing list grants nothing.
 * ``market_caps_minor``: the markets an agent may trade in event contracts
   (A6, decision 0005). A child may cap only markets its parent caps, at or
   below the parent's value. Dropping a market narrows; capping a market the

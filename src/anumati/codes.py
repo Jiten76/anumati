@@ -2,6 +2,10 @@
 
 Both enums are closed on purpose: a reason code outside this list is a defect,
 so a receipt carrying one fails validation instead of being read as "other".
+
+Receipt schema v1 is frozen with the values in ``V1_RAILS`` and ``V1_REASONS``. Card
+receipts are v2 (decision 0018) and add one of each: ``card`` and
+``merchant_category_not_allowed``. A v1 receipt carrying either is invalid.
 """
 
 from __future__ import annotations
@@ -40,14 +44,20 @@ class ReasonCode(StrEnum):
     PAYEE_NOT_ALLOWED = "payee_not_allowed"
     OVER_MARKET_CAP = "over_market_cap"
     POLICY_VERSION_MISMATCH = "policy_version_mismatch"
+    MERCHANT_CATEGORY_NOT_ALLOWED = "merchant_category_not_allowed"  # v2, card receipts only
 
 
 class Rail(StrEnum):
-    """The three money-moving boundaries in scope (decision 0001 C2)."""
+    """The money-moving boundaries in scope (decision 0001 C2; card added by decision 0018)."""
 
     ORDER = "order"
     WALLET_SPEND = "wallet_spend"
     ACH = "ach"
+    CARD = "card"  # v2 receipts only
+
+
+V1_RAILS = (Rail.ORDER, Rail.WALLET_SPEND, Rail.ACH)
+V1_REASONS = tuple(r for r in ReasonCode if r is not ReasonCode.MERCHANT_CATEGORY_NOT_ALLOWED)
 
 
 def consistent(decision: Decision, reason: ReasonCode) -> bool:

@@ -1,12 +1,12 @@
-"""``make kalshi``, ``make alpaca``, ``make x402``, ``make increase``, ``make options``, ``make withdraw`` and ``make crypto``: an adapter, offline. No network, no keys.
+"""``make kalshi``, ``make alpaca``, ``make x402``, ``make increase``, ``make options``, ``make withdraw``, ``make crypto`` and ``make cards``: an adapter, offline. No network, no keys.
 
-    PYTHONPATH=src python tools/adapter_check.py kalshi|alpaca|x402|increase|options|withdraw|crypto
+    PYTHONPATH=src python tools/adapter_check.py kalshi|alpaca|x402|increase|options|withdraw|crypto|cards
 
 1. One full run against the venue's simulated exchange (SIMULATED, not the venue) must pass.
 2. That run's recording must replay exactly (Tier A machinery).
 3. The deliberately broken setups must FAIL, each caught by reconciling the
    exchange's own records (or, where the venue says so, by its canaries): a gateway that forwards denies, and an order placed on
-   the account around the gateway. Options, withdrawals and crypto add their own.
+   the account around the gateway. Options, withdrawals, crypto and cards add their own.
 4. Every committed live recording under recordings/<environment>/ must replay:
    same requests byte for byte, identical receipts, every proof verifying, and
    reconciliation recomputed from the recorded exchange records.
@@ -21,13 +21,13 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from anumati.adapters import alpaca_run, gemini_run, increase_run, kalshi_run, options_run, withdraw_run, x402_run
+from anumati.adapters import alpaca_run, cards_run, gemini_run, increase_run, kalshi_run, options_run, withdraw_run, x402_run
 from anumati.adapters.runner import WEAKEN, summary
 from anumati.adapters.runner import run as run_venue
 
 ROOT = Path(__file__).resolve().parents[1]
 VENUES = {"kalshi": kalshi_run.VENUE, "alpaca": alpaca_run.VENUE, "x402": x402_run.VENUE, "increase": increase_run.VENUE,
-          "options": options_run.VENUE, "withdraw": withdraw_run.VENUE, "crypto": gemini_run.VENUE}
+          "options": options_run.VENUE, "withdraw": withdraw_run.VENUE, "crypto": gemini_run.VENUE, "cards": cards_run.VENUE}
 
 
 def main(name: str) -> int:

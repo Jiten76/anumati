@@ -23,7 +23,7 @@ from anumati.canonical import leaf_hash, principal_ref
 from anumati.check import CheckResult, Policy, RegionState, SpendEntry, check, record
 from anumati.grants import Grant, Registry, harness_private_key, sign_grant
 from anumati.ids import synthetic_action_id
-from anumati.receipt import ACTION_OPTIONAL, ACTION_REQUIRED, SCHEMA_ID, seal
+from anumati.receipt import action_fields, schema_for, seal
 from anumati.scope import effective_scope
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -121,11 +121,11 @@ def _receipt_body(action: Mapping[str, Any], result: CheckResult, now_us: int, s
     salt = bytes.fromhex(policy_doc["harness_principal_salt_hex"])
     human = result.chain[0].grantor if result.chain else action["principal_account"]
     return {
-        "schema": SCHEMA_ID,
+        "schema": schema_for(action["rail"]),
         "principal_ref": principal_ref(salt, human),
         "delegation_chain": [g.grant_hash for g in result.chain],
         "scope_evaluated": [effective_scope(g.body) for g in result.chain],
-        "action": {k: action[k] for k in ACTION_REQUIRED + ACTION_OPTIONAL if k in action},
+        "action": {k: action[k] for k in action_fields(action["rail"]) if k in action},
         "decision": result.decision.value,
         "reason_code": result.reason.value,
         "policy_ref": leaf_hash(dict(policy_doc)),

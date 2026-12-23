@@ -46,6 +46,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 DERIVED = ("receipt_id", "leaf_hash", "root_ref")
 SAFE = 2**53 - 1
 HOUR_S = 3600
+RAILS = {"anumati.receipt/1": ("order", "wallet_spend", "ach"), "anumati.receipt/2-draft": ("card",)}
 PERIODS = (HOUR_S, 60, 1)
 GENESIS_PREV = "0" * 64
 
@@ -147,8 +148,11 @@ def _verify(proof: dict[str, Any], key: Ed25519PublicKey, kid: str, context: byt
     ref = receipt["root_ref"]
 
     body = {k: v for k, v in receipt.items() if k not in DERIVED}
-    if body.get("schema") != "anumati.receipt/1":
+    rail = body.get("action", {}).get("rail") if isinstance(body.get("action"), dict) else None
+    if body.get("schema") not in RAILS:
         errs.append("unknown receipt schema")
+    elif rail not in RAILS[body["schema"]]:
+        errs.append(f"rail {rail!r} does not belong to receipt schema {body['schema']}")
     aid = body.get("action", {}).get("action_id") if isinstance(body.get("action"), dict) else None
     if not (isinstance(aid, str) and len(aid) == 64 and all(c in "0123456789abcdef" for c in aid)):
         errs.append("action_id is not 64 lowercase hex")

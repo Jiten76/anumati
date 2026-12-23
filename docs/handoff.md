@@ -7,6 +7,7 @@ Everything below was tested against simulated adapter runs (in-process venues, h
 ## What is frozen
 
 - **Receipt schema v1** (`anumati.receipt/1`), frozen 2026-12-22. The file is `schema/receipt-v1.json`, its SHA-256 is in `schema/receipt-v1.sha256`, and `tests/test_schema_v1.py` fails if either changes or drifts from the code. Any change is v2.
+- **Card receipts use v2,** a draft until the M13 sign-off (decision 0018). An export names the receipt schema its run used. Sakshi, Yukti and Pramana must accept v2 before they can read a card run; nothing changes for the other rails.
 - **One rule changed from the draft:** `action.action_id` must be 64 lowercase hex. It is derived from the agent's principal and its idempotency key (`src/anumati/ids.py`), never chosen by the agent. `check()` refuses any other form before deciding.
 - The proof, hour statement, region root and second root formats are unchanged and frozen with v1.
 
@@ -43,7 +44,7 @@ The run verdict is the worst single state, as in Sakshi.
 **Stand-in:** `src/anumati/second_line.py::sakshi_reconcile`. Tests: `test_sakshi_flags_execution_without_allow` (a gateway that forwards denies gives 27 unreported rail records in a simulated run, verdict DENY), an order placed around the gateway, an edited allow, and an allow the rail never saw.
 
 **Not built:**
-- Field-level `contradicted`, where the rail moved a different amount or side than was allowed. Anumati's own reconciliation does this per rail (`judge` in each adapter). Sakshi needs a field map per rail to do it independently.
+- Field-level `contradicted`, except that a card payment's charges are added up against its proven allows. Elsewhere, where the rail moved a different amount or side than was allowed. Anumati's own reconciliation does this per rail (`judge` in each adapter). Sakshi needs a field map per rail to do it independently.
 - Sakshi's `ReportedAction` and `LogRecord` types are not used. Wiring this in means a new record source (`rail_venue_log`) and an ingest parser in Sakshi.
 
 ## Yukti: does every delegation stay inside its parent?

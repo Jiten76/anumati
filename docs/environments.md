@@ -156,3 +156,21 @@ Checked 2026-12-23 from developer.gemini.com: `/get-started/sandbox`, `/authenti
 **Terms of use: PARTLY READ.** The API Agreement is dated October 12, 2025, puts the User Agreement above it and does not mention the sandbox. The User Agreement was not read. The owner reads and accepts both before the first live run.
 
 **What a recorded run claims:** that Anumati allowed, denied, receipted, proved and revoked correctly in front of Gemini's sandbox, and that the sandbox's own records show no order without a proven allow. It claims nothing about prices, fills or fees.
+
+## Increase sandbox, card authorizations (M13)
+
+Checked 2026-12-23 from increase.com: `/documentation/real-time-decisions`, `/card-authorization-controls`, `/card-payment-lifecycle`, `/webhooks`, `/sandbox`, `/auth.md`, and the published OpenAPI file at `/openapi.json`, which gives the exact field names. The host, keys, rate limits and terms are in the M5 section above.
+
+| Fact | As read | Used in |
+|---|---|---|
+| Time to answer | `card_authorization_requested`: 4 seconds; each question carries `timeout_at`, "the authoritative deadline" | `check_deadline` |
+| No answer | Declined by default. Approving on a timeout can be arranged through Increase's support | decision 0020, rule 8 |
+| The question | `GET /real_time_decisions/{id}`: `settlement_amount`, `merchant_acceptor_id`, `merchant_category_code`, `merchant_country`, `processing_category`, `request_details` | `mapper` |
+| The answer | `POST /real_time_decisions/{id}/action` with `decision` `approve` or `decline`, and a decline `reason` from a fixed list | `approve`, `decline` |
+| An increase | `incremental_authorization` with `original_card_authorization_id`; the amount is the added amount | `first_action` |
+| Finding questions | The page for agents says: "Instead of creating webhook Event Subscriptions, poll `GET /events`". **Not found:** whether a card question is created with no subscription, and how soon its event is listed | `next_question` |
+| Simulated merchant | `POST /simulations/card_authorizations`, `card_increments`, `card_reversals`, `card_settlements`. A settlement with no `pending_transaction_id` is posted with no authorization. **Not found:** whether the first two wait for the answer before replying | the run sends them from a second connection |
+| Settlement | "Settlement does not run authorization controls or send an authorization decision webhook" | `reconcile` adds up charges |
+| Records | `GET /card_payments`: each payment lists its authorization, increases, reversals and settlements; the first two carry `real_time_decision_id` | `issuer_records` |
+
+**What a recorded run claims:** that Anumati approved, declined, receipted, proved and revoked correctly in front of Increase's sandbox, and that the sandbox's own payment records show nothing without a proven allow. It claims nothing about real card networks, merchants or timing.

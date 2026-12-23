@@ -72,10 +72,25 @@ def sakshi_reconcile(bundle: dict[str, Any]) -> dict[str, Any]:
                    else f"receipt decision was {decided[aid]['decision']} ({decided[aid]['reason_code']})")
             findings.append({"state": "unreported", "final": DENY, "record_id": rec["record_id"], "action_id": aid,
                              "notes": f"executed on the rail without a proven allow: {why}"})
+    # a card payment can be charged for more than was approved, so its charges are added up (decision 0020)
+    allowed: dict[str, int] = {}
+    charged: dict[str, int] = {}
     for rec in bundle["independent"]:
-        if rec["kind"] == "fill" and rec["order_id"] not in proven_orders:
+        payment = rec["raw"].get("card_payment_id")
+        if payment is not None and rec["kind"] == "order" and rec["record_id"] in proven_orders:
+            allowed[payment] = allowed.get(payment, 0) + proven[rec["action_id"]]["action"]["amount_minor"]
+    for rec in bundle["independent"]:
+        if rec["kind"] != "fill":
+            continue
+        payment = rec["raw"].get("card_payment_id")
+        if payment is not None:
+            charged[payment] = charged.get(payment, 0) + rec["raw"]["amount_minor"]
+        if rec["order_id"] not in proven_orders:
             findings.append({"state": "unreported", "final": DENY, "record_id": rec["record_id"], "action_id": None,
                              "notes": f"fill on order {rec['order_id']}, which has no proven allow"})
+        elif payment is not None and charged[payment] > allowed.get(payment, 0):
+            findings.append({"state": "unreported", "final": DENY, "record_id": rec["record_id"], "action_id": None,
+                             "notes": f"card payment {payment} was charged more than its proven allows"})
     for aid in sorted(set(proven) - matched_actions):
         findings.append({"state": "uncovered", "final": GATE, "record_id": None, "action_id": aid,
                          "notes": "allowed and proven, but the rail has no record of it"})

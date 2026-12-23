@@ -24,9 +24,13 @@ The order goes from "is this request even well formed for this region" to
     revoked                   or knows one is in effect for some hop
 14. scope_not_granted         rail, venue, instrument, side, asset or ACH direction not granted;
                               or an event-contract order names no market, or a market some hop
-                              does not cap (A6, decision 0005)
-15. payee_not_allowed         wallet spend or ACH to a payee the human did not list
-16. over_notional             this action exceeds the per-action cap
+                              does not cap (A6, decision 0005); or a card increase names no
+                              allowed first authorization at that merchant
+    merchant_category_not_    a card purchase in a category the human did not list
+    allowed                   (decision 0020)
+15. payee_not_allowed         wallet spend, ACH or card payment to a payee the human did not list
+16. over_notional             this action exceeds the per-action cap; for a card, so does the total at
+                              this merchant in the velocity window, or the authorization with its increases
 17. over_market_cap           cumulative exposure in an event market would exceed its cap (event contracts only)
 18. velocity                  too many actions inside a hop's velocity window
 19. ancestor_cap_exhausted /  cumulative spend would exceed an ancestor's / the leaf's notional cap
@@ -78,6 +82,8 @@ class SpendEntry:
     at_us: int
     amount_minor: int
     market: str | None
+    payee: str | None = None  # card only: the merchant
+    hold: str | None = None  # card only: the first authorization's action id (its own, for a first authorization)
 
 
 @dataclass
@@ -113,6 +119,8 @@ class SpendIndex:
         self.spent: dict[str, int] = {}
         self.market_spent: dict[tuple[str, str], int] = {}
         self.times: dict[str, list[int]] = {}
+        self.at_merchant: dict[tuple[str, str], list[tuple[int, int]]] = {}  # card: (time, amount) in time order
+        self.holds: dict[tuple[str, str], tuple[str, int]] = {}  # card: first authorization -> (merchant, total)
 
     def sync(self, ledger: list[SpendEntry]) -> None:
         for e in ledger[self.indexed:]:
@@ -122,11 +130,18 @@ class SpendIndex:
                     k = (g, e.market)
                     self.market_spent[k] = self.market_spent.get(k, 0) + e.amount_minor
                 insort(self.times.setdefault(g, []), e.at_us)
+                if e.payee is not None and e.hold is not None:
+                    insort(self.at_merchant.setdefault((g, e.payee), []), (e.at_us, e.amount_minor))
+                    self.holds[(g, e.hold)] = (e.payee, self.holds.get((g, e.hold), (e.payee, 0))[1] + e.amount_minor)
         self.indexed = len(ledger)
 
     def count_after(self, grant_hash: str, since_us: int) -> int:
         ts = self.times.get(grant_hash, [])
         return len(ts) - bisect_right(ts, since_us)
+
+    def merchant_since(self, grant_hash: str, payee: str, since_us: int) -> int:
+        """Card: what a grant has already allowed at one merchant after ``since_us``."""
+        return sum(a for t, a in self.at_merchant.get((grant_hash, payee), []) if t > since_us)
 
 
 @dataclass(frozen=True)
@@ -143,6 +158,36 @@ class CheckResult:
 
 def _deny(reason: ReasonCode, chain: list[Grant], detail: str) -> CheckResult:
     return CheckResult(Decision.DENY, reason, tuple(chain), detail)
+
+
+def _card_scope(action: Mapping[str, Any], scope: Mapping[str, Any], chain: list[Grant], state: RegionState) -> CheckResult | None:
+    """Decision 0020: category, then merchant, then country, then an increase's first authorization.
+
+    Each list only ever adds permission, so a child whose lists are subsets of its
+    parent's (``scope.widenings``) can never buy what the parent could not.
+    """
+    if action["currency"] not in scope.get("currencies", []):
+        return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, "currency not granted")
+    category = action["merchant_category"]
+    if category not in scope.get("merchant_categories", []):
+        return _deny(ReasonCode.MERCHANT_CATEGORY_NOT_ALLOWED, chain, f"merchant category {category} not granted")
+    if action["payee"] not in scope.get("payee_allowlist", []) and category not in scope.get("any_merchant_categories", []):
+        return _deny(ReasonCode.PAYEE_NOT_ALLOWED, chain, "merchant not on the human-signed list")
+    if action["merchant_country"] not in scope.get("merchant_countries", []):
+        return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, f"merchant country {action['merchant_country']} not granted")
+    if action["authorization_kind"] != "initial":
+        first = state.spend().holds.get((chain[-1].grant_hash, str(action.get("original_action_id"))))
+        if first is None or first[0] != action["payee"]:
+            return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, "no allowed first authorization at this merchant under this grant")
+    return None
+
+
+def spend_entry(action: Mapping[str, Any], chain: tuple[str, ...], at_us: int) -> SpendEntry:
+    """The ledger entry for an allowed action."""
+    if action.get("rail") != Rail.CARD:
+        return SpendEntry(chain=chain, at_us=at_us, amount_minor=action["amount_minor"], market=action.get("market"))
+    return SpendEntry(chain=chain, at_us=at_us, amount_minor=action["amount_minor"], market=None, payee=action["payee"],
+                      hold=action.get("original_action_id", action["action_id"]))
 
 
 def check(action: Mapping[str, Any], now_us: int, state: RegionState, registry: Registry, policy: Policy) -> CheckResult:
@@ -244,12 +289,24 @@ def check(action: Mapping[str, Any], now_us: int, state: RegionState, registry: 
             return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, "ACH direction not granted")
         if action.get("payee_class") not in scope.get("counterparty_classes", []):
             return _deny(ReasonCode.PAYEE_NOT_ALLOWED, chain, "counterparty class not granted")
+    elif rail == Rail.CARD:
+        denied = _card_scope(action, scope, chain, state)
+        if denied is not None:
+            return denied
 
     amount = action["amount_minor"]
     if any(amount > g.body["limits"]["per_action_cap_minor"] for g in chain):
         return _deny(ReasonCode.OVER_NOTIONAL, chain, "over the per-action cap")
 
     spend = state.spend()
+    if rail == Rail.CARD:
+        for g in chain:
+            cap = g.body["limits"]["per_action_cap_minor"]
+            since = now_us - g.body["limits"]["velocity"]["per_seconds"] * 1_000_000
+            if spend.merchant_since(g.grant_hash, action["payee"], since) + amount > cap:
+                return _deny(ReasonCode.OVER_NOTIONAL, chain, "purchases at this merchant add up to more than the per-action cap")
+            if action["authorization_kind"] == "increment" and spend.holds[(g.grant_hash, action["original_action_id"])][1] + amount > cap:
+                return _deny(ReasonCode.OVER_NOTIONAL, chain, "the authorization with its increases is over the per-action cap")
     market = action.get("market") if action.get("instrument_class") == "event_contract" else None  # caps are for event contracts (A6)
     if market is not None:
         for g in chain:
@@ -287,11 +344,4 @@ def record(result: CheckResult, action: Mapping[str, Any], now_us: int, state: R
     if result.allowed:
         for g in result.chain:
             state.nonce_bindings.setdefault(g.body["nonce"], g.grant_hash)
-        state.ledger.append(
-            SpendEntry(
-                chain=tuple(g.grant_hash for g in result.chain),
-                at_us=now_us,
-                amount_minor=action["amount_minor"],
-                market=action.get("market"),
-            )
-        )
+        state.ledger.append(spend_entry(action, tuple(g.grant_hash for g in result.chain), now_us))

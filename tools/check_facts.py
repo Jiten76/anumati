@@ -73,6 +73,12 @@ FACTS: list[dict[str, Any]] = [
      "kind": "page", "source": "https://www.gemini.com/fees/api-fee-schedule", "expect": "1.200%"},
     {"id": "increase-sandbox-host", "doc": "docs/environments.md", "text": "`https://sandbox.increase.com`",
      "kind": "page", "source": "https://increase.com/documentation/sandbox", "expect": "sandbox.increase.com"},
+    {"id": "increase-card-answer-time", "doc": "docs/environments.md", "text": "`card_authorization_requested`: 4 seconds",
+     "kind": "page", "source": "https://increase.com/documentation/real-time-decisions", "expect": "4 seconds"},
+    {"id": "increase-card-poll", "doc": "docs/environments.md", "text": "Instead of creating webhook Event Subscriptions, poll `GET /events`",
+     "kind": "page", "source": "https://increase.com/auth.md", "expect": "Instead of creating webhook Event Subscriptions, poll `GET /events`"},
+    {"id": "increase-card-settlement", "doc": "docs/environments.md", "text": "Settlement does not run authorization controls or send an authorization decision webhook",
+     "kind": "page", "source": "https://increase.com/documentation/card-authorization-controls", "expect": "Settlement does not run authorization controls or send an authorization decision webhook"},
     {"id": "increase-terms-date", "doc": "docs/environments.md", "text": "Last updated: July 22, 2026",
      "kind": "page", "source": "https://increase.com/increase-terms", "expect": "Last updated: July 22, 2026"},
 ]

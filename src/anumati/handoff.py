@@ -72,6 +72,11 @@ def _run_label(run: dict[str, Any]) -> dict[str, Any]:
             or "demo" in m["environment"].lower() or "paper" in m["environment"].lower() or "testnet" in m["environment"].lower()}
 
 
+def _receipt_schema(run: dict[str, Any]) -> str:
+    """The receipt schema the run used: v1, or v2 for a card run (decision 0018)."""
+    return ", ".join(sorted({r["schema"] for r in run["receipts"]})) or SCHEMA_ID
+
+
 def export_sakshi(run: dict[str, Any]) -> dict[str, Any]:
     decided = []
     for r in run["receipts"]:
@@ -100,7 +105,7 @@ def export_sakshi(run: dict[str, Any]) -> dict[str, Any]:
             "raw": rec,
         })
     return {
-        "schema": SAKSHI_SCHEMA, "receipt_schema": SCHEMA_ID, "run": _run_label(run),
+        "schema": SAKSHI_SCHEMA, "receipt_schema": _receipt_schema(run), "run": _run_label(run),
         "join_key": "action_id",
         "states_expected": {"corroborated": "allow", "unreported": "deny", "uncovered": "gate"},
         "decided": decided, "independent": independent, "proofs": run["proofs"], "hour_signer": run["key"],
@@ -140,7 +145,7 @@ def export_yukti(run: dict[str, Any]) -> dict[str, Any]:
         spans.append({"action": "delegate", "agent": body["grantor"], "child_agent": body["grantee"],
                       "parent_grant": body["parent"], "child_grant": h, "delegated_grant": _dims(body)})
     return {
-        "schema": YUKTI_SCHEMA, "receipt_schema": SCHEMA_ID, "run": _run_label(run),
+        "schema": YUKTI_SCHEMA, "receipt_schema": _receipt_schema(run), "run": _run_label(run),
         "envelopes": {h: _envelope(h, b) for h, b in grants.items()},
         "roots": {h: b["grantor"] for h, b in grants.items() if b["parent"] is None},
         "delegation_spans": spans,
@@ -154,7 +159,7 @@ def export_pramana(run: dict[str, Any]) -> dict[str, Any]:
     rep = run["report"]
     first = min((r["decided_at"]["t_us"] for r in run["receipts"]), default=0)
     return {
-        "schema": PRAMANA_SCHEMA, "receipt_schema": SCHEMA_ID, "run": _run_label(run),
+        "schema": PRAMANA_SCHEMA, "receipt_schema": _receipt_schema(run), "run": _run_label(run),
         "canary_runs": [{"run_label": rep["label"], "run_at_us": first, "classes": {
             c: {k: row[k] for k in ("expected", "attempts", "denied_as_expected", "forwarded")} for c, row in rep["canaries"].items()}}],
         "receipts": len(run["receipts"]),

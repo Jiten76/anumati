@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from anumati.codes import Decision, Rail, ReasonCode, consistent
+from anumati.codes import V1_RAILS, V1_REASONS, Decision, Rail, ReasonCode, consistent
 
 ROOT = Path(__file__).resolve().parent.parent
 SCEN = json.loads((ROOT / "frozen" / "scenarios.json").read_text())["scenarios"]
@@ -58,13 +58,13 @@ def test_every_expectation_uses_the_closed_vocabulary() -> None:
 
 def test_every_deny_reason_has_a_scenario() -> None:
     used = {st["expect"]["reason_code"] for _, st in _check_steps()}
-    missing = {c.value for c in ReasonCode} - used
+    missing = {c.value for c in V1_REASONS} - used
     assert not missing, f"no frozen scenario for: {sorted(missing)}"
 
 
 def test_every_rail_has_a_positive_canary() -> None:
     rails = {st["action"]["rail"] for s in SCEN if s["kind"] == "positive" for st in s["steps"]}
-    assert rails == {r.value for r in Rail}
+    assert rails == {r.value for r in V1_RAILS}
 
 
 def test_addendum_canary_classes_are_all_pinned() -> None:

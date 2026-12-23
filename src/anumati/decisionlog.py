@@ -64,7 +64,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from anumati.check import CheckResult, Policy, RegionState, SpendEntry, check
+from anumati.check import CheckResult, Policy, RegionState, check, spend_entry
 from anumati.grants import Registry
 from anumati.receipt import seal, verify_leaf
 
@@ -139,8 +139,7 @@ def apply_receipt(receipt: Mapping[str, Any], state: RegionState, reg: Registry)
         if g is None:
             raise LogCorrupt(f"allowed receipt {receipt['receipt_id']} names grant {h} the registry does not hold")
         state.nonce_bindings.setdefault(g.body["nonce"], h)
-    state.ledger.append(SpendEntry(chain=chain, at_us=receipt["decided_at"]["t_us"],
-                                   amount_minor=action["amount_minor"], market=action.get("market")))
+    state.ledger.append(spend_entry(action, chain, receipt["decided_at"]["t_us"]))
 
 
 # ---------------------------------------------------------------- reading

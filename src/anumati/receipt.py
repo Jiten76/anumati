@@ -16,6 +16,11 @@ Schema ``anumati.receipt/1`` is frozen (milestone M6, 2026-12-22): the field lis
 the closed enums and the encoding below are pinned by ``schema/receipt-v1.json`` and
 its SHA-256 in ``schema/receipt-v1.sha256``; any change is v2. v1 differs from the
 draft ``/0`` in one rule: ``action.action_id`` must be 64 lowercase hex (``anumati.ids``).
+
+Card receipts, and only card receipts, are schema v2 (decision 0018): the same body with
+the merchant's category and country, and the link from an increase to its first
+authorization. The rail decides the schema, and a rail under the wrong one is refused.
+v2 is a draft, ``anumati.receipt/2-draft``, until the M13 sign-off.
 """
 
 from __future__ import annotations
@@ -24,11 +29,14 @@ import re
 from typing import Any
 
 from anumati.canonical import EncodingError, canonical_bytes, leaf_hash
-from anumati.codes import Decision, Rail, ReasonCode, consistent
+from anumati.codes import V1_RAILS, V1_REASONS, Decision, Rail, ReasonCode, consistent
 
 SCHEMA_ID = "anumati.receipt/1"
+SCHEMA_V2 = "anumati.receipt/2-draft"
 
 _HEX64 = re.compile(r"^[0-9a-f]{64}\Z")
+_CATEGORY = re.compile(r"^[0-9]{4}\Z")
+_COUNTRY = re.compile(r"^[A-Z]{2}\Z")
 _REGION = re.compile(r"^r(0[1-9]|1[0-2])\Z")  # r01 .. r12: the twelve simulated regions
 
 BODY_FIELDS = (
@@ -50,8 +58,20 @@ DERIVED_FIELDS = ("receipt_id", "leaf_hash", "root_ref")
 
 ACTION_REQUIRED = ("action_id", "rail", "venue", "amount_minor", "currency")
 ACTION_OPTIONAL = ("instrument_class", "market", "payee", "payee_class", "side", "quantity", "direction")
+CARD_REQUIRED = (*ACTION_REQUIRED, "payee", "merchant_category", "merchant_country", "authorization_kind")
+CARD_OPTIONAL = ("original_action_id",)  # required for an increment, forbidden otherwise
+AUTHORIZATION_KINDS = ("initial", "increment")
 DECIDED_AT_FIELDS = ("t_us", "clock_source", "skew_tolerance_ms")
 ROOT_REF_FIELDS = ("region", "second", "index", "size", "root", "path")  # as written by evidence.py
+
+
+def schema_for(rail: Any) -> str:
+    """The rail decides the schema: card receipts are v2, every other rail stays v1."""
+    return SCHEMA_V2 if rail == Rail.CARD else SCHEMA_ID
+
+
+def action_fields(rail: Any) -> tuple[str, ...]:
+    return CARD_REQUIRED + CARD_OPTIONAL if rail == Rail.CARD else ACTION_REQUIRED + ACTION_OPTIONAL
 
 
 def _is_hex64(v: Any) -> bool:
@@ -76,8 +96,9 @@ def validate_body(body: Any) -> list[str]:
     if missing:
         return problems
 
-    if body["schema"] != SCHEMA_ID:
-        problems.append(f"schema is {body['schema']!r}, expected {SCHEMA_ID!r}")
+    v2 = body["schema"] == SCHEMA_V2
+    if body["schema"] not in (SCHEMA_ID, SCHEMA_V2):
+        problems.append(f"schema is {body['schema']!r}, expected {SCHEMA_ID!r} or {SCHEMA_V2!r}")
     if not _is_hex64(body["principal_ref"]):
         problems.append("principal_ref is not a 64-char lowercase hex hash")
 
@@ -91,7 +112,7 @@ def validate_body(body: Any) -> list[str]:
     elif isinstance(chain, list) and len(scopes) != len(chain):
         problems.append("scope_evaluated must hold one effective scope per hop in delegation_chain")
 
-    problems.extend(_validate_action(body["action"]))
+    problems.extend(_validate_card(body["action"]) if v2 else _validate_action(body["action"]))
 
     try:
         decision = Decision(body["decision"])
@@ -100,6 +121,8 @@ def validate_body(body: Any) -> list[str]:
         decision = None
     try:
         reason = ReasonCode(body["reason_code"])
+        if reason not in V1_REASONS and not v2:
+            raise ValueError
     except ValueError:
         problems.append(f"reason_code {body['reason_code']!r} is not in the closed enum")
         reason = None
@@ -153,7 +176,8 @@ def _validate_action(action: Any) -> list[str]:
     if not _is_hex64(action["action_id"]):
         problems.append("action.action_id is not 64 lowercase hex")
     try:
-        Rail(action["rail"])
+        if Rail(action["rail"]) not in V1_RAILS:
+            raise ValueError
     except ValueError:
         problems.append(f"action.rail {action['rail']!r} is not order, wallet_spend or ach")
     if not _is_int(action["amount_minor"]) or action["amount_minor"] < 0:
@@ -162,6 +186,40 @@ def _validate_action(action: Any) -> list[str]:
         problems.append("action.currency is empty")
     if "quantity" in action and (not _is_int(action["quantity"]) or action["quantity"] < 0):
         problems.append("action.quantity is not a non-negative integer")
+    return problems
+
+
+def _validate_card(action: Any) -> list[str]:
+    """The v2 action: a card authorization or an increase of one (decision 0018)."""
+    if not isinstance(action, dict):
+        return ["action is not an object"]
+    missing = [f for f in CARD_REQUIRED if f not in action]
+    extra = [f for f in action if f not in CARD_REQUIRED + CARD_OPTIONAL]
+    problems = [f"action missing fields: {', '.join(missing)}"] if missing else []
+    if extra:
+        problems.append(f"action has unknown fields: {', '.join(sorted(extra))}")
+    if missing:
+        return problems
+    if not _is_hex64(action["action_id"]):
+        problems.append("action.action_id is not 64 lowercase hex")
+    if action["rail"] != "card":
+        problems.append(f"action.rail {action['rail']!r} is not card, the only v2 rail")
+    if not _is_int(action["amount_minor"]) or action["amount_minor"] < 0:
+        problems.append("action.amount_minor is not a non-negative integer (minor units)")
+    for f in ("venue", "currency", "payee"):
+        if not isinstance(action[f], str) or not action[f]:
+            problems.append(f"action.{f} is empty")
+    if not isinstance(action["merchant_category"], str) or not _CATEGORY.match(action["merchant_category"]):
+        problems.append("action.merchant_category is not four digits")
+    if not isinstance(action["merchant_country"], str) or not _COUNTRY.match(action["merchant_country"]):
+        problems.append("action.merchant_country is not two capital letters")
+    kind = action["authorization_kind"]
+    if kind not in AUTHORIZATION_KINDS:
+        problems.append(f"action.authorization_kind {kind!r} is not initial or increment")
+    elif (kind == "increment") != ("original_action_id" in action):
+        problems.append("action.original_action_id goes with an increment and only with one")
+    if "original_action_id" in action and not _is_hex64(action["original_action_id"]):
+        problems.append("action.original_action_id is not 64 lowercase hex")
     return problems
 
 
