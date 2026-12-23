@@ -1,6 +1,6 @@
 # 0017: Crypto spot orders on the Gemini sandbox: fees inside the cap, short ids, no second send
 
-Status: **PROPOSED 2026-12-23, for the owner to confirm at the end of M12.** Written and committed, with `expectations/crypto.json`, before any M12 code. No frozen file, receipt schema, checker or gateway contract changes: the adapter builds an `order` action the checker already understands.
+Status: **DECIDED 2026-12-23 by the owner, with the M12 sign-off.** Written and committed, with `expectations/crypto.json`, before any M12 code. No frozen file, receipt schema, checker or gateway contract changes: the adapter builds an `order` action the checker already understands.
 
 ## Decision
 

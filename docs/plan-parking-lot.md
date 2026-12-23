@@ -1,6 +1,6 @@
 # Plan: building the parking lot (M7 onward)
 
-Owner request, 2026-12-22: build and validate the parking-lot items (SPEC, "Parking lot"), as long as nothing needs the owner's real money. This is a plan for sign-off, not a record of work done. M7 is built and signed off (decision 0011); M8 is built and signed off (decision 0012); M9 is built offline and signed off (decision 0013); M10 is built offline and signed off (decision 0014); M11 is built offline and signed off (decision 0015); M12 is built offline (decisions 0016 and 0017), awaiting sign-off; nothing after it is.
+Owner request, 2026-12-22: build and validate the parking-lot items (SPEC, "Parking lot"), as long as nothing needs the owner's real money. This is a plan for sign-off, not a record of work done. M7 is built and signed off (decision 0011); M8 is built and signed off (decision 0012); M9 is built offline and signed off (decision 0013); M10 is built offline and signed off (decision 0014); M11 is built offline and signed off (decision 0015); M12 is built offline and signed off (decisions 0016 and 0017); nothing after it is.
 
 Rules carried over:
 - One milestone at a time, with a stop for sign-off after each.
