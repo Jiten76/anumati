@@ -1,8 +1,8 @@
 # 0016: Which exchange's test environment for crypto spot orders
 
-Status: **PROPOSED 2026-12-22, for the owner to choose.** This covers the venue only. The order rules and `expectations/` for M12 are written after the choice and before any code.
+Status: **DECIDED 2026-12-23 by the owner: Gemini sandbox.** This covers the venue only. The order rules are decision 0017.
 
-## Proposal
+## Decision
 
 Use the **Gemini sandbox** (`api.sandbox.gemini.com`). Alpaca crypto paper is the fallback.
 
@@ -39,7 +39,7 @@ Ruled out:
 
 - **The receipt's id does not fit.** An `action_id` is 64 characters and Gemini allows 36. The order would carry the first 32, and reconciliation would refuse to match if two receipts ever shared them.
 - **Gemini recommends unique ids but does not say it enforces them.** The gateway must stop a second send by itself, and a timeout must be looked up, never resent.
-- **The fee comes on top of the order's price.** Whether the cap covers it has to be settled in the expectations.
+- **The fee comes on top of the order's price.** Decision 0017 puts it inside the cap.
 
 ## Open, for the owner
 

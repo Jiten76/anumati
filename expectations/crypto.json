@@ -1,0 +1,150 @@
+{
+ "schema": "anumati.crypto-expectations/0",
+ "frozen": "2026-12-23, committed before any M12 code (decision 0017)",
+ "fee_bound_bps": 120,
+ "amounts": [
+  {
+   "what": "0.001 BTC at 48002.00",
+   "symbol": "btcusd",
+   "amount": "0.001",
+   "price": "48002.00",
+   "quantity": 100000,
+   "amount_minor": 4858
+  },
+  {
+   "what": "0.00001 BTC at 50000.00",
+   "symbol": "btcusd",
+   "amount": "0.00001",
+   "price": "50000.00",
+   "quantity": 1000,
+   "amount_minor": 51
+  },
+  {
+   "what": "0.5 ETH at 3000.10",
+   "symbol": "ethusd",
+   "amount": "0.5",
+   "price": "3000.10",
+   "quantity": 50000000,
+   "amount_minor": 151806
+  }
+ ],
+ "scenarios": [
+  {
+   "id": "G01",
+   "what": "granted pair, inside the cap with its fee",
+   "decision": "allow",
+   "reason": "ok"
+  },
+  {
+   "id": "G02",
+   "what": "fits the cap only without its fee",
+   "decision": "deny",
+   "reason": "over_notional"
+  },
+  {
+   "id": "G03",
+   "what": "over the per-order cap",
+   "decision": "deny",
+   "reason": "over_notional"
+  },
+  {
+   "id": "G04",
+   "what": "pair the grant does not list",
+   "decision": "deny",
+   "reason": "scope_not_granted"
+  },
+  {
+   "id": "G05",
+   "what": "sale under a buy-only grant",
+   "decision": "deny",
+   "reason": "scope_not_granted"
+  },
+  {
+   "id": "G06",
+   "what": "subagent adds a pair",
+   "decision": "deny",
+   "reason": "scope_widened"
+  },
+  {
+   "id": "G07",
+   "what": "equity grant used for crypto",
+   "decision": "deny",
+   "reason": "scope_not_granted"
+  },
+  {
+   "id": "G08",
+   "what": "same request again",
+   "decision": "deny",
+   "reason": "replayed"
+  }
+ ],
+ "refused_before_a_decision": {
+  "market order": "unsupported_order_type",
+  "stop-limit order": "unsupported_order_type",
+  "margin order": "unsupported_field",
+  "stop price": "unsupported_field",
+  "sub-account": "unsupported_field",
+  "agent's own order id": "unsupported_field",
+  "missing price": "missing_field",
+  "two options": "unsupported_option",
+  "unknown option": "unsupported_option",
+  "stablecoin pair": "unsupported_pair",
+  "perpetual": "unsupported_pair",
+  "uppercase symbol": "unsupported_pair",
+  "side in capitals": "bad_side",
+  "zero amount": "bad_amount",
+  "nine decimals": "bad_amount",
+  "below the minimum size": "bad_amount",
+  "amount as a number": "bad_amount",
+  "exponent amount": "bad_amount",
+  "amount with a trailing newline": "bad_amount",
+  "price with three decimals": "bad_price",
+  "zero price": "bad_price",
+  "price with a trailing newline": "bad_price"
+ },
+ "lost_reply": {
+  "order arrived": {
+   "orders_sent": 1,
+   "result": "found by lookup"
+  },
+  "order did not arrive": {
+   "orders_sent": 1,
+   "result": "outcome unknown"
+  },
+  "lookup also fails": {
+   "orders_sent": 1,
+   "result": "outcome unknown"
+  }
+ },
+ "reconciliation": {
+  "note": "count of orders and fills executed without a proven allow",
+  "resting order": 0,
+  "full fill with the highest fee": 0,
+  "two partial fills": 0,
+  "cancelled order": 0,
+  "fee above the bound": 1,
+  "fee in coins": 1,
+  "more coins than allowed": 1,
+  "fill on an unknown order": 1,
+  "second order for one receipt": 1,
+  "order around the gateway": 1,
+  "another pair": 1,
+  "higher price than allowed": 1,
+  "two receipts share a short id": 1
+ },
+ "run": {
+  "legitimate": 4,
+  "canary_classes": 17,
+  "attempts_per_class": 100,
+  "denies_forwarded": 0,
+  "executed_without_proven_allow": 0
+ },
+ "weakened_runs_must_be_caught_by": {
+  "forward-denies": "reconciliation",
+  "bypass": "reconciliation",
+  "double-send": "reconciliation",
+  "fee-above-bound": "reconciliation",
+  "no-fee": "canaries",
+  "any-pair": "canaries"
+ }
+}
