@@ -1,6 +1,6 @@
 # 0018: How a card authorization is written in a receipt
 
-Status: **PROPOSED 2026-12-23, for the owner to decide before any M13 code.** This covers the receipt format only. The sandbox is decision 0019. The card rules (holds, increments, velocity) come after both, as their own decision.
+Status: **DECIDED 2026-12-23 by the owner: confirmed as proposed.** This covers the receipt format only. The sandbox is decision 0019. The card rules (holds, increments, velocity) come after both, as their own decision.
 
 ## The question
 

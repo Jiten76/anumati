@@ -1,0 +1,201 @@
+{
+ "schema": "anumati.cards-expectations/0",
+ "frozen": "2026-12-23, committed before any M13 code (decisions 0018, 0019 and 0020)",
+ "receipt_schema": "anumati.receipt/2-draft",
+ "unchanged": {
+  "receipt_v1_sha256": "76edb80934558dd053a3ce46d3c14b7574fe34f79494be6bd1cca6cd173064b8",
+  "receipt_v1_known_answer": "f505db62180861a54debcd605ffd8066a7f0a219c272a2ff7a38e7fb39e8d3a9",
+  "gateway_contract_sha256": "20b8df23a35a4560a5a2548154c72ec1499596d93451a28e32d8efe83c9e2848"
+ },
+ "scenarios": [
+  {
+   "id": "C01",
+   "what": "named merchant in a granted category",
+   "decision": "allow",
+   "reason": "ok"
+  },
+  {
+   "id": "C02",
+   "what": "unnamed merchant in an any-merchant category",
+   "decision": "allow",
+   "reason": "ok"
+  },
+  {
+   "id": "C03",
+   "what": "category not granted",
+   "decision": "deny",
+   "reason": "merchant_category_not_allowed"
+  },
+  {
+   "id": "C04",
+   "what": "named merchant, category not granted",
+   "decision": "deny",
+   "reason": "merchant_category_not_allowed"
+  },
+  {
+   "id": "C05",
+   "what": "unnamed merchant in a category that needs a name",
+   "decision": "deny",
+   "reason": "payee_not_allowed"
+  },
+  {
+   "id": "C06",
+   "what": "country not granted",
+   "decision": "deny",
+   "reason": "scope_not_granted"
+  },
+  {
+   "id": "C07",
+   "what": "over the per-purchase cap",
+   "decision": "deny",
+   "reason": "over_notional"
+  },
+  {
+   "id": "C08",
+   "what": "second purchase at one merchant takes the total over the cap",
+   "decision": "deny",
+   "reason": "over_notional"
+  },
+  {
+   "id": "C09",
+   "what": "same two amounts at two merchants",
+   "decision": "allow",
+   "reason": "ok"
+  },
+  {
+   "id": "C10",
+   "what": "same two amounts at one merchant, a full window apart",
+   "decision": "allow",
+   "reason": "ok"
+  },
+  {
+   "id": "C11",
+   "what": "increase inside the cap",
+   "decision": "allow",
+   "reason": "ok"
+  },
+  {
+   "id": "C12",
+   "what": "increase takes the authorization over the cap, a full window later",
+   "decision": "deny",
+   "reason": "over_notional"
+  },
+  {
+   "id": "C13",
+   "what": "increase of an authorization that was never allowed",
+   "decision": "deny",
+   "reason": "scope_not_granted"
+  },
+  {
+   "id": "C14",
+   "what": "increase at another merchant than the first",
+   "decision": "deny",
+   "reason": "scope_not_granted"
+  },
+  {
+   "id": "C15",
+   "what": "same question again",
+   "decision": "deny",
+   "reason": "replayed"
+  },
+  {
+   "id": "C16",
+   "what": "subagent adds a category",
+   "decision": "deny",
+   "reason": "scope_widened"
+  },
+  {
+   "id": "C17",
+   "what": "subagent opens a named-merchant category to any merchant",
+   "decision": "deny",
+   "reason": "scope_widened"
+  },
+  {
+   "id": "C18",
+   "what": "order grant used for a card",
+   "decision": "deny",
+   "reason": "scope_not_granted"
+  }
+ ],
+ "declined_before_a_decision": {
+  "zero amount": "bad_amount",
+  "negative amount": "bad_amount",
+  "amount as text": "bad_amount",
+  "amount as true": "bad_amount",
+  "euros": "unsupported_currency",
+  "three-digit category": "bad_category",
+  "category with a trailing newline": "bad_category",
+  "lowercase country": "bad_country",
+  "missing merchant id": "bad_merchant",
+  "blank merchant id": "bad_merchant",
+  "merchant id with a trailing space": "bad_merchant",
+  "refund": "unsupported_kind",
+  "cash": "unsupported_kind",
+  "cash-like": "unsupported_kind",
+  "fuel pump": "unsupported_kind",
+  "account funding": "unsupported_kind",
+  "balance inquiry": "unsupported_kind",
+  "increase without a first authorization": "unsupported_kind",
+  "another card": "unknown_card",
+  "already answered": "not_pending",
+  "under half a second left": "too_late"
+ },
+ "lost_reply": {
+  "approval arrived": {
+   "answers_sent": 1,
+   "result": "found by lookup"
+  },
+  "approval did not arrive": {
+   "answers_sent": 1,
+   "result": "outcome unknown"
+  },
+  "lookup also fails": {
+   "answers_sent": 1,
+   "result": "outcome unknown"
+  },
+  "decline did not arrive": {
+   "answers_sent": 1,
+   "result": "left to time out"
+  },
+  "question delivered twice": {
+   "answers_sent": 1,
+   "result": "second not answered"
+  }
+ },
+ "reconciliation": {
+  "note": "count of authorizations, increases and settlements executed without a proven allow",
+  "pending purchase": 0,
+  "settled in full": 0,
+  "settled in two parts": 0,
+  "settled below the hold": 0,
+  "reversed": 0,
+  "increase, then settled in full": 0,
+  "declined": 0,
+  "refund": 0,
+  "settled above the approved total": 1,
+  "settlement with no authorization": 1,
+  "charged in one message with no question": 1,
+  "approval that names no question": 1,
+  "approved although denied": 1,
+  "higher amount than the receipt": 1,
+  "another merchant": 1,
+  "another category": 1,
+  "increase nobody approved": 1
+ },
+ "run": {
+  "legitimate": 4,
+  "canary_classes": 20,
+  "attempts_per_class": 100,
+  "denies_approved": 0,
+  "executed_without_proven_allow": 0
+ },
+ "weakened_runs_must_be_caught_by": {
+  "forward-denies": "reconciliation",
+  "bypass": "reconciliation",
+  "forced-charge": "reconciliation",
+  "overcharge": "reconciliation",
+  "any-category": "canaries",
+  "no-split-check": "canaries",
+  "increase-as-purchase": "canaries"
+ }
+}

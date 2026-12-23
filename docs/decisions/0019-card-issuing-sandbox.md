@@ -1,8 +1,8 @@
 # 0019: Which card-issuing sandbox
 
-Status: **PROPOSED 2026-12-23, for the owner to decide before any M13 code.** This covers the venue only. The receipt format is decision 0018.
+Status: **DECIDED 2026-12-23 by the owner: confirmed as proposed.** This covers the venue only. The receipt format is decision 0018.
 
-## Decision proposed
+## Decision
 
 Use the **Increase sandbox** (`sandbox.increase.com`), the bank sandbox chosen for ACH in M5. Lithic is the fallback.
 
