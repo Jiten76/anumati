@@ -1,0 +1,214 @@
+{
+  "schema": "anumati.review-run/0",
+  "label": "SIMULATED regions, synthetic people and agents, throwaway keys, one laptop",
+  "expectations": "dffcb0ec5e8894e9e6976e9350b35adaabbceaef86383c17ad0c3f6b5825f030",
+  "keys": "in the signers' memory",
+  "cases": [
+    {
+      "id": "P01",
+      "what": "the grant list",
+      "as_expected": true
+    },
+    {
+      "id": "P02",
+      "what": "a grant's own page",
+      "as_expected": true
+    },
+    {
+      "id": "P03",
+      "what": "the receipts of a run",
+      "as_expected": true
+    },
+    {
+      "id": "P04",
+      "what": "a receipt edited after it was signed, and one with no proof",
+      "as_expected": true
+    },
+    {
+      "id": "P05",
+      "what": "second-line verdicts",
+      "as_expected": true
+    },
+    {
+      "id": "P06",
+      "what": "a run that cannot be exported",
+      "as_expected": true
+    },
+    {
+      "id": "P07",
+      "what": "a request holding markup, invisible and direction-changing characters",
+      "as_expected": true
+    },
+    {
+      "id": "P08",
+      "what": "approve with the right PIN",
+      "as_expected": true
+    },
+    {
+      "id": "P09",
+      "what": "approve with a wrong PIN, or none",
+      "as_expected": true
+    },
+    {
+      "id": "P10",
+      "what": "five wrong PINs in a row",
+      "as_expected": true
+    },
+    {
+      "id": "P11",
+      "what": "the request file is replaced after it was shown",
+      "as_expected": true
+    },
+    {
+      "id": "P12",
+      "what": "a grant from another person, an onward grant, a malformed one, an expired one, a reused nonce",
+      "as_expected": true
+    },
+    {
+      "id": "P13",
+      "what": "approve twice",
+      "as_expected": true
+    },
+    {
+      "id": "P14",
+      "what": "reject, then approve",
+      "as_expected": true
+    },
+    {
+      "id": "P15",
+      "what": "approve while the signer is down",
+      "as_expected": true
+    },
+    {
+      "id": "P16",
+      "what": "20 revocations from the page",
+      "as_expected": true
+    },
+    {
+      "id": "P17",
+      "what": "actions tried in every region from a revocation's effective time on",
+      "as_expected": true
+    },
+    {
+      "id": "P18",
+      "what": "revoke a grant that an agent has passed on",
+      "as_expected": true
+    },
+    {
+      "id": "P19",
+      "what": "one region cut off",
+      "as_expected": true
+    },
+    {
+      "id": "P20",
+      "what": "revoke while the revocation signer is down",
+      "as_expected": true
+    },
+    {
+      "id": "P21",
+      "what": "revoke twice",
+      "as_expected": true
+    },
+    {
+      "id": "P22",
+      "what": "any page without a session",
+      "as_expected": true
+    },
+    {
+      "id": "P23",
+      "what": "the opening link used a second time",
+      "as_expected": true
+    },
+    {
+      "id": "P24",
+      "what": "another host name in the request",
+      "as_expected": true
+    },
+    {
+      "id": "P25",
+      "what": "a form sent from another site, or with no origin",
+      "as_expected": true
+    },
+    {
+      "id": "P26",
+      "what": "a form without the page's own token",
+      "as_expected": true
+    },
+    {
+      "id": "P27",
+      "what": "every GET address, approve and revoke included",
+      "as_expected": true
+    },
+    {
+      "id": "P28",
+      "what": "where it listens",
+      "as_expected": true
+    },
+    {
+      "id": "P29",
+      "what": "headers and contents of every page",
+      "as_expected": true
+    }
+  ],
+  "broken": [
+    {
+      "id": "B1",
+      "what": "approval signs whatever the request file holds now",
+      "caught": true
+    },
+    {
+      "id": "B2",
+      "what": "the agent's text is put in the page as it is",
+      "caught": true
+    },
+    {
+      "id": "B3",
+      "what": "forms are accepted from anywhere",
+      "caught": true
+    },
+    {
+      "id": "B4",
+      "what": "the page says revoked without waiting for the regions",
+      "caught": true
+    },
+    {
+      "id": "B5",
+      "what": "the signer does not ask for the PIN",
+      "caught": true
+    },
+    {
+      "id": "B6",
+      "what": "receipts are marked proven without a check",
+      "caught": true
+    }
+  ],
+  "pass": true,
+  "timing": {
+    "revocations": 20,
+    "to_all_regions_ms": {
+      "p50": 497.9,
+      "p90": 863.1,
+      "max": 980.0
+    },
+    "from_click_to_answer_ms": {
+      "p50": 510.2,
+      "max": 996.0
+    },
+    "slo_ms": 2000,
+    "tried_after_effective": 1440,
+    "allowed_after_effective": 0,
+    "allowed_just_before": 240
+  },
+  "decisions": 1764,
+  "answers_checked": 508,
+  "hardware": {
+    "machine": "arm64",
+    "system": "Darwin",
+    "load_average_at_end": [
+      12.12,
+      25.8,
+      18.37
+    ]
+  },
+  "seconds": 37.3
+}

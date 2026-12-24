@@ -163,36 +163,36 @@
     "about": "one caller, one signature at a time, same laptop",
     "through_the_signer": {
       "signatures": 300,
-      "per_s": 2533,
-      "ms_p50": 0.386,
-      "ms_p99": 0.606
+      "per_s": 3400,
+      "ms_p50": 0.282,
+      "ms_p99": 0.619
     },
     "through_the_signer_with_journal_flush": {
       "signatures": 300,
-      "per_s": 214,
-      "ms_p50": 3.075,
-      "ms_p99": 15.136
+      "per_s": 149,
+      "ms_p50": 6.395,
+      "ms_p99": 16.19
     },
     "harness_key_in_process": {
       "signatures": 300,
-      "per_s": 26720,
-      "ms_p50": 0.037,
-      "ms_p99": 0.039
+      "per_s": 16200,
+      "ms_p50": 0.036,
+      "ms_p99": 0.148
     }
   },
   "public_keys": {
-    "human": "514305c086abe88216de6abeb19c59f13b666d413f50d0e48a9b43f6e69fcab3",
-    "evidence": "d0ac2c898be80e0efcb8f086fd05094a81e3579d32deb1cdad0cebcbc1fc98e0",
-    "revoker": "7eace722e6816d9f1f91a5b65f03c698a20f355857fb28a3ba248b5ef4ae613b"
+    "human": "197ac56e10711aaf24b2b0c57a4cd6f9d8f2d6575cab1844a8c9ce723c4cf22b",
+    "evidence": "ab0caa39b1f9e31a50289be3cc5cbd51345fb46fdaabed33a0db31ce8afb4dd0",
+    "revoker": "ede45a96dc19ad8b89cbf9e5d3b660be0d93c8298d24310e73fd3d95bc9e5a28"
   },
   "hardware": {
     "machine": "arm64",
     "system": "Darwin",
     "load_average_at_end": [
-      32.9,
-      53.59,
-      33.39
+      6.99,
+      30.37,
+      30.03
     ]
   },
-  "seconds": 8.2
+  "seconds": 7.8
 }
