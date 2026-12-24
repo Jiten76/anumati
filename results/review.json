@@ -186,13 +186,13 @@
   "timing": {
     "revocations": 20,
     "to_all_regions_ms": {
-      "p50": 497.9,
-      "p90": 863.1,
-      "max": 980.0
+      "p50": 504.4,
+      "p90": 877.3,
+      "max": 932.8
     },
     "from_click_to_answer_ms": {
-      "p50": 510.2,
-      "max": 996.0
+      "p50": 516.6,
+      "max": 944.0
     },
     "slo_ms": 2000,
     "tried_after_effective": 1440,
@@ -205,10 +205,10 @@
     "machine": "arm64",
     "system": "Darwin",
     "load_average_at_end": [
-      12.12,
-      25.8,
-      18.37
+      12.36,
+      32.86,
+      25.61
     ]
   },
-  "seconds": 37.3
+  "seconds": 37.5
 }

@@ -1,14 +1,14 @@
 {
   "schema": "anumati.tamper-report/0",
-  "mutations": 1445496,
-  "rejected_unreadable": 464996,
-  "rejected_verify": 980500,
+  "mutations": 2262152,
+  "rejected_unreadable": 730151,
+  "rejected_verify": 1532001,
   "unchanged_parse": 0,
   "survived": 0,
   "survivors": [],
   "unchanged": [],
-  "proofs": 51,
-  "bytes": 180687,
-  "seconds": 75.3,
+  "proofs": 80,
+  "bytes": 282769,
+  "seconds": 154.4,
   "target": 1000000
 }

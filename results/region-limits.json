@@ -1,0 +1,162 @@
+{
+ "label": "SIMULATED regions, synthetic people and agents, one laptop",
+ "seed": 20261224,
+ "regions": 12,
+ "families": 20000,
+ "measures": {
+  "over_the_total_limit": 0,
+  "over_the_payment_count_in_any_window": 0,
+  "over_a_market_limit": 0,
+  "over_a_merchant_total_in_any_window": 0,
+  "allowed_under_a_grant_whose_shares_exceed_its_limit": 0,
+  "denied_though_every_part_had_room": 0,
+  "limits_reached_exactly_at_least_once": [
+   "total",
+   "payment count",
+   "market",
+   "merchant"
+  ]
+ },
+ "stats": {
+  "actions": 541840,
+  "allow": 91512,
+  "deny_ancestor_cap_exhausted": 2998,
+  "deny_over_market_cap": 9552,
+  "deny_over_notional": 18526,
+  "deny_region_share_exhausted": 399475,
+  "deny_scope_widened": 1585,
+  "deny_velocity": 18192,
+  "exact_market": 785,
+  "exact_merchant": 617,
+  "exact_payment count": 1440,
+  "exact_total": 2642,
+  "families": 20000,
+  "hops_1": 6670,
+  "hops_2": 6767,
+  "hops_3": 6563,
+  "increases": 6124,
+  "kind_card": 6733,
+  "kind_equity": 6622,
+  "kind_event": 6645,
+  "shares_negative": 1343,
+  "shares_over": 1643,
+  "spent_out": 15420,
+  "twins": 5227
+ },
+ "cards": [
+  {
+   "id": "R01",
+   "what": "per-purchase cap 100.00, two regions with half the shares each, 50.00 at one merchant in each region",
+   "got": [
+    "allow ok",
+    "allow ok"
+   ],
+   "as_expected": true
+  },
+  {
+   "id": "R02",
+   "what": "after R01, 0.01 more at the same merchant in either region, inside the window",
+   "got": [
+    "deny region_share_exhausted",
+    "deny region_share_exhausted"
+   ],
+   "as_expected": true
+  },
+  {
+   "id": "R03",
+   "what": "after R01, 50.00 at another merchant in either region",
+   "got": [
+    "allow ok",
+    "allow ok"
+   ],
+   "as_expected": true
+  },
+  {
+   "id": "R04",
+   "what": "the same grant with every share in one region, 100.00 at one merchant",
+   "got": [
+    "allow ok"
+   ],
+   "as_expected": true
+  }
+ ],
+ "broken": [
+  {
+   "id": "R-B1",
+   "what": "the checker as it was at milestone 15",
+   "families": 2000,
+   "exceeded": {
+    "total": 1247,
+    "payment count": 21674,
+    "market": 3199,
+    "merchant": 892
+   },
+   "caught": true
+  },
+  {
+   "id": "R-B2",
+   "what": "shares are not added up",
+   "families": 2000,
+   "exceeded": {
+    "total": 112
+   },
+   "caught": true
+  },
+  {
+   "id": "R-B3",
+   "what": "a region's part is rounded up",
+   "families": 2000,
+   "exceeded": {
+    "payment count": 5366,
+    "market": 208,
+    "merchant": 61
+   },
+   "caught": true
+  },
+  {
+   "id": "R-B4",
+   "what": "a negative share is accepted",
+   "families": 2000,
+   "exceeded": {
+    "total": 287,
+    "payment count": 123,
+    "market": 65,
+    "merchant": 75
+   },
+   "caught": true
+  },
+  {
+   "id": "R-B5",
+   "what": "only the agent's own grant is split, not the ones above it",
+   "families": 2000,
+   "exceeded": {
+    "payment count": 359,
+    "market": 299,
+    "merchant": 67
+   },
+   "caught": true
+  },
+  {
+   "id": "R-B6",
+   "what": "merchant totals are not split",
+   "families": 2000,
+   "exceeded": {
+    "merchant": 256
+   },
+   "caught": true
+  },
+  {
+   "id": "R-B7",
+   "what": "market and merchant limits are split in the human's grant only (not in the frozen list: added after a review)",
+   "families": 2000,
+   "exceeded": {
+    "market": 262,
+    "merchant": 32
+   },
+   "caught": true
+  }
+ ],
+ "pass": true,
+ "problems": [],
+ "seconds": 23.7
+}

@@ -51,9 +51,9 @@
   "revocations": 2755,
   "schema": "anumati.legit-report/0",
   "seconds": {
-    "decide": 25.73,
-    "generate": 8.58,
-    "proofs": 17.69
+    "decide": 45.03,
+    "generate": 13.66,
+    "proofs": 26.5
   },
   "seed": 2026,
   "weaken": null
