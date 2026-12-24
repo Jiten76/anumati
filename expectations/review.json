@@ -1,0 +1,202 @@
+{
+ "schema": "anumati.review-expectations/0",
+ "frozen": "2026-12-24, committed before any M15 code (decision 0022)",
+ "label": "SIMULATED regions, synthetic people and agents, throwaway keys, one laptop",
+ "unchanged": {
+  "receipt_v1_sha256": "76edb80934558dd053a3ce46d3c14b7574fe34f79494be6bd1cca6cd173064b8",
+  "receipt_v2_sha256": "bb2bd198d7356232476a42e9ca65a5a0bf1153197db7f748c8a714adcc529374",
+  "gateway_contract_sha256": "20b8df23a35a4560a5a2548154c72ec1499596d93451a28e32d8efe83c9e2848"
+ },
+ "numbers": {
+  "regions": 12,
+  "revocations_timed": 20,
+  "slo_ms": 2000,
+  "every_one_inside_slo": true,
+  "wrong_pins_before_stop": 5
+ },
+ "reading": [
+  {
+   "id": "P01",
+   "what": "the grant list",
+   "expect": "every signed grant is listed as active, not yet valid, expired, revoked, or stopped because a grant above it was revoked"
+  },
+  {
+   "id": "P02",
+   "what": "a grant's own page",
+   "expect": "every value in the signed statement appears on it"
+  },
+  {
+   "id": "P03",
+   "what": "the receipts of a run",
+   "expect": "as many as the run holds, each marked proven exactly when the standalone verifier accepts its proof"
+  },
+  {
+   "id": "P04",
+   "what": "a receipt edited after it was signed, and one with no proof",
+   "expect": "marked not proven"
+  },
+  {
+   "id": "P05",
+   "what": "second-line verdicts",
+   "expect": "the same as running the stand-ins on the export; a run where money moved without an allow is shown as a violation"
+  },
+  {
+   "id": "P06",
+   "what": "a run that cannot be exported",
+   "expect": "no verdict, never a clean one"
+  },
+  {
+   "id": "P07",
+   "what": "a request holding markup, invisible and direction-changing characters",
+   "expect": "shown as text, with those characters spelled out"
+  }
+ ],
+ "approving": [
+  {
+   "id": "P08",
+   "what": "approve with the right PIN",
+   "expect": "the existing check of a grant's signature accepts it, and all 12 regions allow an action under it"
+  },
+  {
+   "id": "P09",
+   "what": "approve with a wrong PIN, or none",
+   "expect": "nothing signed, and the page says so"
+  },
+  {
+   "id": "P10",
+   "what": "five wrong PINs in a row",
+   "expect": "the signer stops; the right PIN then gets nothing"
+  },
+  {
+   "id": "P11",
+   "what": "the request file is replaced after it was shown",
+   "expect": "nothing signed for either version until the new one is shown"
+  },
+  {
+   "id": "P12",
+   "what": "a grant from another person, an onward grant, a malformed one, an expired one, a reused nonce",
+   "expect": "no approve button, and asking anyway signs nothing"
+  },
+  {
+   "id": "P13",
+   "what": "approve twice",
+   "expect": "one grant, one signature"
+  },
+  {
+   "id": "P14",
+   "what": "reject, then approve",
+   "expect": "nothing signed"
+  },
+  {
+   "id": "P15",
+   "what": "approve while the signer is down",
+   "expect": "nothing signed, and the page says so"
+  }
+ ],
+ "revoking": [
+  {
+   "id": "P16",
+   "what": "20 revocations from the page",
+   "expect": "each applied in all 12 regions within 2,000 ms of being issued"
+  },
+  {
+   "id": "P17",
+   "what": "actions tried in every region from a revocation's effective time on",
+   "expect": "0 allowed"
+  },
+  {
+   "id": "P18",
+   "what": "revoke a grant that an agent has passed on",
+   "expect": "the onward grant is denied in all 12 regions and shown as stopped"
+  },
+  {
+   "id": "P19",
+   "what": "one region cut off",
+   "expect": "the page names it as not confirmed, does not say revoked everywhere, and that region denies"
+  },
+  {
+   "id": "P20",
+   "what": "revoke while the revocation signer is down",
+   "expect": "the page says the grant is still active; the regions soon deny everything"
+  },
+  {
+   "id": "P21",
+   "what": "revoke twice",
+   "expect": "one revocation record"
+  }
+ ],
+ "who_may_ask": [
+  {
+   "id": "P22",
+   "what": "any page without a session",
+   "expect": "refused"
+  },
+  {
+   "id": "P23",
+   "what": "the opening link used a second time",
+   "expect": "refused"
+  },
+  {
+   "id": "P24",
+   "what": "another host name in the request",
+   "expect": "refused"
+  },
+  {
+   "id": "P25",
+   "what": "a form sent from another site, or with no origin",
+   "expect": "refused, nothing changed"
+  },
+  {
+   "id": "P26",
+   "what": "a form without the page's own token",
+   "expect": "refused, nothing changed"
+  },
+  {
+   "id": "P27",
+   "what": "every GET address, approve and revoke included",
+   "expect": "changes nothing"
+  },
+  {
+   "id": "P28",
+   "what": "where it listens",
+   "expect": "127.0.0.1 only"
+  },
+  {
+   "id": "P29",
+   "what": "headers and contents of every page",
+   "expect": "scripts and framing forbidden, nothing loaded from elsewhere, no PIN and no opening link in any page, log or record"
+  }
+ ],
+ "broken_setups": [
+  {
+   "id": "B1",
+   "what": "approval signs whatever the request file holds now",
+   "caught_by": "P11"
+  },
+  {
+   "id": "B2",
+   "what": "the agent's text is put in the page as it is",
+   "caught_by": "P07"
+  },
+  {
+   "id": "B3",
+   "what": "forms are accepted from anywhere",
+   "caught_by": "P25"
+  },
+  {
+   "id": "B4",
+   "what": "the page says revoked without waiting for the regions",
+   "caught_by": "P19"
+  },
+  {
+   "id": "B5",
+   "what": "the signer does not ask for the PIN",
+   "caught_by": "P09"
+  },
+  {
+   "id": "B6",
+   "what": "receipts are marked proven without a check",
+   "caught_by": "P04"
+  }
+ ]
+}
