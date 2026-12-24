@@ -1,6 +1,6 @@
 {
   "schema": "anumati.frozen-scenarios/1",
-  "about": "Frozen expected outcomes (SPEC Part F, decisions 0001 and 0002). Written before the checker. Sealed by frozen/instruments.lock and a signed freeze tag. All principals, accounts, venues, markets and payees are synthetic. Revision 2 (decision 0003) fixes input slips in F6, F6b, F6c, F21 and F26 and adds P4; no expected outcome changed. Revision 3 (decision 0004) adds F27 to F35, one per deny rule that no earlier scenario pinned; no earlier scenario changed. Revision 4 (decision 0005) adds F36 to F38 and P5: an event-contract order must name a market that every hop's grant caps; no earlier scenario changed. Revision 5 (decision 0005, allowlist rule) supersedes revision 4 before any signature: F38 now expects scope_widened, and P6 (dropping a market narrows) and P7 (market caps apply only to event contracts) are added.",
+  "about": "Frozen expected outcomes (SPEC Part F, decisions 0001 and 0002). Written before the checker. Sealed by frozen/instruments.lock and a signed freeze tag. All principals, accounts, venues, markets and payees are synthetic. Revision 2 (decision 0003) fixes input slips in F6, F6b, F6c, F21 and F26 and adds P4; no expected outcome changed. Revision 3 (decision 0004) adds F27 to F35, one per deny rule that no earlier scenario pinned; no earlier scenario changed. Revision 4 (decision 0005) adds F36 to F38 and P5: an event-contract order must name a market that every hop's grant caps; no earlier scenario changed. Revision 5 (decision 0005, allowlist rule) supersedes revision 4 before any signature: F38 now expects scope_widened, and P6 (dropping a market narrows) and P7 (market caps apply only to event contracts) are added. Revision 6 (decisions 0023 and 0024) adds F39 to F45, P8 and P9: a grant's limits hold across all regions together; no earlier scenario changed.",
   "scenarios": [
     {
       "id": "F1",
@@ -3270,6 +3270,1001 @@
       "note": "Revision 5: the subagent's grant caps MKT-B, which the human's grant does not cap. Under the allowlist rule (decision 0005) that hop widens, so the chain is denied scope_widened before any market check."
     },
     {
+      "id": "F39",
+      "kind": "check",
+      "title": "Region shares that add up to more than the grant's limit",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "agent:bot1",
+          "parent": null,
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "us_equity"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 500000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 500000,
+            "r02": 500000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "region_share_exhausted"
+          }
+        },
+        {
+          "region": "r02",
+          "at": "2026-12-20T15:00:02.000Z",
+          "action": {
+            "action_id": "a2",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:02.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "region_share_exhausted"
+          }
+        }
+      ],
+      "region_state": {
+        "partitioned": true
+      },
+      "note": "Each share is within the limit, but together they are twice it. Every action is denied from the first one on."
+    },
+    {
+      "id": "F40",
+      "kind": "check",
+      "title": "Payment count split across two regions, rounded down",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "agent:bot1",
+          "parent": null,
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "us_equity"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 500000,
+            "velocity": {
+              "max_actions": 5,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 250000,
+            "r02": 250000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "allow",
+            "reason_code": "ok"
+          }
+        },
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:02.000Z",
+          "action": {
+            "action_id": "a2",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:02.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "allow",
+            "reason_code": "ok"
+          }
+        },
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:03.000Z",
+          "action": {
+            "action_id": "a3",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:03.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "region_share_exhausted"
+          }
+        },
+        {
+          "region": "r02",
+          "at": "2026-12-20T15:00:04.000Z",
+          "action": {
+            "action_id": "a4",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:04.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "allow",
+            "reason_code": "ok"
+          }
+        },
+        {
+          "region": "r02",
+          "at": "2026-12-20T15:00:05.000Z",
+          "action": {
+            "action_id": "a5",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:05.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "allow",
+            "reason_code": "ok"
+          }
+        },
+        {
+          "region": "r02",
+          "at": "2026-12-20T15:00:06.000Z",
+          "action": {
+            "action_id": "a6",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:06.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "region_share_exhausted"
+          }
+        }
+      ],
+      "region_state": {
+        "partitioned": true
+      },
+      "note": "Half of 5 payments an hour is 2 in each region. The fifth is not usable; it is never given to both."
+    },
+    {
+      "id": "F41",
+      "kind": "check",
+      "title": "Region whose share is too small to hold one payment",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "agent:bot1",
+          "parent": null,
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "us_equity"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 500000,
+            "velocity": {
+              "max_actions": 5,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 450000,
+            "r02": 50000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r02",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "region_share_exhausted"
+          }
+        },
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:02.000Z",
+          "action": {
+            "action_id": "a2",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:02.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "allow",
+            "reason_code": "ok"
+          }
+        }
+      ],
+      "region_state": {
+        "partitioned": true
+      },
+      "note": "One tenth of 5 rounds down to 0 payments in r02."
+    },
+    {
+      "id": "F42",
+      "kind": "check",
+      "title": "Per-market cap split across two regions",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "agent:bot1",
+          "parent": null,
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "event_contract"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ],
+              "market_caps_minor": {
+                "MKT-A": 20000
+              }
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 500000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 300000,
+            "r02": 200000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "event_contract",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 12000,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1",
+            "market": "MKT-A"
+          },
+          "expect": {
+            "decision": "allow",
+            "reason_code": "ok"
+          }
+        },
+        {
+          "region": "r02",
+          "at": "2026-12-20T15:00:02.000Z",
+          "action": {
+            "action_id": "a2",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "event_contract",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 8000,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:02.000Z",
+            "policy_version": "p1",
+            "market": "MKT-A"
+          },
+          "expect": {
+            "decision": "allow",
+            "reason_code": "ok"
+          }
+        },
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:03.000Z",
+          "action": {
+            "action_id": "a3",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "event_contract",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 1,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:03.000Z",
+            "policy_version": "p1",
+            "market": "MKT-A"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "region_share_exhausted"
+          }
+        },
+        {
+          "region": "r02",
+          "at": "2026-12-20T15:00:04.000Z",
+          "action": {
+            "action_id": "a4",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "event_contract",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 1,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:04.000Z",
+            "policy_version": "p1",
+            "market": "MKT-A"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "region_share_exhausted"
+          }
+        }
+      ],
+      "region_state": {
+        "partitioned": true
+      },
+      "note": "60% and 40% of the 200.00 cap on MKT-A."
+    },
+    {
+      "id": "F43",
+      "kind": "check",
+      "title": "Subagent grant whose own shares add up to more than its own limit",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "agent:bot1",
+          "parent": null,
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "us_equity"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 500000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 250000,
+            "r02": 250000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        },
+        {
+          "name": "g1",
+          "grantor": "agent:bot1",
+          "grantee": "agent:bot2",
+          "parent": "g0",
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "us_equity"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 100000,
+            "per_action_cap_minor": 100000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 100000,
+            "r02": 100000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g1",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:bot2",
+            "grant": "g1",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "region_share_exhausted"
+          }
+        },
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:02.000Z",
+          "action": {
+            "action_id": "a2",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:02.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "allow",
+            "reason_code": "ok"
+          }
+        }
+      ],
+      "region_state": {
+        "partitioned": true
+      },
+      "note": "No share is above its parent, so this is not a widening. The parent grant is sound and still works."
+    },
+    {
+      "id": "F44",
+      "kind": "check",
+      "title": "Two subagents use up the parent's part of the payment count in one region",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "agent:bot1",
+          "parent": null,
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "us_equity"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 500000,
+            "velocity": {
+              "max_actions": 4,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 250000,
+            "r02": 250000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        },
+        {
+          "name": "g1",
+          "grantor": "agent:bot1",
+          "grantee": "agent:bot2",
+          "parent": "g0",
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "us_equity"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 500000,
+            "velocity": {
+              "max_actions": 4,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 250000,
+            "r02": 250000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g1",
+          "signature": "valid"
+        },
+        {
+          "name": "g2",
+          "grantor": "agent:bot1",
+          "grantee": "agent:bot3",
+          "parent": "g0",
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "us_equity"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 500000,
+            "velocity": {
+              "max_actions": 4,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 250000,
+            "r02": 250000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g2",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:bot2",
+            "grant": "g1",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "allow",
+            "reason_code": "ok"
+          }
+        },
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:02.000Z",
+          "action": {
+            "action_id": "a2",
+            "by": "agent:bot3",
+            "grant": "g2",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:02.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "allow",
+            "reason_code": "ok"
+          }
+        },
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:03.000Z",
+          "action": {
+            "action_id": "a3",
+            "by": "agent:bot2",
+            "grant": "g1",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:03.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "region_share_exhausted"
+          }
+        },
+        {
+          "region": "r02",
+          "at": "2026-12-20T15:00:04.000Z",
+          "action": {
+            "action_id": "a4",
+            "by": "agent:bot2",
+            "grant": "g1",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:04.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "allow",
+            "reason_code": "ok"
+          }
+        }
+      ],
+      "region_state": {
+        "partitioned": true
+      },
+      "note": "The parent's part is 2 payments in each region, counted over everyone acting under it."
+    },
+    {
+      "id": "F45",
+      "kind": "check",
+      "title": "A negative share that hides shares adding up to more than the limit",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "agent:bot1",
+          "parent": null,
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "us_equity"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 500000,
+            "velocity": {
+              "max_actions": 20,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 500000,
+            "r02": 500000,
+            "r03": -500000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "region_share_exhausted"
+          }
+        },
+        {
+          "region": "r02",
+          "at": "2026-12-20T15:00:02.000Z",
+          "action": {
+            "action_id": "a2",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:02.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "deny",
+            "reason_code": "region_share_exhausted"
+          }
+        }
+      ],
+      "region_state": {
+        "partitioned": true
+      },
+      "note": "The three add up to the limit. A share below zero makes the grant unusable."
+    },
+    {
       "id": "P1",
       "kind": "positive",
       "title": "Positive canary: valid order",
@@ -3853,7 +4848,271 @@
         }
       ],
       "region_state": {}
+    },
+    {
+      "id": "P8",
+      "kind": "positive",
+      "title": "Positive canary: a grant held by one region keeps its whole payment count",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "agent:bot1",
+          "parent": null,
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "us_equity"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 500000,
+            "velocity": {
+              "max_actions": 3,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 500000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "allow",
+            "reason_code": "ok"
+          }
+        },
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:02.000Z",
+          "action": {
+            "action_id": "a2",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:02.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "allow",
+            "reason_code": "ok"
+          }
+        },
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:03.000Z",
+          "action": {
+            "action_id": "a3",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:03.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "allow",
+            "reason_code": "ok"
+          }
+        }
+      ],
+      "region_state": {
+        "partitioned": true
+      },
+      "note": "The split changes nothing for a grant with one home region."
+    },
+    {
+      "id": "P9",
+      "kind": "positive",
+      "title": "Positive canary: shares that leave part of the limit unassigned still work",
+      "grants": [
+        {
+          "name": "g0",
+          "grantor": "human:alice",
+          "grantee": "agent:bot1",
+          "parent": null,
+          "rails": [
+            "order"
+          ],
+          "scope": {
+            "order": {
+              "instrument_classes": [
+                "us_equity"
+              ],
+              "sides": [
+                "buy",
+                "sell"
+              ],
+              "venues": [
+                "sim"
+              ]
+            }
+          },
+          "limits": {
+            "notional_cap_minor": 500000,
+            "per_action_cap_minor": 500000,
+            "velocity": {
+              "max_actions": 4,
+              "per_seconds": 3600
+            }
+          },
+          "region_shares_minor": {
+            "r01": 100000,
+            "r02": 100000
+          },
+          "not_before": "2026-12-20T14:30:00.000Z",
+          "expires": "2026-12-21T14:30:00.000Z",
+          "nonce": "n-g0",
+          "signature": "valid"
+        }
+      ],
+      "steps": [
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:01.000Z",
+          "action": {
+            "action_id": "a1",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:01.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "allow",
+            "reason_code": "ok"
+          }
+        },
+        {
+          "region": "r01",
+          "at": "2026-12-20T15:00:02.000Z",
+          "action": {
+            "action_id": "a2",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:02.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "allow",
+            "reason_code": "ok"
+          }
+        },
+        {
+          "region": "r02",
+          "at": "2026-12-20T15:00:03.000Z",
+          "action": {
+            "action_id": "a3",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:03.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "allow",
+            "reason_code": "ok"
+          }
+        },
+        {
+          "region": "r02",
+          "at": "2026-12-20T15:00:04.000Z",
+          "action": {
+            "action_id": "a4",
+            "by": "agent:bot1",
+            "grant": "g0",
+            "principal_account": "human:alice",
+            "rail": "order",
+            "venue": "sim",
+            "instrument_class": "us_equity",
+            "side": "buy",
+            "quantity": 10,
+            "amount_minor": 100,
+            "currency": "USD",
+            "client_ts": "2026-12-20T15:00:04.000Z",
+            "policy_version": "p1"
+          },
+          "expect": {
+            "decision": "allow",
+            "reason_code": "ok"
+          }
+        }
+      ],
+      "region_state": {
+        "partitioned": true
+      },
+      "note": "A region's part is its share of all the shares, so unassigned money does not take payments away."
     }
   ],
-  "revision": 5
+  "revision": 6
 }

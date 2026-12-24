@@ -6,6 +6,7 @@ Nothing has been released or published yet.
 
 ## [Unreleased]
 
+- Frozen scenarios revision 6 (decisions 0023 and 0024): a grant's limits must hold across all regions together. The checker does not do this yet and fails 11 of the 80 steps.
 - M15: a page on this laptop where a person reads a request, approves it with a PIN and revokes it, with receipts and second-line answers checked as they are shown (decision 0022, `make review`, `make review-page`). The signer can now want the PIN with every request (`--ask-pin`).
 - M14: key custody, on a software token: grants, hours, periods and revocations signed by separate processes that hold their keys in PKCS#11 (decision 0021, `make custody`). Harness keys stay the default; no schema, verifier or existing result changes.
 - M13: card authorizations on the Increase sandbox, offline: categories, merchants and countries signed for, split purchases and increases held to the cap, overcharges and forced charges reported (decisions 0018 to 0020, `make cards`). Card receipts use schema v2, frozen 2026-12-23; v1 and every other rail are unchanged.

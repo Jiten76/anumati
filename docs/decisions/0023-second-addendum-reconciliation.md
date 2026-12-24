@@ -1,6 +1,6 @@
 # 0023: Second reconciliation with the addendum, after M15
 
-Status: **PROPOSED 2026-12-24.** The owner sent the addendum again with the M15 sign-off and asked for a review against it. The first reconciliation is [decision 0001](0001-addendum-reconciliation.md). As the addendum asks, conflicts are listed here before any code changes. No code was changed for this record.
+Status: **DECIDED 2026-12-24.** The owner confirmed it as written, with every recommendation below. The details of conflict 1 are in [decision 0024](0024-limits-across-regions.md). The owner sent the addendum again with the M15 sign-off and asked for a review against it. The first reconciliation is [decision 0001](0001-addendum-reconciliation.md). As the addendum asks, conflicts are listed here before any code changes. No code was changed for this record.
 
 ## The four questions
 

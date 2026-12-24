@@ -265,6 +265,18 @@ F27 to F35 were added in frozen revision 3 (decision 0004): one scenario per den
 
 F36 to F38 and positive P5 (an order inside a capped market) came in frozen revision 4 (decision 0005), committed while the checker still allowed F36 to F38. Revision 5, before any signature, applied the allowlist rule: F38 now expects `scope_widened`, and positives P6 (a subagent may drop a market) and P7 (market caps apply only to event contracts) were added. Both revisions were committed while the checker still failed them.
 
+| # | Scenario | Expected |
+|---|---|---|
+| F39 | Region shares add up to more than the grant's limit | DENY `region_share_exhausted`, from the first action |
+| F40 | 5 payments an hour, split evenly over two regions | 2 in each region; further actions DENY `region_share_exhausted` |
+| F41 | A region whose share rounds down to 0 payments | DENY `region_share_exhausted` |
+| F42 | A market limit split 60/40 over two regions | Each region stops at its part: DENY `region_share_exhausted` |
+| F43 | A subagent's own shares add up to more than its own limit | DENY `region_share_exhausted`; the parent grant still works |
+| F44 | Two subagents use up the parent's payments in one region | DENY `region_share_exhausted`; the other region still allows |
+| F45 | A negative share hides shares that exceed the limit | DENY `region_share_exhausted` |
+
+F39 to F45, P8 (one home region keeps its whole payment count) and P9 (shares below the limit still work) came in frozen revision 6 (decision 0024), committed while the checker still allowed 11 of their steps.
+
 ---
 
 ## The synthetic generator (disclosed as synthetic)

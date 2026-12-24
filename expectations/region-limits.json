@@ -1,0 +1,68 @@
+{
+ "schema": "anumati.region-limits-expectations/0",
+ "frozen": "2026-12-24, committed before any checker change (decisions 0023 and 0024)",
+ "label": "SIMULATED regions, synthetic people and agents, one laptop",
+ "unchanged": {
+  "receipt_v1_sha256": "76edb80934558dd053a3ce46d3c14b7574fe34f79494be6bd1cca6cd173064b8",
+  "receipt_v2_sha256": "bb2bd198d7356232476a42e9ca65a5a0bf1153197db7f748c8a714adcc529374",
+  "gateway_contract_sha256": "20b8df23a35a4560a5a2548154c72ec1499596d93451a28e32d8efe83c9e2848",
+  "revision_5_scenarios": "all 51 steps give the outcome they gave before"
+ },
+ "scenarios": "frozen/scenarios.json revision 6: 80 steps, all as frozen",
+ "cards": [
+  {
+   "id": "R01",
+   "what": "per-purchase cap 100.00, two regions with half the shares each, 50.00 at one merchant in each region",
+   "expect": ["allow ok", "allow ok"]
+  },
+  {
+   "id": "R02",
+   "what": "after R01, 0.01 more at the same merchant in either region, inside the window",
+   "expect": ["deny region_share_exhausted", "deny region_share_exhausted"]
+  },
+  {
+   "id": "R03",
+   "what": "after R01, 50.00 at another merchant in either region",
+   "expect": ["allow ok", "allow ok"]
+  },
+  {
+   "id": "R04",
+   "what": "the same grant with every share in one region, 100.00 at one merchant",
+   "expect": ["allow ok"]
+  }
+ ],
+ "partition_run": {
+  "regions": 12,
+  "regions_talk_to_each_other": false,
+  "grants_generated": 20000,
+  "chain_lengths": [1, 2, 3],
+  "each_spent_until": "every region denies the smallest payment, or its actions run out",
+  "over_the_total_limit": 0,
+  "over_the_payment_count_in_any_window": 0,
+  "over_a_market_limit": 0,
+  "over_a_merchant_total_in_any_window": 0,
+  "allowed_under_a_grant_whose_shares_exceed_its_limit": 0,
+  "denied_though_every_part_had_room": 0,
+  "limits_reached_exactly_at_least_once": ["total", "payment count", "market", "merchant"]
+ },
+ "broken_checkers_must_be_caught": {
+  "R-B1": "the checker as it was at milestone 15",
+  "R-B2": "shares are not added up",
+  "R-B3": "a region's part is rounded up",
+  "R-B4": "a negative share is accepted",
+  "R-B5": "only the agent's own grant is split, not the ones above it",
+  "R-B6": "merchant totals are not split"
+ },
+ "review_page": [
+  {
+   "id": "R05",
+   "what": "a request whose shares add up to more than its limit",
+   "expect": "no approve button, and asking anyway signs nothing"
+  },
+  {
+   "id": "R06",
+   "what": "the most it can move, and how often, for a grant split across regions",
+   "expect": "what the checker allows across all 12 regions, never more than the limits written in the grant"
+  }
+ ]
+}
