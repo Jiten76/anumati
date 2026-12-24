@@ -74,6 +74,7 @@ SOURCES: dict[str, tuple[str, str]] = {
     "withdraw": ("build/withdraw/report.json", "make withdraw"),
     "crypto": ("build/crypto/report.json", "make crypto"),
     "cards": ("build/cards/report.json", "make cards"),
+    "custody": ("build/custody/report.json", "make custody"),
     "x402": ("build/x402/report.json", "make x402"),
     "increase": ("build/increase/report.json", "make increase"),
     "economics": ("build/numbers/report.json", "make numbers"),
@@ -266,7 +267,8 @@ def render(results: Path) -> str:
     pcases = [p for p in per["planted"].values() if not p["expected"].startswith("not caught")]
     wit = r["witness"]
     wcases = [p for p in wit["planted"].values() if not p["by"].startswith("nobody")]
-    wat = r["watch"]
+    wat, cus = r["watch"], r["custody"]
+    spd = cus["speed"]
     wats = [c for c in wat["planted"].values() if not c.get("known_limit")]
     sch = wat["schedules"]
     rows = [
@@ -290,6 +292,11 @@ def render(results: Path) -> str:
         ("Witnessed log: forks, rollbacks and split views caught", "every planted case", f"{sum(p['as_expected'] for p in wcases)}/{len(wcases)}, with {wit['witnesses']} witness processes on one machine (the protocol, not independence)", "any", "`make witness`", link["witness"]),
         ("Witnessed log: one-bit changes detected", "100%", f"{fmt(wit['tamper']['mutations'] - wit['tamper']['survived'])}/{fmt(wit['tamper']['mutations'])}", "any", "`make witness`", link["witness"]),
         ("Cost of one witness co-signature", "published, no target", f"median {wit['cost']['3600']['cosign_ms_p50']} ms, including a full flush of the witness's state", hw, "`make witness`", link["witness"]),
+        ("Key custody: signing through a token held by a separate process (SoftHSM: software, not hardware)", "every frozen case, broken setups caught",
+         f"{sum(c['as_expected'] for c in cus['cases'])}/{len(cus['cases'])} as expected; {sum(c['caught'] for c in cus['broken'])}/{len(cus['broken'])} broken setups caught", hw, "`make custody`", link["custody"]),
+        ("Cost of one signature through the signer", "published, no target",
+         f"median {spd['through_the_signer']['ms_p50']} ms; {spd['through_the_signer_with_journal_flush']['ms_p50']} ms with a full journal flush; {spd['harness_key_in_process']['ms_p50']} ms for a harness key in process (one caller, synthetic)",
+         hw, "`make custody`", link["custody"]),
         ("Proof size", "at most 32 x ceil(log2 n) B a layer", f"{eco['proof_size']['max_path_bytes']} B worst case in the frozen run", "any", "`make numbers`", link["economics"]),
         ("Unit economics match the SPEC table", "every row", f"{len(eco['rows'])} rows, {len(amended)} amended by decision 0001", "any", "`make numbers`", link["economics"]),
         ("Revocation visible in all 12 regions", "p99 at most 2 s", f"p99 {fmt(base['visibility_ms']['p99'])} ms (baseline, simulated delays)", hw, "`make revocation`", link["revocation"]),
@@ -406,7 +413,7 @@ def refresh(results: Path, eco_report: dict[str, Any]) -> None:
         "sources": {name: {"build_report": src, "command": cmd, "in_make_verify": name in IN_VERIFY,
                            "produced_utc": datetime.fromtimestamp((ROOT / src).stat().st_mtime, UTC).strftime("%Y-%m-%dT%H:%MZ")}
                     for name, (src, cmd) in SOURCES.items()},
-        "note": "Reference outputs from the machine above; each source records when it was produced (the bench runs are not part of make verify and keep their own dates). Deterministic fields are re-checked against a fresh run by tools/numbers.py --fresh; timing fields are checked against their targets.",
+        "note": "Reference outputs from the machine above; each source records when it was produced (the bench and custody runs are not part of make verify and keep their own dates). Deterministic fields are re-checked against a fresh run by tools/numbers.py --fresh; timing fields are checked against their targets.",
     }
     (results / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     readme_path = ROOT / "README.md"

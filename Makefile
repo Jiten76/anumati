@@ -1,7 +1,7 @@
 # Anumati. Standard library plus pytest; no network needed.
 PY ?= python3
 
-.PHONY: cards crypto withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
+.PHONY: custody cards crypto withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
 
 test:
 	$(PY) -m pytest -q
@@ -153,6 +153,13 @@ crypto:
 cards:
 	@mkdir -p build/cards
 	@PYTHONPATH=src $(PY) tools/adapter_check.py cards > build/cards/run.log; s=$$?; cat build/cards/run.log; exit $$s
+
+# M14, decision 0021: signing keys in a PKCS#11 token (SoftHSM: software, not hardware), held by
+# separate signer processes. 25 frozen cases and five broken setups. Not part of verify: it needs
+# python-pkcs11 and a SoftHSM build. docs/custody.md. Report: build/custody/report.json
+custody:
+	@mkdir -p build/custody
+	@PYTHONPATH=src $(PY) -m anumati.custody_run > build/custody/run.log; s=$$?; cat build/custody/run.log; exit $$s
 
 # SPEC G6 and G13, addendum reperformance: the unit-economics table recomputed from
 # the build, proof sizes against 32 x ceil(log2 n), the README results block against

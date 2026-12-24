@@ -9,6 +9,7 @@ license = { text = "Apache-2.0" }
 
 [project.optional-dependencies]
 dev = ["pytest", "ruff>=0.4", "mypy>=1.10"]
+custody = ["python-pkcs11==0.10.1"]  # M14 only: signing through a token (docs/custody.md)
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -40,3 +41,7 @@ warn_redundant_casts = true
 # The self-check builds a dict of lambdas and calls the chosen one at once, inside the
 # same loop pass, so the late binding B023 warns about cannot happen there.
 "src/anumati/generator.py" = ["B023"]
+
+[[tool.mypy.overrides]]
+module = "pkcs11.*"  # the optional custody extra
+ignore_missing_imports = true

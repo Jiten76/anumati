@@ -121,6 +121,10 @@ python3 -I src/anumati/verify.py build/evidence/proofs.jsonl --key keys/hour-sig
 
 The second command checks every receipt again and also requires its hour to be in a log state that two witnesses co-signed. Two bad witnesses must end in `FAIL`: `PYTHONPATH=src python3 -m anumati.witness_run --weaken witness-no-check --report build/witness-weak.json`, and the same with `witness-forgets`.
 
+## 9. Signing through a token (M14)
+
+`make custody`, after the two installs in `docs/custody.md`. Look for `25/25 as frozen, 5/5 broken setups caught`. This step is not part of `make verify`. The token is software: it shows the interface, not a safe key.
+
 ## What this does not cover
 
 - Performance numbers come from `make bench`, which is not part of `make verify`: tail latency needs a quiet machine. `docs/benchmarks.md` has the method; the README shows the reference run, its load average and whether it met the target.
