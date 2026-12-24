@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "anumati.receipt/2-draft",
-  "title": "Anumati receipt schema v2, card receipts only (DRAFT until the M13 sign-off; decision 0018)",
+  "$id": "anumati.receipt/2",
+  "title": "Anumati receipt schema v2, card receipts only (decision 0018)",
   "frozen": {
-    "date": null,
-    "rule": "A draft. It freezes at the M13 sign-off; until then tests/test_schema_v2.py pins its SHA-256 (schema/receipt-v2.sha256) so a change is deliberate. schema/receipt-v1.json is not affected."
+    "date": "2026-12-23",
+    "rule": "Any change to this file is schema v3. tests/test_schema_v2.py pins its SHA-256 (schema/receipt-v2.sha256) and checks it against src/anumati/receipt.py and codes.py. schema/receipt-v1.json is not affected."
   },
   "encoding": {
     "canonical_json": "UTF-8 JSON, keys sorted by code point, no whitespace, ASCII only (non-ASCII as \\uXXXX), integers only (no floats, NaN or Infinity), times as integer microseconds",
@@ -38,7 +38,7 @@
     ],
     "properties": {
       "schema": {
-        "const": "anumati.receipt/2-draft"
+        "const": "anumati.receipt/2"
       },
       "principal_ref": {
         "type": "string",
@@ -257,8 +257,8 @@
   },
   "known_answer": {
     "body": "tests/test_schema_v2.py CARD_BODY",
-    "canonical_bytes": 1043,
-    "leaf_hash": "dee8e2e7238f01d0c166826b20788bb5a6bd76bc8af34d59389ece0b1df6b5ca"
+    "canonical_bytes": 1037,
+    "leaf_hash": "8362560810a1fd3354b0bee6476e417c8ad6c13c06764916d2f24a787ef16cd9"
   },
   "changes_from_v1": [
     "schema id",

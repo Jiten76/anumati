@@ -57,4 +57,5 @@ The encoding, hashes, proofs and signed statements stay as they are. The merchan
 
 - Two versions to support from now on, and every reader must check which one it has.
 - Freezing v2 is a second promise: a card field we forgot means v3. So v2 stays a draft (`anumati.receipt/2-draft`) while M13 is built and freezes at the M13 sign-off.
+- **As built:** frozen 2026-12-23 as `anumati.receipt/2`, with the M13 sign-off.
 - The v1 freeze tag, still waiting for the owner's signature, is not affected.

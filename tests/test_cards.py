@@ -674,7 +674,7 @@ def test_the_offline_verifier_keeps_each_rail_under_its_own_schema(sim_run: tupl
     key, kid, ctx = V.load_key(load_run(sim_run[1])["key"])
     proof = load_run(sim_run[1])["proofs"][0]
     assert V.verify_proof(proof, key, kid, ctx) == []
-    for change in ({"schema": "anumati.receipt/1"}, {"schema": "anumati.receipt/2"}):
+    for change in ({"schema": "anumati.receipt/1"}, {"schema": "anumati.receipt/2-draft"}):
         bad = json.loads(json.dumps(proof))
         bad["receipt"].update(change)
         errs = V.verify_proof(bad, key, kid, ctx)

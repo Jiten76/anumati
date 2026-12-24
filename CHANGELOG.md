@@ -6,7 +6,7 @@ Nothing has been released or published yet.
 
 ## [Unreleased]
 
-- M13: card authorizations on the Increase sandbox, offline: categories, merchants and countries signed for, split purchases and increases held to the cap, overcharges and forced charges reported (decisions 0018 to 0020, `make cards`). Card receipts use schema v2, a draft; v1 and every other rail are unchanged.
+- M13: card authorizations on the Increase sandbox, offline: categories, merchants and countries signed for, split purchases and increases held to the cap, overcharges and forced charges reported (decisions 0018 to 0020, `make cards`). Card receipts use schema v2, frozen 2026-12-23; v1 and every other rail are unchanged.
 - M12: crypto spot orders on the Gemini sandbox, offline: fees inside the cap, pairs granted by name, no second send (decisions 0016 and 0017, `make crypto`). The second-line export resolves short order ids and flags a second order for one receipt.
 - M11: on-chain withdrawals, offline: destinations signed for by address and chain, checksums required, 60-second signatures (decision 0015, `make withdraw`).
 - Adapters, ids and receipts refuse a value followed by a newline. Python's `$` had accepted it; no wrong payment was possible.

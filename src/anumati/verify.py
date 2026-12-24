@@ -46,7 +46,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 DERIVED = ("receipt_id", "leaf_hash", "root_ref")
 SAFE = 2**53 - 1
 HOUR_S = 3600
-RAILS = {"anumati.receipt/1": ("order", "wallet_spend", "ach"), "anumati.receipt/2-draft": ("card",)}
+RAILS = {"anumati.receipt/1": ("order", "wallet_spend", "ach"), "anumati.receipt/2": ("card",)}
 PERIODS = (HOUR_S, 60, 1)
 GENESIS_PREV = "0" * 64
 

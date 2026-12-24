@@ -7,7 +7,7 @@ Everything below was tested against simulated adapter runs (in-process venues, h
 ## What is frozen
 
 - **Receipt schema v1** (`anumati.receipt/1`), frozen 2026-12-22. The file is `schema/receipt-v1.json`, its SHA-256 is in `schema/receipt-v1.sha256`, and `tests/test_schema_v1.py` fails if either changes or drifts from the code. Any change is v2.
-- **Card receipts use v2,** a draft until the M13 sign-off (decision 0018). An export names the receipt schema its run used. Sakshi, Yukti and Pramana must accept v2 before they can read a card run; nothing changes for the other rails.
+- **Card receipts use v2,** frozen at the M13 sign-off, 2026-12-23 (decision 0018). An export names the receipt schema its run used. Sakshi, Yukti and Pramana must accept v2 before they can read a card run; nothing changes for the other rails.
 - **One rule changed from the draft:** `action.action_id` must be 64 lowercase hex. It is derived from the agent's principal and its idempotency key (`src/anumati/ids.py`), never chosen by the agent. `check()` refuses any other form before deciding.
 - The proof, hour statement, region root and second root formats are unchanged and frozen with v1.
 

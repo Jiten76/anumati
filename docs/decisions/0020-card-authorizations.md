@@ -1,6 +1,6 @@
 # 0020: Card authorizations: categories, merchants, split purchases and increases
 
-Status: **PROPOSED 2026-12-23, for the owner to confirm at the end of M13.** Written and committed, with `expectations/cards.json`, before any M13 code. It builds on decisions 0018 (receipt v2, a draft until the M13 sign-off) and 0019 (Increase sandbox).
+Status: **DECIDED 2026-12-23 by the owner, with the M13 sign-off.** Written and committed, with `expectations/cards.json`, before any M13 code. It builds on decisions 0018 (receipt v2, frozen at the M13 sign-off) and 0019 (Increase sandbox).
 
 ## Decision
 

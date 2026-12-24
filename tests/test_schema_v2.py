@@ -1,4 +1,4 @@
-"""Receipt schema v2, a draft for card receipts only (decision 0018): pinned, agrees with the code, and leaves v1 alone."""
+"""Receipt schema v2, frozen at the M13 sign-off, for card receipts only (decision 0018): pinned, agrees with the code, and leaves v1 alone."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ DOC: dict[str, Any] = json.loads((ROOT / "schema" / "receipt-v2.json").read_text
 V1: dict[str, Any] = json.loads((ROOT / "schema" / "receipt-v1.json").read_text())
 
 CARD_BODY: dict[str, Any] = {
-    "schema": "anumati.receipt/2-draft",
+    "schema": "anumati.receipt/2",
     "principal_ref": "0" * 63 + "1",
     "delegation_chain": ["a" * 64],
     "scope_evaluated": [{"rails": ["card"], "card": {"merchant_categories": ["5942"], "any_merchant_categories": ["5942"], "merchant_countries": ["US"]}}],
@@ -69,7 +69,8 @@ def test_the_v2_file_is_pinned_and_agrees_with_the_code() -> None:
     raw = (ROOT / "schema" / "receipt-v2.json").read_bytes()
     assert hashlib.sha256(raw).hexdigest() == (ROOT / "schema" / "receipt-v2.sha256").read_text().split()[0]
     b = DOC["body"]["properties"]
-    assert DOC["$id"] == SCHEMA_V2 == EXP["receipt_schema"] == b["schema"]["const"]
+    assert DOC["$id"] == SCHEMA_V2 == EXP["receipt_schema"].removesuffix("-draft") == b["schema"]["const"]
+    assert DOC["frozen"]["date"] == "2026-12-23"
     assert list(b) == list(BODY_FIELDS)
     a = b["action"]
     assert a["required"] == list(CARD_REQUIRED) and list(a["properties"]) == list(CARD_REQUIRED + CARD_OPTIONAL)

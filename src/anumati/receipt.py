@@ -20,7 +20,7 @@ draft ``/0`` in one rule: ``action.action_id`` must be 64 lowercase hex (``anuma
 Card receipts, and only card receipts, are schema v2 (decision 0018): the same body with
 the merchant's category and country, and the link from an increase to its first
 authorization. The rail decides the schema, and a rail under the wrong one is refused.
-v2 is a draft, ``anumati.receipt/2-draft``, until the M13 sign-off.
+v2 was a draft while M13 was built and froze at its sign-off, 2026-12-23.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ from anumati.canonical import EncodingError, canonical_bytes, leaf_hash
 from anumati.codes import V1_RAILS, V1_REASONS, Decision, Rail, ReasonCode, consistent
 
 SCHEMA_ID = "anumati.receipt/1"
-SCHEMA_V2 = "anumati.receipt/2-draft"
+SCHEMA_V2 = "anumati.receipt/2"
 
 _HEX64 = re.compile(r"^[0-9a-f]{64}\Z")
 _CATEGORY = re.compile(r"^[0-9]{4}\Z")
