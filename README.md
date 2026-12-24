@@ -11,7 +11,7 @@ Status: **milestones 1 to 15 signed off.** Milestone 1 runs on one machine on sy
 ## What it checks
 
 - **A human at the root.** A chain that starts with an agent is denied. Each subagent can only narrow what its parent holds: a wider cap, an extra payee or an extra market is denied (100,000 generated chains, zero violations).
-- **Limits as running totals.** Per-action caps, notional caps shared by every subagent under a parent, per-market caps for event contracts, velocity windows, and per-region shares, so each region can decide on its own, even when cut off from the others.
+- **Limits as running totals.** Per-action caps, notional caps shared by every subagent under a parent, per-market caps for event contracts, and velocity windows. A grant can be split over regions: each gets its part of every limit, so it can decide on its own, even when cut off from the others, and the total still holds.
 - **Revocation that fails closed.** A revocation takes effect 2 seconds after it is issued in every region. A region that cannot prove its view is that fresh denies instead of guessing.
 - **No answer before it is on disk.** A region releases an answer only after the receipt is flushed to its log. Killing a node 200 times at random and exact points loses nothing and allows nothing twice.
 - **The venue's own records agree.** In front of a real venue interface (Kalshi's demo and Alpaca's paper trading, from milestones 2 and 3), Anumati forwards only allowed orders and tags each with its receipt's id. Afterwards it reads the exchange's own order and fill lists, which the agent did not write, and every entry must match an allow receipt whose proof verifies. A gateway that forwards denies, or an order placed around the gateway, is caught this way ([docs/kalshi.md](docs/kalshi.md), [docs/alpaca.md](docs/alpaca.md)).
@@ -109,7 +109,7 @@ make verify
 - The faster-signing harness signs after the fact; it does not show a live signer keeping up with a clock.
 - Fail-closed revocation trades availability for correctness while a region lags. That is a choice.
 - The checker is only as good as the delegation signing keys. Milestone 14 signs through a token held by a separate process, but it is a software token on the same laptop, and every other run uses harness keys anyone can derive ([docs/custody.md](docs/custody.md)).
-- **A grant's total limit is counted in each region separately.** Only the split between regions holds the overall total down, and nothing refuses a split that adds up to more than the limit. The number of payments is not split at all: 5 an hour can become 60 across twelve regions. This is the first open item in [decision 0023](docs/decisions/0023-second-addendum-reconciliation.md). The review page shows the real total ([docs/review.md](docs/review.md)).
+- **Splitting a grant over regions can waste part of it.** Each region gets its part of every limit, rounded down, so that regions that cannot talk to each other never pass the total together. 5 payments an hour over twelve equal regions gives each region none. Moving unused share between regions is not built ([decision 0024](docs/decisions/0024-limits-across-regions.md)).
 - The review page cannot make a person read, and a hostile program on the same account could read the PIN or replace the page.
 - The decision-latency target is not yet met on the reference laptop, which was under heavy load from other work during every run so far. A quiet run is pending.
 - A process kill cannot show what a power cut does to the disk. That test is not built yet ([docs/durability.md](docs/durability.md)).
@@ -132,6 +132,7 @@ make verify
 | Crypto spot orders (M12) | [docs/crypto.md](docs/crypto.md), [docs/environments.md](docs/environments.md), decisions [0016](docs/decisions/0016-crypto-spot-venue.md) and [0017](docs/decisions/0017-crypto-spot-orders.md) |
 | Card authorizations (M13) | [docs/cards.md](docs/cards.md), [docs/environments.md](docs/environments.md), [schema/receipt-v2.json](schema/receipt-v2.json), decisions [0018](docs/decisions/0018-card-receipt-format.md), [0019](docs/decisions/0019-card-issuing-sandbox.md) and [0020](docs/decisions/0020-card-authorizations.md) |
 | Key custody (M14) | [docs/custody.md](docs/custody.md), [decision 0021](docs/decisions/0021-key-custody.md) |
+| Limits across regions | [decision 0024](docs/decisions/0024-limits-across-regions.md), [expectations/region-limits.json](expectations/region-limits.json) |
 | Review page (M15) | [docs/review.md](docs/review.md), [decision 0022](docs/decisions/0022-review-page.md) |
 | Settlement watcher (M10) | [docs/watch.md](docs/watch.md), [decision 0014](docs/decisions/0014-settlement-watcher.md) |
 | Options on Alpaca paper (M9) | [docs/options.md](docs/options.md), [docs/environments.md](docs/environments.md), [decision 0013](docs/decisions/0013-options-mapping.md) |

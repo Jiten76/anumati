@@ -200,22 +200,24 @@ def build_plan(name: str, families: int, seed: int, regions: list[str], slo_ms: 
 
     p = Plan(name=name, families=families, seed=seed, **kw)
     rng = random.Random(seed)
-    shares = {r: 10**9 for r in regions}
+    def split(cap: int) -> dict[str, int]:  # evenly, and together never over the cap (decision 0024)
+        return dict.fromkeys(regions, cap // len(regions))
+
     scope = {"order": {"instrument_classes": ["us_equity"], "sides": ["buy", "sell"], "venues": ["sim"]}}
     for i in range(families):
         human, agent, sub = f"human:rv{i:05d}", f"agent:rv{i:05d}", f"agent:rv{i:05d}-sub"
         hk = harness_private_key(human)
         p.keys[human] = hk.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
-        common = {"rails": ["order"], "scope": scope, "region_shares_minor": shares,
+        common = {"rails": ["order"], "scope": scope,
                   "not_before_us": BASE_US, "expires_us": BASE_US + 3_600_000_000}
-        g0 = sign_grant({"grantor": human, "grantee": agent, "parent": None, "nonce": f"rv{i}-0",
+        g0 = sign_grant({"grantor": human, "grantee": agent, "parent": None, "nonce": f"rv{i}-0", "region_shares_minor": split(10**9),
                          "limits": {"notional_cap_minor": 10**9, "per_action_cap_minor": 10**6, "velocity": {"max_actions": 10**6, "per_seconds": 3600}}, **common}, hk)
         p.grants.append(g0)
         chain_leaves = [(agent, g0.grant_hash)]
         if i % 2 == 0:  # half the families act through a subagent too: revoking g0 must cascade (A4)
             ak = harness_private_key(agent)
             p.keys[agent] = ak.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
-            g1 = sign_grant({"grantor": agent, "grantee": sub, "parent": g0.grant_hash, "nonce": f"rv{i}-1",
+            g1 = sign_grant({"grantor": agent, "grantee": sub, "parent": g0.grant_hash, "nonce": f"rv{i}-1", "region_shares_minor": split(10**8),
                              "limits": {"notional_cap_minor": 10**8, "per_action_cap_minor": 10**5, "velocity": {"max_actions": 10**5, "per_seconds": 3600}}, **common}, ak)
             p.grants.append(g1)
             chain_leaves.append((sub, g1.grant_hash))
@@ -459,6 +461,8 @@ def judge(r: dict[str, Any], slo_ms: int, regions: int) -> list[str]:
     bad = []
     if r["violations"]:
         bad.append(f"{r['violations']} allow receipts after a revocation's effective time")
+    if not r["allows_after_issue_inside_window"]:
+        bad.append("nothing was allowed between a revocation and its effective time, so a deny afterwards shows nothing")
     if r["bad_leaf"]:
         bad.append(f"{r['bad_leaf']} receipts fail their leaf hash")
     if r.get("decision_logs", {}).get("mismatched"):

@@ -1,6 +1,6 @@
 # 0024: How a grant's limits hold across regions
 
-Status: **PROPOSED 2026-12-24.** Follows from [decision 0023](0023-second-addendum-reconciliation.md), conflict 1, which the owner confirmed. The scenarios (revision 6) and `expectations/region-limits.json` are committed before any checker change. They are sealed once the owner signs the freeze tag.
+Status: **DECIDED 2026-12-24.** Confirmed by the owner, and sealed by the signed tag `freeze-instruments-2026-12-24-r6` on `0d8129f`. Follows from [decision 0023](0023-second-addendum-reconciliation.md), conflict 1, which the owner confirmed. The scenarios (revision 6) and `expectations/region-limits.json` were committed before any checker change.
 
 ## The rule
 
@@ -26,14 +26,20 @@ The cap on a single payment is not split. It applies to one payment, and one pay
 - **Card purchases shrink with the split.** A 100.00 cap over two equal regions allows 50.00 at one merchant in each, even as a single purchase. Otherwise the same merchant could be paid 100.00 in both.
 - **An unused part stays unused.** SPEC B4 also describes moving unspent share between regions with a signed record. That is not built, and it is not part of this change.
 
-## What the current checker does
+## What the checker did before the change
 
-It fails 11 of the 80 steps, all in F39 to F45, each time by allowing what should be denied. The other 69 match, including all 51 from revision 5. A throwaway patched copy, kept outside this repository, matched all 80, so the scenarios can be met together.
+It failed 11 of the 80 steps, all in F39 to F45, each time by allowing what should be denied. The other 69 matched, including all 51 from revision 5. A throwaway patched copy, kept outside this repository, matched all 80, so the scenarios can be met together.
 
-## After the tag
+## Settled while building
 
-1. Change the checker, then build the partition run and its six broken checkers.
-2. Correct the review page. It must refuse a grant whose shares add up to more than its limit, and show the real totals.
-3. Fix the test data that breaks the new rule: the revocation harness and one sample request give every region the full limit.
-4. Tell the gateway project. Its pinned contract does not change, but the checker behind it does.
-5. Run everything again and stamp the results.
+- **Narrowing still compares grants as written.** An agent may pass on a grant whose split differs from its own, so that on paper the new grant has a larger part of a count in one region. It gains nothing: every grant in the chain is held to its own parts at each decision. The rule for `scope_widened` is unchanged.
+- **Rule 1 also applies to a grant held by one region.** If its share is above its limit, everything under it is now denied. Before, it could be spent up to the limit. That is the one case where a one-region grant does not behave as before.
+- **A share that is not a whole number is treated like a negative one:** everything is denied.
+- **The page shows the per-payment cap as the most in one go for cards,** even when the grant is split. A region's part limits one merchant in one time window. An increase in a later window can still take one authorization up to the cap.
+- **An independent review found what the first version of the run missed.** Grants passed on never had a tighter market or merchant limit than the grant above, so a checker that split only the first grant's would have passed. The run now narrows them, adds card increases and agents that share a parent, and has a seventh broken checker for it.
+- **The revocation run now requires some allows.** Its test grants gave every region the full limit, so under the new rule every action was denied, and "nothing allowed after a revocation" would have passed without showing anything. The grants are fixed, and a run with no allows before the effective time now fails.
+- **SPEC B4 names `test_partitioned_cap_never_exceeded_under_partition`.** It exists now.
+
+## How it is checked
+
+`make region-limits`, part of `make verify`, spends 20,000 generated grant chains in twelve simulated regions that share nothing. One judge adds up what all regions allowed and compares it with the limits as written. The other works out each region's part from this text and looks for needless denies. Neither calls the code under test. Six checkers broken on purpose, and a seventh added after the review, must each let a written limit be passed. That run checks each grant's signature once, when the grant is made, and not at every action.

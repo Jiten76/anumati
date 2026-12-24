@@ -27,13 +27,14 @@ It stops at the first failure. Each step writes a report to `build/<step>/report
 | Step | What it recomputes | Look for | Fails if |
 |---|---|---|---|
 | `freeze-check` | the hashes of the frozen policy and expected outcomes | `lock matches 2 frozen file(s)` | a frozen file changed without a new lock |
-| `scenarios` | every frozen scenario (SPEC Part F) through the real checker | `51/51 steps match` | any verdict or reason code differs |
-| `evidence` | every receipt's leaf hash, the region, cross-region and hour trees, the signed hour, then every proof with the self-contained verifier (`python -I`, so it cannot import the package) | `51/51 proofs verify` | any proof fails |
+| `scenarios` | every frozen scenario (SPEC Part F) through the real checker | `80/80 steps match` | any verdict or reason code differs |
+| `evidence` | every receipt's leaf hash, the region, cross-region and hour trees, the signed hour, then every proof with the self-contained verifier (`python -I`, so it cannot import the package) | `80/80 proofs verify` | any proof fails |
 | `tamper` | flips every bit of every byte of every proof, one at a time, through the verifier | `0 survived` | any change still verifies, or fewer than 1,000,000 mutations |
 | `periods` | the same receipts signed every hour, minute and second: exact counts, planted failures, a bit-flip sweep of proofs and statement chains | `PASS` | any survivor, or a planted case with the wrong result |
 | `witness` | three witness processes on the statement log: an honest run, planted forks, rollbacks and split views, consistency proofs, a bit-flip sweep | `PASS` | any planted case not caught by whom and why the frozen list says |
-| `canaries` | 44 canary classes, 10,000 renamed attempts each, each verdict confirmed from its proven receipt | `healthy` | any class misses its expected verdict or proof |
+| `canaries` | 53 canary classes, 10,000 renamed attempts each, each verdict confirmed from its proven receipt | `healthy` | any class misses its expected verdict or proof |
 | `attenuation` | 100,000 generated delegation chains against four properties written from the SPEC text | `0 violations` | any chain wider than its parent is allowed |
+| `region-limits` | 20,000 generated grant chains spent in twelve SIMULATED regions that share nothing, judged by two oracles written from the text of decision 0024; seven broken checkers | `PASS`, all seven `caught` | any total, count, market or merchant limit passed, a deny with room left, or a broken checker not caught |
 | `revocation` | twelve region processes, revocations over a published delay distribution, a partition, forged records | `0 violations` in all three scenarios | any allow after a revocation's effective time, or baseline p99 over 2 s |
 | `crash` | 200 lives of a node ended by `kill -9`, then an audit of the log against every answer the callers got | all zeros | a lost answer, a double allow, an exceeded limit, a reused nonce, a replay that differs |
 | `contract` | the gateway contract cases through the real checker and durable log | `PASS` | the output differs from `contract/gateway-contract.json` |

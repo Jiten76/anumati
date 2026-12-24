@@ -78,6 +78,15 @@ def _subset(r: random.Random, xs: list[str], nonempty: bool = True) -> list[str]
     return sorted(out)
 
 
+def _fit(r: random.Random, g: dict[str, Any]) -> dict[str, Any]:
+    """Shares scaled down to fit the grant's own limit, but for about 3% left as they fell: decision 0024 denies those."""
+    shares, cap = g["region_shares_minor"], g["limits"]["notional_cap_minor"]
+    total = sum(shares.values())
+    if total > cap and r.random() < 0.97:
+        g["region_shares_minor"] = {k: v * cap // total for k, v in shares.items()}
+    return g
+
+
 def root_grant(r: random.Random) -> dict[str, Any]:
     rails = _subset(r, list(LISTS))
     scope: dict[str, Any] = {}
@@ -91,7 +100,7 @@ def root_grant(r: random.Random) -> dict[str, Any]:
             scope[rail] = {k: _subset(r, v) for k, v in LISTS[rail].items()}
     nb = NOW - r.randint(0, 7200) * S if r.random() < 0.9 else NOW + r.randint(1, 600) * S
     ex = NOW + r.randint(1, 7200) * S if r.random() < 0.9 else NOW - r.randint(0, 600) * S
-    return {
+    return _fit(r, {
         "rails": rails,
         "scope": scope,
         "limits": {"notional_cap_minor": r.randint(1, 50_000), "per_action_cap_minor": r.randint(1, 20_000),
@@ -99,7 +108,7 @@ def root_grant(r: random.Random) -> dict[str, Any]:
         "region_shares_minor": {reg: r.randint(0, 50_000) for reg in r.sample(REGIONS, r.randint(1, 5))},
         "not_before_us": nb,
         "expires_us": ex,
-    }
+    })
 
 
 def narrow(r: random.Random, p: dict[str, Any]) -> dict[str, Any]:
@@ -122,7 +131,7 @@ def narrow(r: random.Random, p: dict[str, Any]) -> dict[str, Any]:
         scope[rail] = sc
     pl = p["limits"]
     shares = {reg: (v if keep() else shrink(v)) for reg, v in p["region_shares_minor"].items() if r.random() < 0.95}
-    return {
+    return _fit(r, {
         "rails": sorted(rails),
         "scope": scope,
         "limits": {"notional_cap_minor": pl["notional_cap_minor"] if keep() else shrink(pl["notional_cap_minor"]),
@@ -132,7 +141,7 @@ def narrow(r: random.Random, p: dict[str, Any]) -> dict[str, Any]:
         "region_shares_minor": shares,
         "not_before_us": p["not_before_us"] + (0 if keep() else r.randint(0, 600) * S),
         "expires_us": p["expires_us"] - (0 if keep() else r.randint(0, 600) * S),
-    }
+    })
 
 
 def widen(r: random.Random, c: dict[str, Any], p: dict[str, Any]) -> str | None:
@@ -248,8 +257,30 @@ def make_action(r: random.Random, leaf: dict[str, Any]) -> tuple[dict[str, Any],
 
 # ---------------------------------------------------------------- oracles (from the SPEC text)
 
+def _part(limit: int, g: dict[str, Any], region: str) -> int:
+    """Decision 0024, from its text: the region's part of a limit, by its share of the money, rounded down."""
+    total = sum(g["region_shares_minor"].values())
+    return limit * g["region_shares_minor"].get(region, 0) // total if total else 0
+
+
 def admits(g: dict[str, Any], a: dict[str, Any], region: str, t: int) -> bool:
     """Does this one grant, alone and with nothing spent yet, allow this action at time t in this region?"""
+    if not as_written(g, a, region, t):
+        return False
+    if sum(g["region_shares_minor"].values()) > g["limits"]["notional_cap_minor"]:
+        return False
+    if _part(g["limits"]["velocity"]["max_actions"], g, region) < 1:
+        return False
+    event = a["rail"] == "order" and a.get("instrument_class") == "event_contract"
+    return not event or a["amount_minor"] <= _part(g["scope"]["order"]["market_caps_minor"][a["market"]], g, region)
+
+
+def as_written(g: dict[str, Any], a: dict[str, Any], region: str, t: int) -> bool:
+    """The same, reading each limit as the grant states it, before it is divided between regions.
+
+    P3 compares grants this way: narrowing is about what a grant claims. How a claim
+    is divided is applied to every hop at decision time, and P1 and P4 test that.
+    """
     if not g["not_before_us"] <= t < g["expires_us"]:
         return False
     if a["rail"] not in g["rails"]:
@@ -360,7 +391,7 @@ def semantic_witness(c: dict[str, Any], p: dict[str, Any]) -> str | None:
                 continue
             for t in times:
                 a = _action(rail, combo, market, amt)
-                if admits(c, a, region, t) and not admits(p, a, region, t):
+                if as_written(c, a, region, t) and not as_written(p, a, region, t):
                     return f"single action {rail} {combo} {market} {region} amount {amt} at t={t}"
             if _total(c, rail, combo, market, [region]) > _total(p, rail, combo, market, [region]):
                 return f"total spend {rail} {market} in {region}"
@@ -370,7 +401,7 @@ def semantic_witness(c: dict[str, Any], p: dict[str, Any]) -> str | None:
     horizon = (min(c["expires_us"], p["expires_us"]) - max(c["not_before_us"], p["not_before_us"])) // S
     cmax = min(_count_in(pv["per_seconds"], cv["max_actions"], cv["per_seconds"], horizon), _total(c, ctxs[0][0], ctxs[0][1], None, all_regions))
     pmax = min(pv["max_actions"], _total(p, ctxs[0][0], ctxs[0][1], None, all_regions))
-    if horizon > 0 and cmax > pmax and any(admits(p, _action(r_, cb, m, 1), reg, max(c["not_before_us"], p["not_before_us"])) for r_, cb, m in ctxs[:50] for reg in regions):
+    if horizon > 0 and cmax > pmax and any(as_written(p, _action(r_, cb, m, 1), reg, max(c["not_before_us"], p["not_before_us"])) for r_, cb, m in ctxs[:50] for reg in regions):
         return f"action count: {cmax} in {pv['per_seconds']} s against the parent's {pmax}"
     return None
 

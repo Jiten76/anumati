@@ -35,10 +35,11 @@ The order goes from "is this request even well formed for this region" to
 18. velocity                  too many actions inside a hop's velocity window
 19. ancestor_cap_exhausted /  cumulative spend would exceed an ancestor's / the leaf's notional cap
     over_notional
-20. region_share_exhausted    this region's share of a hop's cap would be exceeded (B4)
+20. region_share_exhausted    this region's part of a hop's total, count, market or merchant limit would
+                              be exceeded, or the hop's shares add up to more than its cap (B4, decision 0024)
 
-Spend and counts are this region's own view. Region shares (B4) are what keep
-the total under the cap when regions cannot talk to each other.
+Spend and counts are this region's own view. The region parts (B4) are what keep
+every total under its limit when regions cannot talk to each other.
 """
 
 from __future__ import annotations
@@ -52,7 +53,7 @@ from typing import Any
 from anumati.codes import Decision, Rail, ReasonCode
 from anumati.grants import Grant, Registry, signature_ok
 from anumati.ids import is_action_id
-from anumati.scope import widenings
+from anumati.scope import region_part, shares_sound, widenings
 
 
 @dataclass(frozen=True)
@@ -179,6 +180,32 @@ def _card_scope(action: Mapping[str, Any], scope: Mapping[str, Any], chain: list
         first = state.spend().holds.get((chain[-1].grant_hash, str(action.get("original_action_id"))))
         if first is None or first[0] != action["payee"]:
             return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, "no allowed first authorization at this merchant under this grant")
+    return None
+
+
+def over_region_part(g: Grant, action: Mapping[str, Any], now_us: int, region: str, spend: SpendIndex) -> str | None:
+    """Decision 0024: what this action would take beyond the region's part of one hop's limits, or None."""
+    body, h, rail, amount = g.body, g.grant_hash, action["rail"], action["amount_minor"]
+    if not shares_sound(body):
+        return "region shares are below zero or add up to more than the cap"
+    share = body["region_shares_minor"].get(region, 0)
+    if spend.spent.get(h, 0) + amount > share:
+        return f"{region} share {share}"
+    velocity = body["limits"]["velocity"]
+    since = now_us - velocity["per_seconds"] * 1_000_000
+    part = region_part(velocity["max_actions"], body, region)
+    if spend.count_after(h, since) >= part:
+        return f"{region} part of the payment count is {part}"
+    market = action.get("market") if action.get("instrument_class") == "event_contract" else None
+    cap = body["scope"].get(rail, {}).get("market_caps_minor", {}).get(market) if market is not None else None
+    if market is not None and cap is not None:
+        part = region_part(cap, body, region)
+        if spend.market_spent.get((h, market), 0) + amount > part:
+            return f"{region} part of the cap on market {market} is {part}"
+    if rail == Rail.CARD:
+        part = region_part(body["limits"]["per_action_cap_minor"], body, region)
+        if spend.merchant_since(h, action["payee"], since) + amount > part:
+            return f"{region} part of the total at this merchant is {part}"
     return None
 
 
@@ -330,10 +357,9 @@ def check(action: Mapping[str, Any], now_us: int, state: RegionState, registry: 
             return _deny(reason, chain, f"notional cap of grant to {g.grantee}")
 
     for g in chain:
-        share = g.body["region_shares_minor"].get(state.region, 0)
-        spent = spend.spent.get(g.grant_hash, 0)
-        if spent + amount > share:
-            return _deny(ReasonCode.REGION_SHARE_EXHAUSTED, chain, f"{state.region} share {share}")
+        over = over_region_part(g, action, now_us, state.region, spend)
+        if over is not None:
+            return _deny(ReasonCode.REGION_SHARE_EXHAUSTED, chain, f"{over}, in the grant to {g.grantee}")
 
     return CheckResult(Decision.ALLOW, ReasonCode.OK, tuple(chain))
 

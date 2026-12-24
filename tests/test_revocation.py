@@ -127,5 +127,6 @@ def test_twelve_processes_forged_records_and_a_weakened_region() -> None:
     good = R.run_plan(plan, POLICY)
     assert R.judge(good, slo, 12) == [], good
     assert good["forged_injected"] == 8 and good["records_rejected"] == 96 and good["decisions"] == 240
+    assert any("nothing was allowed" in x for x in R.judge({**good, "allows_after_issue_inside_window": 0}, slo, 12))
     weak = R.run_plan(R.build_plan("forged", families=8, seed=3, regions=POLICY["regions"], slo_ms=slo, forge_share=1.0), POLICY, weaken="signature")
     assert weak["violations"] > 0

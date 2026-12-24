@@ -71,6 +71,23 @@ def widenings(child: Mapping[str, Any], parent: Mapping[str, Any]) -> list[str]:
     return out
 
 
+def shares_sound(body: Mapping[str, Any]) -> bool:
+    """Decision 0024: a grant's region shares are whole numbers, none below zero, and together at most its limit."""
+    shares = body["region_shares_minor"].values()
+    return all(type(s) is int and s >= 0 for s in shares) and sum(shares) <= body["limits"]["notional_cap_minor"]
+
+
+def region_part(limit: int, body: Mapping[str, Any], region: str) -> int:
+    """Decision 0024: a region's part of ``limit``, in proportion to its share of the money.
+
+    Rounded down, so the parts of all regions never add up to more than ``limit``
+    and no region needs to know what another was given.
+    """
+    shares = body["region_shares_minor"]
+    total = sum(shares.values())
+    return int(limit * shares.get(region, 0) // total) if total > 0 else 0
+
+
 def effective_scope(body: Mapping[str, Any]) -> dict[str, Any]:
     """What a hop actually grants, as recorded in a receipt's ``scope_evaluated``.
 

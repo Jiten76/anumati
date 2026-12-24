@@ -33,7 +33,7 @@ from anumati.canonical import EncodingError, leaf_hash
 from anumati.custody import MAX_REQUEST, RemoteKey, SignerDown, SignerRefused
 from anumati.grants import GRANT_FIELDS, Grant, Registry, sign_grant, signature_ok
 from anumati.receipt import body_of
-from anumati.scope import widenings
+from anumati.scope import region_part, shares_sound, widenings
 
 WEAKEN = ("signs-latest", "raw-text", "any-origin", "no-wait", "trusts-receipts")
 MAX_FILES = 200
@@ -91,6 +91,8 @@ def request_problems(body: Any, person: str, now_us: int, nonces: Mapping[str, s
         out.append("It passes on an earlier grant. The agent that holds that grant signs this one, not you.")
     if type(body["expires_us"]) is int and body["expires_us"] <= now_us:
         out.append("It has already expired.")
+    if not out and not shares_sound(body):
+        out.append("Its regions' shares add up to more than its limit, so the checker would deny everything under it.")
     card = body["scope"].get("card") if isinstance(body["scope"], dict) else None
     if isinstance(card, dict) and card.get("currencies") != ["USD"]:
         out.append("Its card payments are not in US dollars alone, so one limit would mean different amounts.")
@@ -140,16 +142,38 @@ def shape_problems(body: Any) -> list[str]:
     return out
 
 
+def _caps(body: Mapping[str, Any], region: str) -> tuple[int, int]:
+    """(most in one payment, most in total) that one region would allow: its part of every limit, as the checker works it out (decision 0024)."""
+    lim, share = body["limits"], int(body["region_shares_minor"].get(region, 0))
+    if not shares_sound(body) or not region_part(lim["velocity"]["max_actions"], body, region):
+        return 0, 0
+    once = total = 0
+    for rail in body["rails"]:
+        scope, one, most = body["scope"][rail], min(int(lim["per_action_cap_minor"]), share), share
+        if rail == "order" and scope.get("instrument_classes") == ["event_contract"]:
+            markets = [region_part(c, body, region) for c in scope.get("market_caps_minor", {}).values()]
+            one, most = min(one, max(markets, default=0)), min(most, sum(markets))
+        elif rail == "card":
+            # its part of the cap holds at one merchant in one time window; an increase in a later window can still take one authorization up to the cap
+            one = one if region_part(lim["per_action_cap_minor"], body, region) else 0
+        once, total = max(once, one), max(total, most if one else 0)
+    return once, total
+
+
 def most_in_total(body: Mapping[str, Any], also: int | None = None) -> int:
-    """The most this grant can move, or can in one market with the cap ``also``. Each region counts every cap by itself, up to its own share, so the sum is what matters."""
-    cap = int(body["limits"]["notional_cap_minor"])
-    return sum(min(int(s), cap, cap if also is None else also) for s in body["region_shares_minor"].values())
+    """The most this grant can move, all regions together, or can in one market with the cap ``also``."""
+    return sum(min(total, total if also is None else region_part(also, body, r)) for r in body["region_shares_minor"] for once, total in [_caps(body, r)])
 
 
 def most_at_once(body: Mapping[str, Any]) -> int:
     """The largest single payment any region would allow."""
-    lim = body["limits"]
-    return min(int(lim["per_action_cap_minor"]), int(lim["notional_cap_minor"]), max(int(s) for s in body["region_shares_minor"].values()))
+    return max(_caps(body, r)[0] for r in body["region_shares_minor"])
+
+
+def most_often(body: Mapping[str, Any]) -> int:
+    """The most payments in one time window, all regions together."""
+    times = body["limits"]["velocity"]["max_actions"]
+    return sum(min(region_part(times, body, r), _caps(body, r)[1]) for r in body["region_shares_minor"]) if shares_sound(body) else 0
 
 
 def read_file(p: Path) -> bytes:

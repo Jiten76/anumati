@@ -22,7 +22,7 @@ from anumati.check import Policy, RegionState, check, record
 from anumati.fleet import Fleet
 from anumati.grants import Grant, Registry, harness_private_key, sign_grant
 from anumati.harness import load_frozen
-from anumati.review import MAX_FILES, REGIONS, Refused, request_problems
+from anumati.review import MAX_FILES, REGIONS, Refused, most_at_once, most_in_total, most_often, request_problems
 from anumati.review_html import Pages, doing, lasting, money, show, values
 
 PIN = "493817"
@@ -168,8 +168,9 @@ def test_a_malformed_request_has_no_button_and_signs_nothing(room: X.Room) -> No
 # ---------------------------------------------------------------- the most it can move, against the real checker
 
 
-def really(body: dict[str, Any], amount: int, **more: Any) -> tuple[int, int]:
+def really(body: dict[str, Any], amount: int, wait_s: int = 0, **more: Any) -> tuple[int, int]:
     """(units moved, payments allowed) by the real checker when every region that cannot hear the others is asked until it denies."""
+    body = {**body, "expires_us": NOW + 10**15}
     doc, _ = load_frozen()
     policy, key = Policy.from_frozen(doc), harness_private_key(X.PERSON)
     g = sign_grant(body, key)
@@ -178,11 +179,12 @@ def really(body: dict[str, Any], amount: int, **more: Any) -> tuple[int, int]:
     reg.add(g)
     moved = count = 0
     for r in REGIONS:
-        state = RegionState(r, {doc["policy_version"]}, NOW)
+        state, now = RegionState(r, {doc["policy_version"]}, NOW + 10**15), NOW
         while True:
-            a = {**X.action(g.grant_hash, amount=amount), "client_ts_us": NOW, **more}
-            res = check(a, NOW, state, reg, policy)
-            record(res, a, NOW, state)
+            now += wait_s * 1_000_000
+            a = {**X.action(g.grant_hash, amount=amount), "client_ts_us": now, **more}
+            res = check(a, now, state, reg, policy)
+            record(res, a, now, state)
             if not res.allowed:
                 break
             moved, count = moved + amount, count + 1
@@ -190,21 +192,40 @@ def really(body: dict[str, Any], amount: int, **more: Any) -> tuple[int, int]:
 
 
 @pytest.mark.parametrize(("cap", "once", "shares"), [
-    (500, 100, {"r01": 500}), (500, 100, {"r01": 200, "r02": 300}), (500, 100, dict.fromkeys(REGIONS, 500)), (500, 100, dict.fromkeys(REGIONS, 9_000)), (500, 400, {"r01": 90, "r02": 0}),
-    (50, 400, {"r01": 90, "r02": 60})])
+    (500, 100, {"r01": 500}), (500, 100, {"r01": 200, "r02": 300}), (500, 100, {"r01": 125, "r02": 125}), (500, 100, dict.fromkeys(REGIONS, 41)), (500, 400, {"r01": 90, "r02": 0}),
+    (500, 400, {"r01": 480, "r02": 20}), (150, 400, {"r01": 90, "r02": 60})])
 def test_the_figures_on_the_page_are_what_the_checker_really_allows(cap: int, once: int, shares: dict[str, int]) -> None:
     def ask_for(times: int, scope: dict[str, Any] | None = None) -> dict[str, Any]:
         return good(limits={"notional_cap_minor": cap, "per_action_cap_minor": once, "velocity": {"max_actions": times, "per_seconds": 3600}}, region_shares_minor=shares,
                     **({"scope": {"order": scope}} if scope else {}))
     page = X.Look(Pages(SimpleNamespace(weaken=None), "").facts(ask_for(3))).text  # type: ignore[arg-type]
-    total, single = really(ask_for(10**6), 1)[0], max(a for a in range(1, once + 1) if really(ask_for(1), a)[1])
-    times = really(ask_for(3), 1)[1]
+    total = really(ask_for(3), 1, wait_s=3601)[0]
+    single, times = max((a for a in range(1, once + 1) if really(ask_for(3), a)[1]), default=0), really(ask_for(3), 1)[1]
     assert f"${total / 100:.2f}the most it can move in total" in page and f"${single / 100:.2f}the most in one go" in page and f"{times} timesat most, in any hour" in page
-    assert ("The limit written in it is lower" in page) == (total > cap)
     b = ask_for(10**6, CAPS)
     assert request_problems(b, X.PERSON, NOW, {}) == []
     in_rain = really(b, 1, market="RAIN", instrument_class="event_contract")[0]
     assert f"RAIN: ${in_rain / 100:.2f}" in X.Look(Pages(SimpleNamespace(weaken=None), "").facts(b)).text  # type: ignore[arg-type]
+
+
+def test_a_split_that_adds_up_to_more_than_the_limit_is_not_offered(room: X.Room) -> None:
+    """R05: no approve button, and asking anyway signs nothing."""
+    for shares in (dict.fromkeys(REGIONS, 50_000), {"r01": 50_000, "r02": 1}):
+        before = room.signed()
+        _, h = room.request("over", region_shares_minor=shares)
+        page = room.browser.get(f"/request/{h}")
+        assert "add up to more than its limit" in page.text and not page.form("/approve")
+        facts = X.Look(Pages(SimpleNamespace(weaken=None), "").facts(good(region_shares_minor=shares))).text  # type: ignore[arg-type]
+        assert "Nothing can move under it" in facts and "$0.00the most it can move in total" in facts and "0 timesat most" in facts
+        assert room.browser.approve(h, PIN)[0] == 409 and room.signed() == before
+
+
+def test_the_card_figure_covers_an_authorization_that_grows() -> None:
+    """Split evenly, 50 is allowed at one merchant in a window, but an increase in the next window takes one authorization to 100."""
+    b = good(**CARD(["USD"]), limits={"notional_cap_minor": 1000, "per_action_cap_minor": 100, "velocity": {"max_actions": 20, "per_seconds": 3600}}, region_shares_minor={"r01": 500, "r02": 500})
+    assert most_at_once(b) == 100 and most_in_total(b) == 1000 and most_often(b) == 20
+    tiny = good(scope={"order": {**CAPS, "market_caps_minor": {"RAIN": 1}}}, region_shares_minor={"r01": 500, "r02": 500})
+    assert most_at_once(tiny) == most_in_total(tiny) == most_often(tiny) == 0
 
 
 # ---------------------------------------------------------------- words and figures

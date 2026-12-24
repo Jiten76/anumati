@@ -10,20 +10,21 @@ A page on this laptop where a person reads what an agent is asking for, approves
 make review-page
 ```
 
-It prints a link that opens the desk once, and a PIN. Four requests are waiting:
+It prints a link that opens the desk once, and a PIN. Five requests are waiting:
 
 | Request from | What to look for |
 |---|---|
 | `agent:share-buyer` | A plain request. Approve it, then revoke it and watch the regions confirm |
-| `agent:data-buyer` | Its written limit is 20 USDC, but it could move 240 |
+| `agent:data-buyer` | It is split over twelve regions. Its limit is 20 USDC and 50 payments an hour, and after rounding down it can make 48 |
 | `agent:p?yroll` | Its name holds a lookalike letter and an invisible character |
+| `agent:order-router` | It asks for its whole limit in each of twelve regions. The checker would deny everything under it, so it cannot be approved |
 | `agent:bill-payer` | It names who can be paid, a rule the checker does not enforce for bank transfers, so it cannot be approved |
 
 Ctrl-C stops it. Each start is a new, empty desk.
 
 ## What it shows that the grant does not say
 
-**The real total.** Each region counts a grant's total limit and its number of payments by itself, so that it can decide when cut off. Only the split between regions holds the total down. A grant with a limit of 20 and a share of 20 in each of twelve regions can move 240. The page shows 240, and says why. A limit for one market works the same way, and is added up too. `tests/test_review.py` spends such grants to the last unit through the real checker and compares.
+**The real total.** Each region may use only its own part of every limit, rounded down, so a split grant can allow less than the limits written in it. The page adds up what the regions would really allow. If the regions' shares add up to more than the limit, the checker denies everything, and the page does not offer the request ([decision 0024](decisions/0024-limits-across-regions.md)). `tests/test_review.py` spends such grants to the last unit through the real checker and compares.
 
 **Rules nobody enforces.** A scope can hold a field that `check()` never reads for that kind of payment. A person would see a list of payees and rely on it. The page refuses to offer such a request. The same goes for limits on single markets outside event contracts, and for card payments in anything but US dollars, where one number would mean different amounts.
 

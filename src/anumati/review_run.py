@@ -747,7 +747,7 @@ def serve(base: Path, sockets: Path, token: bool, port: int) -> int:
 
 
 def samples(desk: Desk, fleet: Fleet, pin: str) -> None:
-    """Example requests: a plain one, one with a trap in its limits, one with a hidden character, one that cannot be approved. And one grant already passed on."""
+    """Example requests: a plain one, one split over regions, one with a hidden character, and two that cannot be approved. And one grant already passed on."""
     def ask(name: str, **change: Any) -> str:
         b = body(f"sample-{name}", fleet, **change)
         (desk.requests_dir / f"{name}.json").write_text(json.dumps(b, indent=1))
@@ -762,11 +762,12 @@ def samples(desk: Desk, fleet: Fleet, pin: str) -> None:
                          "limits": {**usd, "notional_cap_minor": 10_000}}, key), {"agent:index-buyer": key.public_key()})
     ask("1-shares", grantee="agent:share-buyer", region_shares_minor={"r01": 50_000}, limits=usd, expires_us=day)
     ask("2-wallet", grantee="agent:data-buyer", rails=["wallet_spend"], scope={"wallet_spend": {"venues": ["x402-base-sepolia"], "assets": ["USDC"], "payee_allowlist": ["0x487fca0bdd72f83056f7c7a0eef302a89f006905"]}},
-        limits={"notional_cap_minor": 20_000_000, "per_action_cap_minor": 500_000, "velocity": slow}, region_shares_minor=dict.fromkeys(REGIONS, 20_000_000), expires_us=day)
+        limits={"notional_cap_minor": 20_000_000, "per_action_cap_minor": 500_000, "velocity": {"max_actions": 50, "per_seconds": 3600}}, region_shares_minor=dict.fromkeys(REGIONS, 20_000_000 // 12), expires_us=day)
     ask("3-odd", grantee="agent:p\u0430yroll\u200b", rails=["ach"], scope={"ach": {"venues": ["increase-sandbox"], "directions": ["credit"], "counterparty_classes": ["own_linked_account"]}},
         region_shares_minor={"r01": 50_000}, limits=usd, expires_us=day)
     ask("4-unenforced", grantee="agent:bill-payer", rails=["ach"], scope={"ach": {"venues": ["increase-sandbox"], "directions": ["credit"], "counterparty_classes": ["own_linked_account"], "payee_allowlist": ["the electricity company"]}},
         region_shares_minor={"r01": 50_000}, limits=usd, expires_us=day)
+    ask("5-oversplit", grantee="agent:order-router", region_shares_minor=dict.fromkeys(REGIONS, 50_000), limits=usd, expires_us=day)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -12,7 +12,8 @@ from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from anumati.review import MAX_FILES, Desk, Request, Run, most_at_once, most_in_total
+from anumati.review import MAX_FILES, Desk, Request, Run, most_at_once, most_in_total, most_often
+from anumati.scope import shares_sound
 
 PAGE_ROWS = 50
 RAILS = {"order": "place orders", "wallet_spend": "pay from a wallet", "ach": "send bank transfers", "card": "pay by card"}
@@ -184,22 +185,22 @@ class Pages:
 
     def facts(self, b: Mapping[str, Any]) -> str:
         lim, shares = b["limits"], [s for s in b["region_shares_minor"].values() if s]
-        most, cap, n = most_in_total(b), lim["notional_cap_minor"], len(shares)
+        most, n = most_in_total(b), len(shares)
         speed = lim["velocity"]
-        often = speed["max_actions"] * max(n, 1)
+        often = most_often(b)
         out = (f'<div class="facts"><div><strong>{grant_money(b, most)}</strong><span>the most it can move in total</span></div>'
                f'<div><strong>{grant_money(b, most_at_once(b))}</strong><span>the most in one go</span></div>'
                f'<div><strong>{often:,} times</strong><span>at most, in any {every(speed["per_seconds"])}</span></div></div>')
-        if most > cap:
-            out += (f'<p class="note"><b>The limit written in it is lower: {grant_money(b, cap)}.</b> Each of its {n} regions counts that limit by itself, '
-                    f'so together they could reach {grant_money(b, most)}.</p>')
-        if n > 1:
-            out += f'<p class="soft">Each of its {n} regions counts for itself, {speed["max_actions"]:,} times each. The figures here add them up.</p>'
+        if not shares_sound(b):
+            out += '<p class="note"><b>Nothing can move under it.</b> Its regions\' shares add up to more than its limit, so every region denies everything.</p>'
+        elif n > 1:
+            out += (f'<p class="soft">It is split over {n} regions. Each may use only its own part of every limit, rounded down, '
+                    f'so the figures here can be lower than the limits written in it: {grant_money(b, lim["notional_cap_minor"])} and {speed["max_actions"]:,} times.</p>')
         rows = []
         for rail in b["rails"]:
             for k, v in b["scope"][rail].items():
                 name = RULES[k] if len(b["rails"]) == 1 else f"{RULES[k]} (to {RAILS[rail]})"
-                items = [f"{self.show(m)}: {grant_money(b, most_in_total(b, c))}" + (f" ({grant_money(b, c)} in each region)" if n > 1 else "") for m, c in v.items()] if isinstance(v, dict) else [self.show(x) for x in v]
+                items = [f"{self.show(m)}: {grant_money(b, most_in_total(b, c))}" for m, c in v.items()] if isinstance(v, dict) else [self.show(x) for x in v]
                 rows.append((name, "<br>".join(items) or "none"))
         rows += [("From", when(b["not_before_us"])), ("Until", f'{when(b["expires_us"])} ({lasting((b["expires_us"] - b["not_before_us"]) / 1e6)})'),
                  ("Passing it on", "It can give other agents part of this. They share these limits.")]

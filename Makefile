@@ -1,7 +1,7 @@
 # Anumati. Standard library plus pytest; no network needed.
 PY ?= python3
 
-.PHONY: review review-page custody cards crypto withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
+.PHONY: region-limits review review-page custody cards crypto withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
 
 test:
 	$(PY) -m pytest -q
@@ -201,12 +201,19 @@ attenuation:
 	@mkdir -p build/attenuation
 	@PYTHONPATH=src $(PY) tools/attenuation.py > build/attenuation/run.log; s=$$?; grep -E "chains \(|^P[1-4] |note" build/attenuation/run.log; exit $$s
 
+# SPEC B4, decisions 0023 and 0024: 20,000 generated grant chains spent in twelve SIMULATED regions that
+# never talk to each other. No total may pass its limit, and six broken checkers must be caught.
+# Report: build/region-limits/report.json
+region-limits:
+	@mkdir -p build/region-limits
+	@PYTHONPATH=src $(PY) -m anumati.region_limits > build/region-limits/run.log; s=$$?; cat build/region-limits/run.log; exit $$s
+
 # Everything in M1: the lock check, every frozen scenario through the real checker,
 # the evidence trees with offline proof checks, the tamper sweep, the canary suite,
 # the attenuation properties, the twelve-region revocation harness, the crash
 # harness, the gateway contract, the legitimate corpus, the number gate, the tests;
 # from M2 and M3, each adapter offline and every committed live recording replayed.
-verify: freeze-check scenarios evidence tamper periods witness canaries attenuation revocation crash contract legit kalshi alpaca x402 increase options withdraw crypto cards watch review numbers test
+verify: freeze-check scenarios evidence tamper periods witness canaries attenuation region-limits revocation crash contract legit kalshi alpaca x402 increase options withdraw crypto cards watch review numbers test
 
 # SPEC Part G, G12: lint and strict types (needs the dev extras: pip install -e '.[dev]').
 # CI runs this on every push; not part of verify, so a clean clone without the dev

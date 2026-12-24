@@ -121,7 +121,7 @@ def build_workload(roots: int, seed: int) -> tuple[Registry, list[dict[str, Any]
         kind = rng.choices(["equity", "event", "wallet", "ach"], weights=[40, 25, 20, 15])[0]
         scope = SCOPES.get(kind) or {"order": {"instrument_classes": ["event_contract"], "sides": ["buy", "sell"], "venues": ["sim"],
                                                "market_caps_minor": {"MKT-A": 24_000, "MKT-B": 24_000}}}
-        share = rng.choice([30_000, 50_000])  # below the notional cap (the share binds) or above it (the cap binds)
+        share = rng.choice([30_000, 40_000])  # below the notional cap (the share binds) or equal to it (the cap is tested first)
         human, agent = f"human:c{i}", f"agent:c{i}"
         hk, ak = harness_private_key(human), harness_private_key(agent)
         reg.add_key(human, hk.public_key())

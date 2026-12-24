@@ -100,7 +100,7 @@ an id that was already answered. A final restart repairs any torn tail the last
 life left behind.
 
 The workload sits on the limits: tight notional caps and region shares (some
-shares below the cap, some above it), two-hop chains where the parent's cap binds
+shares below the cap, some equal to it), two-hop chains where the parent's cap binds
 first, event-market caps, velocity windows, and twin grants that reuse one human's
 nonce. A simulated clock (20 ms per action) keeps the decisions deterministic,
 except for where the kills land.
