@@ -121,8 +121,8 @@ check(action, delegation_chain, now) -> ALLOW | DENY, reason_code
 ```
 
 - **B1. Fail closed.** Missing, unparseable, expired, not-yet-valid, revoked, bad-signature, replayed or over-limit means DENY. There is no default allow and no "ask a human" path inline. `⊨ test_every_failure_mode_denies` (one case per reason code)
-- **B2. No LLM in the decision path.** Pure deterministic code over signed inputs. `⊨ test_check_imports_no_model_client`
-- **B3. Latency.** p99 ≤ 5 ms per check, measured on the reference machine and reported with its spec. This is a number for the demo machine, not a claim about production. `⊨ bench_check_p99`
+- **B2. No LLM in the decision path.** Pure deterministic code over signed inputs. `⊨ test_package_imports_no_model_client`
+- **B3. Latency.** p99 ≤ 5 ms per check, measured on the reference machine and reported with its spec. This is a number for the demo machine, not a claim about production. `⊨ make bench`
 
 > **As built (M1):** `src/anumati/bench.py`, run by `make bench`; method and results in `docs/benchmarks.md`. Open-loop latency on all cores, closed-loop throughput, cold single-proof verification at a 50,000-leaf second, and tree build. The gate fails on any missed target. First results (Apple M2, machine under other load): proof verification p99 0.31 ms (meets 1 ms); 19,291 decisions/s per node; decision latency at 8,000/s p99 31 ms, p99.9 79 ms, which misses B3 on that run because of machine-wide stalls. Since decisions became durable (B5 note below), every decision waits for a full flush of its region's log: on the same laptop one node sustains about 4,200 durable decisions/s, and latency misses B3 at every load measured, because the drive's own full flush costs 2.9 ms median and 5.1 ms p99. Decision 0006 (owner, 2026-12-21): B3 applies to the decision (check, seal, log append, state update); the durable commit is measured and published as its own budget; quorum replication is the later production design. `make bench` is not part of `make verify`.
 - **B4. Velocity across regions without a cross-region call.** Each delegation's notional cap and velocity budget are **split across regions** at grant time (default: all to the grantee's home region). A region can only spend its own share, so total spend cannot exceed the cap even if regions cannot talk to each other. Rebalancing moves unspent share between regions as a signed record. Over-spend becomes impossible by construction, not by coordination. `⊨ test_partitioned_cap_never_exceeded_under_partition`
@@ -189,7 +189,7 @@ Honest note: a second root is committed within a second but only becomes **tampe
 | Full proof, excluding the record and signature | 512 + 384 | ≈ 896 B |
 | Hashing at peak | ≈ 2 × 50,000 SHA-256 / s (leaves + internal nodes) | measured by `bench_tree_build`, reported as % of one core |
 
-Raw logs can then age out on normal retention. The proof does not depend on them. `⊨ bench_economics_matches_table` fails if any computed row drifts from the sealed table (same idea as the portfolio's number gates).
+Raw logs can then age out on normal retention. The proof does not depend on them. `⊨ make numbers` fails if any computed row drifts from the sealed table (same idea as the portfolio's number gates).
 
 > **As built (M1):** `tools/numbers.py`, run by `make numbers` inside `make verify`. Each row is recomputed twice: from the table's own working, and from the build (real trees of 50,000, 12 and 3,600 leaves; the signed hour statements in `build/evidence`). Two rows differ from the table above because decision 0001 C6 changed the design after it was written, and the gate accepts them only with that decision named and the build's value matching: **signatures per day are 24** (one signed hour statement covers all twelve regions), and **the full proof is 1,024 B** (the cross-region layer adds ceil(log2 12) = 4 hashes: 16 + 4 + 12 = 32). The table is kept as written.
 

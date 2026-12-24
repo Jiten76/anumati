@@ -68,6 +68,11 @@ Recommended: deny a grant whose shares add up to more than its limit, and give e
 - **The README said decisions come "in milliseconds".** The last measured p99 does not support that, so the words are removed.
 - **SPEC names 19 tests or benches that exist under other names or not at all.** `test_partitioned_cap_never_exceeded_under_partition`, for conflict 1, does not exist. The list has to be matched to real tests.
 
+## Progress since
+
+- **1. Limits across regions:** fixed ([decision 0024](0024-limits-across-regions.md)).
+- **2. SPEC test names:** matched. Fifteen claims had no test under the name given (the count of 19 above included a few that were not claims). Twelve now have a direct test in `tests/test_spec_claims.py`. B2, B3 and the unit-economics table point to what already proved them. A test keeps the names matched.
+
 ## Proposed order
 
 1. Fix conflict 1, with expectations frozen first.

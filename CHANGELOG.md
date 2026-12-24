@@ -6,6 +6,7 @@ Nothing has been released or published yet.
 
 ## [Unreleased]
 
+- Every proof the SPEC names now exists: twelve claims of Parts A and B got tests under the SPEC's own names (`tests/test_spec_claims.py`), three point to the test or make step that already proved them, and a test fails if the SPEC names one that is missing.
 - Frozen scenarios revision 6 (decisions 0023 and 0024): a grant's limits must hold across all regions together. A region's part of every limit follows its share of the money, rounded down, and a grant whose shares add up to more than its limit is denied (`make region-limits`). Grants held by one region behave as before; no schema or contract changes.
 - M15: a page on this laptop where a person reads a request, approves it with a PIN and revokes it, with receipts and second-line answers checked as they are shown (decision 0022, `make review`, `make review-page`). The signer can now want the PIN with every request (`--ask-pin`).
 - M14: key custody, on a software token: grants, hours, periods and revocations signed by separate processes that hold their keys in PKCS#11 (decision 0021, `make custody`). Harness keys stay the default; no schema, verifier or existing result changes.
