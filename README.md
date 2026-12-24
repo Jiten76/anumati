@@ -2,11 +2,11 @@
 
 **Before an AI agent moves money, check that a human said it could, and keep proof anyone can verify.**
 
-An agent asks to place an order, pay an invoice or send an ACH transfer. Anumati answers allow or deny in milliseconds, inline, before the money moves. It allows the action only if a chain of signed delegations leads back to a human, and every link in that chain permits it: the rail, the venue, the payee, the amount, the running totals, the time window, and whether anyone has revoked it.
+An agent asks to place an order, pay an invoice or send an ACH transfer. Anumati answers allow or deny, inline, before the money moves. It allows the action only if a chain of signed delegations leads back to a human, and every link in that chain permits it: the rail, the venue, the payee, the amount, the running totals, the time window, and whether anyone has revoked it.
 
 Every decision, allow or deny, becomes a receipt. Receipts go into Merkle trees, and the trees are signed once an hour by default, or every minute or second. Anyone holding one receipt and its proof can check it offline, without our logs or our systems, and any edit to a receipt breaks the proof.
 
-Status: **milestones 1 to 14 signed off.** Milestone 1 runs on one machine on synthetic traffic. Milestones 2 to 5 add adapters for Kalshi's public demo API (event-contract orders, mock funds), Alpaca's paper trading API (equity orders, simulated account), x402 payments on the Base Sepolia testnet (test USDC with no value) and ACH transfers in Increase's bank sandbox (simulated money, with a simulated return). All four are built and tested offline against simulated venues; none has had its first live run yet. Milestone 6 freezes the receipt schema (v1) and writes the handoff files the second line (Sakshi, Yukti, Pramana) reads, tested against stand-ins kept in this repository. Nothing here has run in production.
+Status: **milestones 1 to 15 signed off.** Milestone 1 runs on one machine on synthetic traffic. Milestones 2 to 5 add adapters for Kalshi's public demo API (event-contract orders, mock funds), Alpaca's paper trading API (equity orders, simulated account), x402 payments on the Base Sepolia testnet (test USDC with no value) and ACH transfers in Increase's bank sandbox (simulated money, with a simulated return). All four are built and tested offline against simulated venues; none has had its first live run yet. Milestone 6 freezes the receipt schema (v1) and writes the handoff files the second line (Sakshi, Yukti, Pramana) reads, tested against stand-ins kept in this repository. Nothing here has run in production.
 
 ## What it checks
 
@@ -25,7 +25,7 @@ Status: **milestones 1 to 14 signed off.** Milestone 1 runs on one machine on sy
 - **History that cannot be rewritten quietly.** Signed statements go into an append-only log. Witness processes, each with its own key and memory, co-sign a new state only if it extends the last one they signed, and the verifier wants two of three. Rewriting the past, dropping an hour or showing two people different histories is refused or exposed ([docs/witness.md](docs/witness.md)).
 - **Signing keys can live outside the checker.** Separate signer processes hold them in a token, one key for each job. A signer refuses the wrong kind of statement, or a second version of an hour it has signed, and nothing is signed when it is down. The token used here is software, so this shows the interface, not a safe key ([docs/custody.md](docs/custody.md)).
 - **A person reads before anything is signed.** A page on the same machine shows a request in plain words, with the most it could really move, and signs only what it showed, only with the person's PIN. Revoking takes no PIN, and the page says so if a region has not confirmed. It is a practice desk with simulated regions ([docs/review.md](docs/review.md)).
-- **Continuous control testing.** Canary agents hold deliberately wrong delegations and must be denied with the right reason; valid ones must be allowed, so a checker that denies everything is caught too. Each verdict is confirmed from its proven receipt, not from the checker's word.
+- **Controls are tested by attacking them.** Canary agents hold deliberately wrong delegations and must be denied with the right reason; valid ones must be allowed, so a checker that denies everything is caught too. Each verdict is confirmed from its proven receipt, not from the checker's word. They run on demand over one simulated hour, not beside a live gateway.
 
 ## Results
 
@@ -107,7 +107,7 @@ make verify
 - The faster-signing harness signs after the fact; it does not show a live signer keeping up with a clock.
 - Fail-closed revocation trades availability for correctness while a region lags. That is a choice.
 - The checker is only as good as the delegation signing keys. Milestone 14 signs through a token held by a separate process, but it is a software token on the same laptop, and every other run uses harness keys anyone can derive ([docs/custody.md](docs/custody.md)).
-- **A grant's total limit is counted in each region separately.** Only the split between regions holds the overall total down, and nothing refuses a split that adds up to more than the limit. The same goes for the number of payments. The review page shows the real total ([docs/review.md](docs/review.md)).
+- **A grant's total limit is counted in each region separately.** Only the split between regions holds the overall total down, and nothing refuses a split that adds up to more than the limit. The number of payments is not split at all: 5 an hour can become 60 across twelve regions. This is the first open item in [decision 0023](docs/decisions/0023-second-addendum-reconciliation.md). The review page shows the real total ([docs/review.md](docs/review.md)).
 - The review page cannot make a person read, and a hostile program on the same account could read the PIN or replace the page.
 - The decision-latency target is not yet met on the reference laptop, which was under heavy load from other work during every run so far. A quiet run is pending.
 - A process kill cannot show what a power cut does to the disk. That test is not built yet ([docs/durability.md](docs/durability.md)).

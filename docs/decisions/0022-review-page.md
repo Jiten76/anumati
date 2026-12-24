@@ -1,6 +1,6 @@
 # 0022: A page where a person reads, approves and revokes
 
-Status: **PROPOSED 2026-12-24.** The owner started M15 the same day and confirms this decision with its sign-off. Expected results are in `expectations/review.json`, committed before any M15 code.
+Status: **DECIDED 2026-12-24.** Confirmed by the owner with the M15 sign-off. Expected results are in `expectations/review.json`, committed before any M15 code.
 
 **Scope.** SPEC's "Out" list and the addendum both exclude portals and dashboards. The owner's request of 2026-12-22 to build the parking lot, which names human review surfaces, and the instruction to start M15 override that for this one page. It runs on one laptop, for one person.
 
