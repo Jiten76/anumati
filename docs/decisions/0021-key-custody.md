@@ -1,12 +1,12 @@
 # 0021: Key custody: signing keys behind PKCS#11, in a separate signer process
 
-Status: **PROPOSED 2026-12-23, awaiting the owner.** Nothing is installed and no code is written. Expectations come next, before any code.
+Status: **DECIDED 2026-12-24 by the owner.** Expected results are in `expectations/custody.json`, committed before any M14 code. `python-pkcs11` 0.10.1 and `asn1crypto` 1.5.1 are installed in `.venv`. SoftHSM is not installed yet: the Homebrew route would also upgrade shared tools, so how to install it is an open question for the owner.
 
 ## Why
 
 Every Anumati key today is a harness key: its private half comes from a published seed. A valid signature shows that the evidence matches the published key. It cannot show who signed. M14 moves signing to keys that nobody can derive and that the token will not hand out.
 
-## Decision proposed
+## Decision
 
 1. **A separate signer process.** It alone opens the token. The checker, the gateway and the evidence code send it a statement over a local socket and get a signature back. A PKCS#11 library runs inside whatever process loads it, so without a separate process the checker would hold the PIN.
 2. **Keys are made inside the token** (Ed25519), marked sensitive and not extractable. They are never imported and there is no backup copy. Losing a token means pinning a new public key.

@@ -1,0 +1,194 @@
+{
+ "schema": "anumati.custody-expectations/0",
+ "frozen": "2026-12-24, committed before any M14 code (decision 0021)",
+ "unchanged": {
+  "receipt_v1_sha256": "76edb80934558dd053a3ce46d3c14b7574fe34f79494be6bd1cca6cd173064b8",
+  "receipt_v2_sha256": "bb2bd198d7356232476a42e9ca65a5a0bf1153197db7f748c8a714adcc529374",
+  "gateway_contract_sha256": "20b8df23a35a4560a5a2548154c72ec1499596d93451a28e32d8efe83c9e2848"
+ },
+ "keys": [
+  {
+   "key": "human",
+   "signs": [
+    "grant"
+   ]
+  },
+  {
+   "key": "evidence",
+   "signs": [
+    "hour",
+    "period"
+   ]
+  },
+  {
+   "key": "revoker",
+   "signs": [
+    "revocation"
+   ]
+  }
+ ],
+ "accepted": [
+  {
+   "id": "K01",
+   "what": "grant signed by the human key",
+   "expect": "existing verifier accepts, unchanged"
+  },
+  {
+   "id": "K02",
+   "what": "hour root signed by the evidence key",
+   "expect": "existing verifier accepts, unchanged"
+  },
+  {
+   "id": "K03",
+   "what": "period signed by the evidence key",
+   "expect": "existing verifier accepts, unchanged"
+  },
+  {
+   "id": "K04",
+   "what": "revocation signed by the revoker key",
+   "expect": "existing verifier accepts, unchanged"
+  },
+  {
+   "id": "K05",
+   "what": "the same hour statement asked for twice",
+   "expect": "same signature both times"
+  }
+ ],
+ "refused_by_signer": [
+  {
+   "id": "K06",
+   "what": "grant sent to the evidence key",
+   "expect": "wrong_kind"
+  },
+  {
+   "id": "K07",
+   "what": "hour sent to the human key",
+   "expect": "wrong_kind"
+  },
+  {
+   "id": "K08",
+   "what": "revocation sent to the human key",
+   "expect": "wrong_kind"
+  },
+  {
+   "id": "K09",
+   "what": "raw bytes, or a statement of no known kind",
+   "expect": "unknown_statement"
+  },
+  {
+   "id": "K10",
+   "what": "a second, different statement for a signed hour",
+   "expect": "already_signed"
+  },
+  {
+   "id": "K11",
+   "what": "a second, different statement for a signed period",
+   "expect": "already_signed"
+  },
+  {
+   "id": "K12",
+   "what": "K10 again after the signer restarts",
+   "expect": "already_signed"
+  },
+  {
+   "id": "K13",
+   "what": "malformed or oversized request",
+   "expect": "bad_request"
+  }
+ ],
+ "nothing_signed": [
+  {
+   "id": "K14",
+   "what": "wrong PIN",
+   "expect": "no signature, no fallback"
+  },
+  {
+   "id": "K15",
+   "what": "token missing",
+   "expect": "no signature, no fallback"
+  },
+  {
+   "id": "K16",
+   "what": "signer stopped",
+   "expect": "no signature, no fallback; receipts stay on disk"
+  },
+  {
+   "id": "K17",
+   "what": "signer back after K16",
+   "expect": "the waiting hour is signed and verifies"
+  },
+  {
+   "id": "K18",
+   "what": "record of signed statements missing or damaged",
+   "expect": "signer refuses to start"
+  }
+ ],
+ "refused_by_token": [
+  {
+   "id": "K19",
+   "what": "read the private key value",
+   "expect": "refused"
+  },
+  {
+   "id": "K20",
+   "what": "wrap the private key for export",
+   "expect": "refused"
+  },
+  {
+   "id": "K21",
+   "what": "clear the not-extractable mark",
+   "expect": "refused"
+  },
+  {
+   "id": "K22",
+   "what": "one key's PIN used to reach another key",
+   "expect": "refused"
+  }
+ ],
+ "checker_process": [
+  {
+   "id": "K23",
+   "what": "PKCS#11 library loaded in the checker",
+   "expect": "never"
+  },
+  {
+   "id": "K24",
+   "what": "PIN in the checker's environment or arguments",
+   "expect": "never"
+  },
+  {
+   "id": "K25",
+   "what": "token file open in the checker",
+   "expect": "never"
+  }
+ ],
+ "broken_setups": [
+  {
+   "id": "B1",
+   "what": "key made extractable",
+   "expect": "caught"
+  },
+  {
+   "id": "B2",
+   "what": "harness key used when the signer is down",
+   "expect": "caught"
+  },
+  {
+   "id": "B3",
+   "what": "signer forgets what it signed on restart",
+   "expect": "caught"
+  },
+  {
+   "id": "B4",
+   "what": "signer signs any kind with any key",
+   "expect": "caught"
+  },
+  {
+   "id": "B5",
+   "what": "checker loads the PKCS#11 library itself",
+   "expect": "caught"
+  }
+ ],
+ "speed": "signatures per second and latency are published with no target",
+ "label": "SoftHSM is a software token on one laptop. It shows the code works through the standard interface, not that keys are safe."
+}
