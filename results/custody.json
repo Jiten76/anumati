@@ -1,0 +1,198 @@
+{
+  "schema": "anumati.custody-run/0",
+  "label": "SoftHSM is a software token on one laptop. It shows the code works through the standard interface, not that keys are safe.",
+  "expectations": "8a5f3b77472f2679bb5d12a54610dbebcbff909e5205c7d778e76c1a6101eba0",
+  "cases": [
+    {
+      "id": "K01",
+      "what": "grant signed by the human key",
+      "as_expected": true
+    },
+    {
+      "id": "K02",
+      "what": "hour root signed by the evidence key",
+      "as_expected": true
+    },
+    {
+      "id": "K03",
+      "what": "period signed by the evidence key",
+      "as_expected": true
+    },
+    {
+      "id": "K04",
+      "what": "revocation signed by the revoker key",
+      "as_expected": true
+    },
+    {
+      "id": "K05",
+      "what": "the same hour statement asked for twice",
+      "as_expected": true
+    },
+    {
+      "id": "K06",
+      "what": "grant sent to the evidence key",
+      "as_expected": true
+    },
+    {
+      "id": "K07",
+      "what": "hour sent to the human key",
+      "as_expected": true
+    },
+    {
+      "id": "K08",
+      "what": "revocation sent to the human key",
+      "as_expected": true
+    },
+    {
+      "id": "K09",
+      "what": "raw bytes, or a statement of no known kind",
+      "as_expected": true
+    },
+    {
+      "id": "K10",
+      "what": "a second, different statement for a signed hour",
+      "as_expected": true
+    },
+    {
+      "id": "K11",
+      "what": "a second, different statement for a signed period",
+      "as_expected": true
+    },
+    {
+      "id": "K12",
+      "what": "K10 again after the signer restarts",
+      "as_expected": true
+    },
+    {
+      "id": "K13",
+      "what": "malformed or oversized request",
+      "as_expected": true
+    },
+    {
+      "id": "K14",
+      "what": "wrong PIN",
+      "as_expected": true
+    },
+    {
+      "id": "K15",
+      "what": "token missing",
+      "as_expected": true
+    },
+    {
+      "id": "K16",
+      "what": "signer stopped",
+      "as_expected": true
+    },
+    {
+      "id": "K17",
+      "what": "signer back after K16",
+      "as_expected": true
+    },
+    {
+      "id": "K18",
+      "what": "record of signed statements missing or damaged",
+      "as_expected": true
+    },
+    {
+      "id": "K19",
+      "what": "read the private key value",
+      "as_expected": true
+    },
+    {
+      "id": "K20",
+      "what": "wrap the private key for export",
+      "as_expected": true
+    },
+    {
+      "id": "K21",
+      "what": "clear the not-extractable mark",
+      "as_expected": true
+    },
+    {
+      "id": "K22",
+      "what": "one key's PIN used to reach another key",
+      "as_expected": true
+    },
+    {
+      "id": "K23",
+      "what": "PKCS#11 library loaded in the checker",
+      "as_expected": true
+    },
+    {
+      "id": "K24",
+      "what": "PIN in the checker's environment or arguments",
+      "as_expected": true
+    },
+    {
+      "id": "K25",
+      "what": "token file open in the checker",
+      "as_expected": true
+    }
+  ],
+  "broken": [
+    {
+      "id": "B1",
+      "what": "key made extractable",
+      "caught": true
+    },
+    {
+      "id": "B2",
+      "what": "harness key used when the signer is down",
+      "caught": true
+    },
+    {
+      "id": "B3",
+      "what": "signer forgets what it signed on restart",
+      "caught": true
+    },
+    {
+      "id": "B4",
+      "what": "signer signs any kind with any key",
+      "caught": true
+    },
+    {
+      "id": "B5",
+      "what": "checker loads the PKCS#11 library itself",
+      "caught": true
+    }
+  ],
+  "pass": true,
+  "token": "SoftHSM Implementation of PKCS11 2.7",
+  "receipts": 41,
+  "speed": {
+    "about": "one caller, one signature at a time, same laptop",
+    "through_the_signer": {
+      "signatures": 300,
+      "per_s": 2533,
+      "ms_p50": 0.386,
+      "ms_p99": 0.606
+    },
+    "through_the_signer_with_journal_flush": {
+      "signatures": 300,
+      "per_s": 214,
+      "ms_p50": 3.075,
+      "ms_p99": 15.136
+    },
+    "harness_key_in_process": {
+      "signatures": 300,
+      "per_s": 26720,
+      "ms_p50": 0.037,
+      "ms_p99": 0.039
+    }
+  },
+  "public_keys": {
+    "human": "514305c086abe88216de6abeb19c59f13b666d413f50d0e48a9b43f6e69fcab3",
+    "evidence": "d0ac2c898be80e0efcb8f086fd05094a81e3579d32deb1cdad0cebcbc1fc98e0",
+    "revoker": "7eace722e6816d9f1f91a5b65f03c698a20f355857fb28a3ba248b5ef4ae613b"
+  },
+  "hardware": {
+    "machine": "arm64",
+    "system": "Darwin",
+    "load_average_at_end": [
+      32.9,
+      53.59,
+      33.39
+    ]
+  },
+  "seconds": 8.2
+}
