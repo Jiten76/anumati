@@ -21,6 +21,15 @@ After M14 a grant is signed by a key nobody can copy, but a test program still a
 
 No receipt schema, frozen file, gateway contract or existing result changes. The signer's new mode is off unless asked for.
 
+## Settled while building
+
+- **The page adds the regions up.** Each region counts a grant's limits by itself, so the page shows the sum of what they could allow. The checker does not refuse a split that adds up to more than the limit.
+- **A request is not offered if it holds a rule the checker would ignore,** such as a list of payees on a bank transfer.
+- **Twenty wrong PINs in all also stop the signer.** An independent review found that a program could guess four between each two approvals.
+- **Approving and revoking do not wait for each other,** and a request file cannot make the page wait. The same review showed that either could hold up a revocation.
+- **"Stopping" is shown until a revocation takes effect.** The first version said "No agent can move money" up to 2 seconds early.
+- **A desk whose clock has drifted stops.** After a laptop's sleep, a grant would have outlived its last hour.
+
 ## What it will not prove
 
 - **That the person read it.** The page can show a grant plainly. It cannot make anyone think.

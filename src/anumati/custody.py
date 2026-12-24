@@ -123,9 +123,13 @@ def ask(path: str | Path, line: bytes, timeout: float = 10.0) -> dict[str, Any]:
 class RemoteKey(Ed25519PrivateKey):
     """A key held by a signer process, pinned here by its public half."""
 
-    def __init__(self, path: str | Path, public_hex: str, timeout: float = 10.0) -> None:
-        self.path, self.timeout = Path(path), timeout
+    def __init__(self, path: str | Path, public_hex: str, timeout: float = 10.0, pin: str | None = None) -> None:
+        self.path, self.timeout, self.public_hex, self._pin = Path(path), timeout, public_hex, pin
         self._public = Ed25519PublicKey.from_public_bytes(bytes.fromhex(public_hex))
+
+    def with_pin(self, pin: str) -> RemoteKey:
+        """The same key for one use, for a signer that wants the person's PIN with every request (M15)."""
+        return RemoteKey(self.path, self.public_hex, self.timeout, pin)
 
     def public_key(self) -> Ed25519PublicKey:
         return self._public
@@ -136,7 +140,7 @@ class RemoteKey(Ed25519PrivateKey):
         if context + b"\x00" not in CONTEXTS.values():
             raise SignerRefused("unknown_statement")
         try:
-            line = canonical_bytes({"statement": json.loads(body)}) + b"\n"
+            line = canonical_bytes({"statement": json.loads(body)} | ({} if self._pin is None else {"pin": self._pin})) + b"\n"
         except (ValueError, RecursionError) as e:
             raise SignerRefused("bad_request") from e
         if len(line) > MAX_REQUEST:

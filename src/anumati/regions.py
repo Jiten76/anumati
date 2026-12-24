@@ -105,7 +105,8 @@ def harness_clock(t0_ns: int) -> int:
 # ---------------------------------------------------------------- region process
 
 def region_main(region: str, conn: Any, t0_ns: int, grants: list[Grant], keys: dict[str, bytes], policy_doc: dict[str, Any], weaken: str | None,
-                log_path: str) -> None:
+                log_path: str, authority: bytes | None = None, live: bool = False) -> None:
+    """``live`` (anumati.fleet, M15) also takes new grants and reports each revocation and decision as it happens."""
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
     reg = Registry()
@@ -114,7 +115,7 @@ def region_main(region: str, conn: Any, t0_ns: int, grants: list[Grant], keys: d
     for g in grants:
         reg.add(g)
     policy = Policy.from_frozen(policy_doc)
-    view = RegionView(pub=authority_key().public_key(), weaken_contiguity=weaken == "contiguity", weaken_signature=weaken == "signature")
+    view = RegionView(pub=Ed25519PublicKey.from_public_bytes(authority) if authority else authority_key().public_key(), weaken_contiguity=weaken == "contiguity", weaken_signature=weaken == "signature")
     state = RegionState(region=region, policy_versions={policy_doc["policy_version"]}, revocation_watermark_us=-1)
     state.revocations = view.revocations  # the checker reads the view's revocations directly
     log, _ = DecisionLog.open(Path(log_path), state, reg, level="full")  # emptied by the parent before the run: recovers nothing
@@ -139,6 +140,12 @@ def region_main(region: str, conn: Any, t0_ns: int, grants: list[Grant], keys: d
             if msg[0] == "rec":
                 for body in view.receive(msg[1]):
                     applied_at[body["seq"]] = harness_clock(t0_ns)
+                    if live and body["kind"] == "revoke":
+                        conn.send(("applied", region, body["seq"], applied_at[body["seq"]]))
+            elif msg[0] == "grant":
+                for principal, raw in msg[2].items():
+                    reg.add_key(principal, Ed25519PublicKey.from_public_bytes(raw))
+                reg.add(msg[1])
             elif msg[0] == "check":
                 checks.append(msg[1])
             elif msg[0] == "stop":
@@ -151,7 +158,10 @@ def region_main(region: str, conn: Any, t0_ns: int, grants: list[Grant], keys: d
             for action in checks:
                 lags_ms.append((now - action["client_ts_us"]) / 1000)
                 lag_at.append(((now - BASE_US) // 1000, lags_ms[-1]))
-            receipts.extend(log.decide([(a, now) for a in checks], state, reg, policy, receipt_of))  # on disk before anyone sees it
+            decided = log.decide([(a, now) for a in checks], state, reg, policy, receipt_of)  # on disk before anyone sees it
+            receipts.extend(decided)
+            if live:
+                conn.send(("decided", region, decided))
             state.revocation_watermark_us = view.watermark_us
         if stop:
             log.close()

@@ -1,0 +1,63 @@
+# The review page
+
+A page on this laptop where a person reads what an agent is asking for, approves it with a PIN, and stops it with a click ([decision 0022](decisions/0022-review-page.md), expected results in `expectations/review.json`).
+
+**It is a practice desk.** The twelve regions are simulated, the agents are made up and the keys are thrown away. No real money is involved.
+
+## Try it
+
+```bash
+make review-page
+```
+
+It prints a link that opens the desk once, and a PIN. Four requests are waiting:
+
+| Request from | What to look for |
+|---|---|
+| `agent:share-buyer` | A plain request. Approve it, then revoke it and watch the regions confirm |
+| `agent:data-buyer` | Its written limit is 20 USDC, but it could move 240 |
+| `agent:p?yroll` | Its name holds a lookalike letter and an invisible character |
+| `agent:bill-payer` | It names who can be paid, a rule the checker does not enforce for bank transfers, so it cannot be approved |
+
+Ctrl-C stops it. Each start is a new, empty desk.
+
+## What it shows that the grant does not say
+
+**The real total.** Each region counts a grant's total limit and its number of payments by itself, so that it can decide when cut off. Only the split between regions holds the total down. A grant with a limit of 20 and a share of 20 in each of twelve regions can move 240. The page shows 240, and says why. A limit for one market works the same way, and is added up too. `tests/test_review.py` spends such grants to the last unit through the real checker and compares.
+
+**Rules nobody enforces.** A scope can hold a field that `check()` never reads for that kind of payment. A person would see a list of payees and rely on it. The page refuses to offer such a request. The same goes for limits on single markets outside event contracts, and for card payments in anything but US dollars, where one number would mean different amounts.
+
+## How it works
+
+| Part | Does | Holds |
+|---|---|---|
+| Page (`review_web.py`, `review_html.py`) | serves one browser, on 127.0.0.1 | the session |
+| Desk (`review.py`) | reads request files, applies the rules, keeps signed grants | public keys and the signers' addresses |
+| Human signer (`signer.py --ask-pin`) | signs a grant when the request carries the right PIN | the person's key and PIN |
+| Authority and regions (`fleet.py`) | sends signed revocations and heartbeats; each region reports what it has applied | the revocation signer's address |
+
+1. An agent asks by writing a grant body to a file. The page shows it with the hash the signed grant would have.
+2. Approving sends that hash and the PIN. The files are read again, and only one with that hash is signed.
+3. The signed grant is flushed to disk, then sent to every region.
+4. Revoking signs a record and sends it out. The page waits up to 2 seconds for all twelve regions and names any that has not confirmed.
+5. Receipts come from the folder of an adapter run. Each proof is checked when the folder is opened, and again if a file in it changes. The second-line answers come from the stand-ins in `second_line.py`, not from Sakshi, Yukti or Pramana.
+
+## Check it
+
+`make review` drives the page over HTTP and is part of `make verify`. It runs every frozen case and six setups that are broken on purpose. `make review REVIEW_ARGS=--token` does the same with both keys in SoftHSM tokens, after the installs in [custody.md](custody.md).
+
+The run uses its own small HTTP client, not a browser. The page was also opened by hand in a real one on 2026-12-24: a wrong PIN, an approval, a revocation, each kind of page, light and dark, and phone width.
+
+## Limits
+
+- **It cannot make anyone read.** It can only be plain.
+- **A hostile program on the same account wins.** It could read the PIN as it is typed, or show a page of its own. The PIN passes through the browser and the page to the signer. A device with its own screen and button is the real answer.
+- **Five wrong PINs in a row, or twenty in all, stop the signer.** That also lets a program that can reach the signer's socket stop approvals. It cannot approve anything that way.
+- **Cookies are shared between ports.** Another web server on this laptop that you visit receives the session cookie. It still lacks the form's token and the PIN.
+- **A revoked grant can still be used for up to 2 seconds.** The page calls it "Stopping" until then (decision 0002).
+- **Orders and bank transfers are shown in US dollars.** Every adapter here sends dollars, but the checker does not itself look at the currency on those two.
+- **If the laptop sleeps, the desk stops being usable.** Its clock no longer matches, so every region denies and the page asks for a restart.
+- Only the first 200 request files by name are read.
+- **A desk does not survive a restart.** It starts empty each time. Taking up an earlier desk, with its grants and revocations, is not built.
+- **Grants that agents pass on are only shown.** The page has no way to receive them: the run hands them over directly.
+- Whoever has the link and the PIN is taken to be the person. Nothing asks two people to agree.

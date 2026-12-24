@@ -125,6 +125,10 @@ The second command checks every receipt again and also requires its hour to be i
 
 `make custody`, after the two installs in `docs/custody.md`. Look for `25/25 as frozen, 5/5 broken setups caught`. This step is not part of `make verify`. The token is software: it shows the interface, not a safe key.
 
+## 10. The page where a person approves (M15)
+
+`make review` drives it over HTTP. Look for `29/29 as frozen, 6/6 broken setups caught`. `make review-page` serves the same page for you to try, with made-up agents and throwaway keys ([docs/review.md](review.md)).
+
 ## What this does not cover
 
 - Performance numbers come from `make bench`, which is not part of `make verify`: tail latency needs a quiet machine. `docs/benchmarks.md` has the method; the README shows the reference run, its load average and whether it met the target.

@@ -1,7 +1,7 @@
 # Anumati. Standard library plus pytest; no network needed.
 PY ?= python3
 
-.PHONY: custody cards crypto withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
+.PHONY: review review-page custody cards crypto withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
 
 test:
 	$(PY) -m pytest -q
@@ -161,6 +161,18 @@ custody:
 	@mkdir -p build/custody
 	@PYTHONPATH=src $(PY) -m anumati.custody_run > build/custody/run.log; s=$$?; cat build/custody/run.log; exit $$s
 
+# M15, decision 0022: the page where a person reads, approves and revokes, driven over HTTP against twelve
+# SIMULATED regions. 29 frozen cases, six broken setups. No network, throwaway keys. docs/review.md.
+# With keys in SoftHSM: make review REVIEW_ARGS=--token. Report: build/review/report.json
+REVIEW_ARGS ?=
+review:
+	@mkdir -p build/review
+	@PYTHONPATH=src $(PY) -m anumati.review_run $(REVIEW_ARGS) > build/review/run.log; s=$$?; cat build/review/run.log; exit $$s
+
+# The same page for a person to try, until Ctrl-C. Practice only: made-up agents, no real money.
+review-page:
+	@PYTHONPATH=src $(PY) -m anumati.review_run --serve
+
 # SPEC G6 and G13, addendum reperformance: the unit-economics table recomputed from
 # the build, proof sizes against 32 x ceil(log2 n), the README results block against
 # the committed outputs in results/, the README test count against pytest, and every
@@ -194,7 +206,7 @@ attenuation:
 # the attenuation properties, the twelve-region revocation harness, the crash
 # harness, the gateway contract, the legitimate corpus, the number gate, the tests;
 # from M2 and M3, each adapter offline and every committed live recording replayed.
-verify: freeze-check scenarios evidence tamper periods witness canaries attenuation revocation crash contract legit kalshi alpaca x402 increase options withdraw crypto cards watch numbers test
+verify: freeze-check scenarios evidence tamper periods witness canaries attenuation revocation crash contract legit kalshi alpaca x402 increase options withdraw crypto cards watch review numbers test
 
 # SPEC Part G, G12: lint and strict types (needs the dev extras: pip install -e '.[dev]').
 # CI runs this on every push; not part of verify, so a clean clone without the dev

@@ -204,12 +204,12 @@ class Site:
     def attack(self, role: str, other: str) -> dict[str, str]:
         return self._helper("attack", {"label": role, "pin": self.pins[role], "other_label": other})
 
-    def start(self, role: str, *, init: bool = False, pin: str | None = None, conf: Path | None = None, weaken: str | None = None) -> tuple[subprocess.Popen[str] | None, str]:
+    def start(self, role: str, *, init: bool = False, pin: str | None = None, conf: Path | None = None, weaken: str | None = None, ask_pin: bool = False) -> tuple[subprocess.Popen[str] | None, str]:
         """(process, "") once it is ready, or (None, why it refused to start)."""
         sock = self.sockets / f"{role}.sock"
         args = [sys.executable, "-m", "anumati.signer", "--role", role, "--journal", str(self.base / f"{role}.journal"), "--socket", str(sock)]
         env = self.env() | ({"SOFTHSM2_CONF": str(conf)} if conf else {})
-        p = subprocess.Popen(args + (["--init"] if init else []) + (["--weaken", weaken] if weaken else []), env=env,
+        p = subprocess.Popen(args + (["--init"] if init else []) + (["--weaken", weaken] if weaken else []) + (["--ask-pin"] if ask_pin else []), env=env,
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         assert p.stdin and p.stdout and p.stderr
         p.stdin.write(json.dumps({"pin": pin or self.pins[role]}) + "\n")

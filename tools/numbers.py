@@ -75,6 +75,7 @@ SOURCES: dict[str, tuple[str, str]] = {
     "crypto": ("build/crypto/report.json", "make crypto"),
     "cards": ("build/cards/report.json", "make cards"),
     "custody": ("build/custody/report.json", "make custody"),
+    "review": ("build/review/report.json", "make review"),
     "x402": ("build/x402/report.json", "make x402"),
     "increase": ("build/increase/report.json", "make increase"),
     "economics": ("build/numbers/report.json", "make numbers"),
@@ -82,7 +83,7 @@ SOURCES: dict[str, tuple[str, str]] = {
     "bench-decision": ("build/bench/report-decision.json", "make bench BENCH_ARGS=\"--only latency\""),
     "bench-commit": ("build/bench/report-commit.json", "make bench BENCH_ARGS=\"--only commit\""),
 }
-IN_VERIFY = ("scenarios", "legit", "canary", "attenuation", "tamper", "periods", "witness", "watch", "revocation", "crash", "kalshi", "alpaca", "x402", "increase", "options", "withdraw", "crypto", "cards")
+IN_VERIFY = ("scenarios", "legit", "canary", "attenuation", "tamper", "periods", "witness", "watch", "revocation", "crash", "kalshi", "alpaca", "x402", "increase", "options", "withdraw", "crypto", "cards", "review")
 
 # Deterministic fields: a fresh run must reproduce them exactly.
 EXACT: dict[str, tuple[str, ...]] = {
@@ -101,6 +102,7 @@ EXACT: dict[str, tuple[str, ...]] = {
     "withdraw": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
     "crypto": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
     "cards": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
+    "review": ("expectations", "cases", "broken", "pass"),
     "x402": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
     "increase": ("sim", "sim_replay_pass", "weakened", "live_recordings"),
 }
@@ -269,6 +271,8 @@ def render(results: Path) -> str:
     wcases = [p for p in wit["planted"].values() if not p["by"].startswith("nobody")]
     wat, cus = r["watch"], r["custody"]
     spd = cus["speed"]
+    rvw = r["review"]
+    rtm = rvw["timing"]
     wats = [c for c in wat["planted"].values() if not c.get("known_limit")]
     sch = wat["schedules"]
     rows = [
@@ -297,6 +301,10 @@ def render(results: Path) -> str:
         ("Cost of one signature through the signer", "published, no target",
          f"median {spd['through_the_signer']['ms_p50']} ms; {spd['through_the_signer_with_journal_flush']['ms_p50']} ms with a full journal flush; {spd['harness_key_in_process']['ms_p50']} ms for a harness key in process (one caller, synthetic)",
          hw, "`make custody`", link["custody"]),
+        ("Review page: reading, approving and revoking (SIMULATED regions, throwaway keys)", "every frozen case, broken setups caught",
+         f"{sum(c['as_expected'] for c in rvw['cases'])}/{len(rvw['cases'])} as expected; {sum(c['caught'] for c in rvw['broken'])}/{len(rvw['broken'])} broken setups caught", "any", "`make review`", link["review"]),
+        ("Revocations from the page, in all 12 regions (simulated delays)", "every one within 2 s, 0 allowed afterwards",
+         f"{rtm['revocations']} revocations, slowest {fmt(rtm['to_all_regions_ms']['max'])} ms; {rtm['allowed_after_effective']} of {fmt(rtm['tried_after_effective'])} later actions allowed", hw, "`make review`", link["review"]),
         ("Proof size", "at most 32 x ceil(log2 n) B a layer", f"{eco['proof_size']['max_path_bytes']} B worst case in the frozen run", "any", "`make numbers`", link["economics"]),
         ("Unit economics match the SPEC table", "every row", f"{len(eco['rows'])} rows, {len(amended)} amended by decision 0001", "any", "`make numbers`", link["economics"]),
         ("Revocation visible in all 12 regions", "p99 at most 2 s", f"p99 {fmt(base['visibility_ms']['p99'])} ms (baseline, simulated delays)", hw, "`make revocation`", link["revocation"]),

@@ -1,6 +1,6 @@
 """The signer: one process, one key, one job (M14, decision 0021).
 
-    echo '{"pin": "..."}' | python -m anumati.signer --role evidence --journal J --socket S [--init]
+    echo '{"pin": "..."}' | python -m anumati.signer --role evidence --journal J --socket S [--init] [--ask-pin]
 
 It alone opens the token, which must be named after the role, and takes its PIN on standard input, so the PIN is never in an argument or
 an environment. Requests are one JSON line, ``{"statement": {...}}``, on a local socket. The signer
@@ -13,6 +13,11 @@ works out the kind of statement itself, builds the bytes itself, and refuses:
 * ``already_signed``: a different statement for an hour or period it has signed;
 * ``busy``: too many callers at once;
 * ``token_error``, ``journal_failed``: something broke, so nothing is signed and the signer stops.
+
+With ``--ask-pin`` (M15, decision 0022) every request must also carry the PIN, ``{"statement": {...}, "pin":
+"..."}``, so that no program can have a grant signed without the person. ``pin_needed`` and ``wrong_pin``
+are the answers without it. Five wrong PINs in a row are ``locked``: the signer stops until a person
+starts it again. So are twenty in all since it started, or a program could guess a few between approvals.
 
 What it signed for each hour and period is in a journal: one line each, linked to the line before,
 signed by the same key under a context no request can reach, and flushed to the drive before the
@@ -27,6 +32,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import hashlib
+import hmac
 import json
 import os
 import socket
@@ -48,7 +54,9 @@ from anumati.evidence import key_id
 
 JOURNAL_SCHEMA = "anumati.signer-journal/0"
 JOURNAL_CONTEXT = b"anumati.signer-journal/0\x00"
-WEAKEN = ("forgets", "any-kind")
+WEAKEN = ("forgets", "any-kind", "any-pin")
+MAX_WRONG_PINS, MAX_WRONG_IN_ALL = 5, 20
+STOPS = ("token_error", "journal_failed", "locked")
 MAX_CALLERS = 32
 CALLER_S = 10.0
 
@@ -154,7 +162,9 @@ class Journal:
 
 
 class Signer:
-    def __init__(self, role: str, key: Key, journal: Journal, weaken: str | None = None, clock: Callable[[], float] = time.time) -> None:
+    def __init__(self, role: str, key: Key, journal: Journal, weaken: str | None = None, clock: Callable[[], float] = time.time,
+                 pin: str | None = None) -> None:
+        self.pin, self.wrong_pins, self.wrong_in_all = pin, 0, 0
         self.role, self.key, self.journal, self.weaken, self.clock = role, key, journal, weaken, clock
         self.broken = ""  # why, once the token or journal has failed
         self.key_id = key_id(key.public_hex)
@@ -163,7 +173,7 @@ class Signer:
     def handle(self, line: bytes) -> dict[str, Any]:
         with self._lock:
             reason, signature = (self.broken, None) if self.broken else self._handle(line)
-            if reason in ("token_error", "journal_failed"):  # what the token or drive did is unknown
+            if reason in STOPS:  # what the token or drive did is unknown, or someone is guessing the PIN
                 self.broken = reason
         return {"ok": True, "signature": signature.hex()} if signature else {"ok": False, "reason": reason}
 
@@ -174,8 +184,15 @@ class Signer:
             q = json.loads(line)
         except (ValueError, RecursionError):
             return "bad_request", None
-        if not isinstance(q, dict) or set(q) != {"statement"}:
+        if not isinstance(q, dict) or not {"statement"} <= set(q) <= ({"statement"} if self.pin is None else {"statement", "pin"}):
             return "bad_request", None
+        if self.pin is not None:  # before anything else, so that a guess learns nothing more
+            if "pin" not in q:
+                return "pin_needed", None
+            if self.weaken != "any-pin" and (not isinstance(q["pin"], str) or not hmac.compare_digest(q["pin"].encode("utf-8", "backslashreplace"), self.pin.encode())):
+                self.wrong_pins, self.wrong_in_all = self.wrong_pins + 1, self.wrong_in_all + 1
+                return ("locked" if self.wrong_pins >= MAX_WRONG_PINS or self.wrong_in_all >= MAX_WRONG_IN_ALL else "wrong_pin"), None
+            self.wrong_pins = 0
         s = q["statement"]
         kind = C.kind_of(s)
         if kind is None:
@@ -262,6 +279,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--journal", type=Path, required=True)
     ap.add_argument("--socket", type=Path, required=True)
     ap.add_argument("--init", action="store_true", help="first start: create the journal")
+    ap.add_argument("--ask-pin", action="store_true", help="every request must carry the PIN (the human's key)")
     ap.add_argument("--weaken", choices=WEAKEN, help="break it on purpose, for the custody run")
     a = ap.parse_args(argv)
     from anumati import hsm
@@ -272,7 +290,7 @@ def main(argv: list[str] | None = None) -> int:
         if a.weaken == "forgets" and a.journal.exists():
             a.journal = a.journal.with_name(f"{a.journal.name}.forgot-{os.getpid()}")
             a.init = True
-        signer = Signer(a.role, key, Journal(a.journal, a.role, key, a.init, a.weaken == "forgets"), a.weaken)
+        signer = Signer(a.role, key, Journal(a.journal, a.role, key, a.init, a.weaken == "forgets"), a.weaken, pin=pin if a.ask_pin else None)
         server = Server(a.socket, signer)
     except (hsm.TokenError, JournalError, OSError, KeyError, TypeError, ValueError) as e:
         print(f"REFUSED {a.role}: {e if isinstance(e, (hsm.TokenError, JournalError)) else type(e).__name__}", file=sys.stderr)
@@ -282,7 +300,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"READY {key.public_hex}", flush=True)
     server.serve_forever()
     server.server_close()
-    print(f"STOPPED {a.role}: the token or the journal failed", file=sys.stderr)
+    print(f"STOPPED {a.role}: {signer.broken}", file=sys.stderr)
     return 4
 
 
