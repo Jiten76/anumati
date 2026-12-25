@@ -14,7 +14,7 @@ def test_the_page_describes_every_step_of_make_verify() -> None:
     steps = re.search(r"^verify: (.+)$", (ROOT / "Makefile").read_text(), re.M)
     assert steps
     table = PAGE.split("## 2.")[1].split("## 3.")[0]
-    assert sorted(re.findall(r"^\| `([\w-]+)` \|", table, re.M)) == sorted(steps[1].split())
+    assert re.findall(r"^\| `([\w-]+)` \|", table, re.M) == steps[1].split()  # and in the order they run
 
 
 def test_commands_can_be_pasted_into_zsh() -> None:

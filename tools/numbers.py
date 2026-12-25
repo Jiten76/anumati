@@ -461,6 +461,9 @@ def main(argv: list[str] | None = None) -> int:
 
     problems = eco["problems"] + sizes["problems"] + readme_checks(results)
     if args.fresh:
+        for name, fields in EXACT.items():
+            print(f"compared exactly with results/{name}.json: {', '.join(fields)}")
+        print("checked against its limit, not compared: allows after a revocation, baseline revocation p99, the crash counts that must be zero")
         problems += fresh_checks(results)
     for p in problems:
         print(f"FAIL {p}")

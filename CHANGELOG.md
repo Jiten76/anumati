@@ -6,6 +6,7 @@ Nothing has been released or published yet.
 
 ## [Unreleased]
 
+- A second outsider reproduced every offline step from `docs/reperform.md`. Fixed from its notes: broken revocation runs and the unit tests no longer replace the good run's log files, each `make verify` step prints its name, `numbers --fresh` lists what it compared, and the page explains the figures that look alarming but are expected.
 - An outsider's rerun from `docs/reperform.md` alone found the errors fixed here: the page now describes every step, its commands paste into zsh, its time is the measured one, and `constraints.txt` fixes the versions installed. Three README rows say what their counts mean. Tests keep the page matched to the Makefile.
 - `RemoteKey` works with `cryptography` 51, which made `__deepcopy__` abstract; before this, `make review` and so `make verify` failed on a fresh install. The broken runs in section 4 of `docs/reperform.md` write their own reports, so they no longer spoil the comparison in section 5.
 - Every proof the SPEC names now exists: twelve claims of Parts A and B got tests under the SPEC's own names (`tests/test_spec_claims.py`), three point to the test or make step that already proved them, and a test fails if the SPEC names one that is missing.

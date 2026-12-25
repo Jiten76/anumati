@@ -1,6 +1,6 @@
 # Reperform it yourself
 
-This page takes you from a fresh clone to every M1 number rechecked on your own machine, trusting nothing in this repository but the code you can read. It is Tier A of the addendum: offline replay, nothing to sign up for. Tier C for Kalshi's demo (milestone 2) and Alpaca's paper trading (milestone 3) is described in `docs/kalshi.md` and `docs/alpaca.md`. Tier B, x402 on the Base Sepolia testnet (milestone 4), is described in `docs/x402.md`, and Tier C for Increase's ACH sandbox (milestone 5) in `docs/increase.md`. No live recording is committed yet.
+This page takes you from a fresh clone to rechecking, on your own machine, every number in the README that needs no benchmark, no account and no extra install, trusting nothing in this repository but the code you can read. It is Tier A of the addendum: offline replay, nothing to sign up for. Tier C for Kalshi's demo (milestone 2) and Alpaca's paper trading (milestone 3) is described in `docs/kalshi.md` and `docs/alpaca.md`. Tier B, x402 on the Base Sepolia testnet (milestone 4), is described in `docs/x402.md`, and Tier C for Increase's ACH sandbox (milestone 5) in `docs/increase.md`. No live recording is committed yet.
 
 Everything here is a local harness on synthetic load. No number on this page or in the README is a production measurement.
 
@@ -14,7 +14,7 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install -c constraints.txt -e '.[dev]'
 ```
 
-That installs the one runtime dependency (`cryptography`, for Ed25519) and the development tools `pytest`, `ruff` and `mypy`. `constraints.txt` holds every package at the version the last full run passed with, so a newer release cannot change what you are checking. `make verify` needs only `cryptography` and `pytest`. From here on nothing touches the network, and nothing needs a key: the harness generates its own signing keys from a published seed, and the one public key you verify against is committed in `keys/hour-signer.json`.
+That installs the one runtime dependency (`cryptography`, for Ed25519) and the development tools `pytest`, `ruff` and `mypy`. `constraints.txt` holds every package at the version the last full run passed with, so a newer release cannot change what you are checking. `make verify` needs only `cryptography` and `pytest`. From here on nothing touches the network, and nothing needs a key: the harness generates its own signing keys from a published seed, and the public keys you verify against are committed in `keys/`: `hour-signer.json` here, `period-signer.json` in section 7 and `witness-pins.json` in section 8. (Checked on 2026-12-25 by running every step with outside connections blocked. One step asks the system which address this machine has; that sends nothing.)
 
 ## 2. Run everything
 
@@ -22,7 +22,7 @@ That installs the one runtime dependency (`cryptography`, for Ed25519) and the d
 make verify
 ```
 
-It stops at the first failure. Most steps write a report to `build/<step>/report.json`; the README links the committed copy of each from the reference run in `results/`.
+The table is in the order the steps run, and each step starts by printing its name, as in `== canaries`. It stops at the first failure. Most steps write a report to `build/<step>/report.json`; the README links the committed copy of each from the reference run in `results/`.
 
 | Step | What it recomputes | Look for | Fails if |
 |---|---|---|---|
@@ -30,40 +30,40 @@ It stops at the first failure. Most steps write a report to `build/<step>/report
 | `scenarios` | every frozen scenario (SPEC Part F) through the real checker | `80/80 steps match` | any verdict or reason code differs |
 | `evidence` | every receipt's leaf hash, the region, cross-region and hour trees, the signed hour, then every proof with the self-contained verifier (`python -I`, so it cannot import the package) | `80/80 proofs verify` | any proof fails |
 | `tamper` | flips every bit of every byte of every proof, one at a time, through the verifier | `0 survived` | any change still verifies, or fewer than 1,000,000 mutations |
-| `periods` | the same receipts signed every hour, minute and second: exact counts, planted failures, a bit-flip sweep of proofs and statement chains | `PASS` | any survivor, or a planted case with the wrong result |
-| `witness` | three witness processes on the statement log: an honest run, planted forks, rollbacks and split views, consistency proofs, a bit-flip sweep | `PASS` | any planted case not caught by whom and why the frozen list says |
+| `periods` | the same receipts signed every hour, minute and second: exact counts, planted failures, a bit-flip sweep of proofs and statement chains | `planted cases as expected: 12/12` and `PASS`; one of them is a known limit that is not caught, so the README counts it apart | any survivor, or a planted case with the wrong result |
+| `witness` | three witness processes on the statement log: an honest run, planted forks, rollbacks and split views, consistency proofs, a bit-flip sweep | `planted cases as expected: 19/19` and `PASS`; one of them is a known limit that is not caught, so the README counts it apart | any planted case not caught by whom and why the frozen list says |
 | `canaries` | 53 canary classes, 10,000 renamed attempts each, each verdict confirmed from its proven receipt. Some classes take several decisions: 80 in all, so 800,000 verdicts | `53/53 canary classes PASS` | any class misses its expected verdict or proof |
 | `attenuation` | 100,000 generated delegation chains against four properties written from the SPEC text | `0 violations` | any chain wider than its parent is allowed |
 | `region-limits` | 20,000 generated grant chains spent in twelve SIMULATED regions that share nothing, judged by two oracles written from the text of decision 0024; seven broken checkers | `PASS`, all seven `caught` | any total, count, market or merchant limit passed, a deny with room left, or a broken checker not caught |
-| `revocation` | twelve region processes, revocations over a published delay distribution, a partition, forged records | `0 allows after effective time` and `PASS` in all three scenarios | any allow after a revocation's effective time, or baseline p99 over 2 s |
-| `crash` | 200 lives of a node ended by `kill -9`, one more to finish the work (so it reports 201), then an audit of the log against every answer the callers got | all zeros | a lost answer, a double allow, an exceeded limit, a reused nonce, a replay that differs |
+| `revocation` | twelve region processes, revocations over a published delay distribution, a partition, forged records | `0 allows after effective time` and `PASS` in all three scenarios. The partition run also shows a p99 near 6 s and about 100 revocations over 2 s: that is the planted cut, in which the cut-off region must deny | any allow after a revocation's effective time, or baseline p99 over 2 s |
+| `crash` | 200 lives of a node ended by `kill -9`, one more to finish the work (so it reports 201), then an audit of the log against every answer the callers got | `lost answers 0, allowed twice 0, limits exceeded 0, nonces reused 0, replay divergence 0` and `PASS`; the other counts describe the run and are not zero | a lost answer, a double allow, an exceeded limit, a reused nonce, a replay that differs |
 | `contract` | the gateway contract cases through the real checker and durable log | `PASS` | the output differs from `contract/gateway-contract.json` |
 | `legit` | a seeded legitimate corpus (synthetic, generator seed 2026), decided in all twelve regions, every receipt proven | `false denies 0`, `PASS` | any deny, an edge tag that is not exact, a rail execution without a proven allow |
 | `kalshi` | the M2 adapter against a SIMULATED exchange (not Kalshi): 4 orders, 16 canary classes of 100 attempts, a revocation, reconciliation against the exchange's records; an exact replay; two broken setups; a replay of every committed live recording | `PASS`, `weakened forward-denies: caught`, `weakened bypass: caught` | a false deny, a canary not denied or reaching the exchange, a proof failing, an order without a proven allow, a replay that differs |
+| `alpaca` | the M3 adapter against a SIMULATED broker (not Alpaca): 4 orders, 15 canary classes of 100 attempts, a revocation, reconciliation against the broker's records; an exact replay; two broken setups; a replay of every committed live recording | `PASS`, both broken setups `caught` | as for `kalshi` |
+| `x402` | the M4 adapter against a SIMULATED facilitator and chain (not x402.org, not Base Sepolia): 4 payments, 17 canary classes of 100 attempts, a revocation, reconciliation against the token contract's event logs; an exact replay that checks every recorded signature recovers to the payer; two broken setups; a replay of every committed live recording | `PASS`, both broken setups `caught` | as for `kalshi` |
+| `increase` | the M5 adapter against a SIMULATED bank (not Increase): 4 ACH credits, one returned, 16 canary classes of 100 attempts, a revocation, reconciliation against the bank's transfers and posted transactions; an exact replay; two broken setups; a replay of every committed live recording | `PASS`, both broken setups `caught` | as for `kalshi` |
+| `options` | the M9 option orders against a SIMULATED broker (not Alpaca): 4 orders, 20 canary classes of 100, exact replay, four broken setups | `PASS` | a canary with another verdict, or a broken setup not caught |
 | `withdraw` | the M11 withdrawals against a SIMULATED chain (not Base Sepolia): 4 withdrawals, 21 canary classes of 100, exact replay, four broken gateways | `PASS` | a canary with another verdict, or a broken gateway not caught |
 | `crypto` | the M12 crypto spot orders against a SIMULATED exchange (not Gemini): 4 orders, 17 canary classes of 100, exact replay, six broken setups | `PASS` | a canary with another verdict, or a broken setup not caught |
 | `cards` | the M13 card authorizations against a SIMULATED issuer (not Increase): 4 approvals, 20 canary classes of 100, exact replay, seven broken setups | `PASS` | a canary with another verdict, or a broken setup not caught |
 | `watch` | the M10 settlement watcher on a SIMULATED chain (not Base Sepolia): 25 planted cases, 4 refusals, 300 random schedules, four weakened watchers | `PASS` | a missed theft, a false alert, or a weakened watcher that passes |
-| `options` | the M9 option orders against a SIMULATED broker (not Alpaca): 4 orders, 20 canary classes of 100, exact replay, four broken setups | `PASS` | a canary with another verdict, or a broken setup not caught |
-| `alpaca` | the M3 adapter against a SIMULATED broker (not Alpaca): 4 orders, 15 canary classes of 100 attempts, a revocation, reconciliation against the broker's records; an exact replay; two broken setups; a replay of every committed live recording | `PASS`, both broken setups `caught` | as for `kalshi` |
-| `x402` | the M4 adapter against a SIMULATED facilitator and chain (not x402.org, not Base Sepolia): 4 payments, 17 canary classes of 100 attempts, a revocation, reconciliation against the token contract's event logs; an exact replay that checks every recorded signature recovers to the payer; two broken setups; a replay of every committed live recording | `PASS`, both broken setups `caught` | as for `kalshi` |
-| `increase` | the M5 adapter against a SIMULATED bank (not Increase): 4 ACH credits, one returned, 16 canary classes of 100 attempts, a revocation, reconciliation against the bank's transfers and posted transactions; an exact replay; two broken setups; a replay of every committed live recording | `PASS`, both broken setups `caught` | as for `kalshi` |
 | `review` | the page where a person approves (section 10), driven over HTTP: 29 frozen cases, 6 broken setups | `29/29 as frozen, 6/6 broken setups caught` | a case that differs, or a broken setup not caught |
 | `numbers` | the SPEC unit-economics table, proof sizes, the README table and test count, and every deterministic number in `results/` against this run | `PASS` | any drift |
-| `test` | the unit and property tests | all passed | any failure |
+| `test` | the unit and property tests | all passed, 1 skipped (it needs the token installs of section 9) | any failure |
 
-On the reference laptop (Apple M2, 8 cores, in ordinary use) the whole run takes about 20 minutes. The slowest steps are `canaries` (about four minutes), `test` (about three), then `revocation`, `periods`, `crash` and `withdraw` (about a minute and a half each).
+On the reference laptop (Apple M2, 8 cores, in ordinary use) the whole run took 16 and 19 minutes in two runs. The slowest steps are `canaries` (about four minutes), `test` (about three), then `revocation`, `periods`, `crash` and `withdraw` (about a minute and a half each).
 
 ## 3. Check one decision by hand
 
 Pick any receipt and verify its proof with nothing but the verifier and the committed public key:
 
 ```bash
-head -1 build/evidence/proofs.jsonl > /tmp/one.jsonl
-python3 -I src/anumati/verify.py /tmp/one.jsonl --key keys/hour-signer.json
+head -1 build/evidence/proofs.jsonl > build/one.jsonl
+python3 -I src/anumati/verify.py build/one.jsonl --key keys/hour-signer.json
 ```
 
-Now change one character of the receipt (an amount, a reason code, a timestamp) in `/tmp/one.jsonl` with any editor and run it again. It fails, and says which check broke.
+Now change one character of the receipt (an amount, a reason code, a timestamp) in `build/one.jsonl` with any editor and run it again. It fails, and says which check broke.
 
 ## 4. Make each harness fail on purpose
 
@@ -107,7 +107,7 @@ PYTHONPATH=src python3 -m anumati.adapters.increase_run --sim --weaken bypass
 | `increase_run --weaken forward-denies` | the gateway forwards denies to the simulated bank | executions without a proven allow |
 | `increase_run --weaken bypass` | one action goes around the gateway to the simulated bank | at least one execution without a proven allow |
 
-Keep each `--report`: without it, the broken run overwrites the good report in `build/` that section 5 compares. The crash and revocation runs take about a minute and a half each, the generator runs about half a minute. More on the revocation switches is in `docs/revocation.md`.
+Keep each `--report`: without it, the broken run overwrites the good report in `build/` that section 5 compares. The crash and revocation runs take about a minute and a half each, the generator runs about half a minute. `x402_run --weaken forward-denies` takes about half a minute too, the other adapter runs a second or two. More on the revocation switches is in `docs/revocation.md`.
 
 ## 5. Compare with the reference run
 
@@ -115,7 +115,7 @@ Keep each `--report`: without it, the broken run overwrites the good report in `
 PYTHONPATH=src python3 tools/numbers.py --fresh
 ```
 
-Fields that are deterministic (the corpus hash, the receipts digest, canary counts and the signed canary hour, attenuation statistics, tamper counts) must match the committed reference exactly on any machine. Timing fields (revocation visibility, crash counts) vary by machine and are checked against their targets instead.
+Fields that are deterministic (the corpus hash, the receipts digest, canary counts and the signed canary hour, attenuation statistics, tamper counts) must match the committed reference exactly on any machine. Timing fields (revocation visibility, crash counts) vary by machine and are checked against their targets instead. The output lists the fields compared.
 
 ## 6. The second-line handoff (M6)
 
@@ -123,7 +123,7 @@ Fields that are deterministic (the corpus hash, the receipts digest, canary coun
 PYTHONPATH=src python3 -m pytest -q tests/test_schema_v1.py tests/test_handoff.py
 ```
 
-The first file checks that the frozen receipt schema matches its pinned hash and the code, using a second validator. The second runs simulated adapter runs (clean, forwarding denies, an order around the gateway), exports the three handoff files and has the Sakshi, Yukti and Pramana stand-ins reach their own verdicts. Both run inside `make verify`. To export from your own run: `PYTHONPATH=src python3 -m anumati.handoff <run folder> <new folder>` (`docs/handoff.md`).
+The first file checks that the frozen receipt schema matches its pinned hash and the code, using a second validator. The second runs simulated adapter runs (clean, forwarding denies, an order around the gateway), exports the three handoff files and has the Sakshi, Yukti and Pramana stand-ins reach their own verdicts. Look for every test passed. Both run inside `make verify`. To export from your own run: `PYTHONPATH=src python3 -m anumati.handoff <run folder> <new folder>` (`docs/handoff.md`).
 
 ## 7. Faster signing (M7)
 

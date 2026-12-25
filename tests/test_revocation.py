@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import random
+from pathlib import Path
+
+import pytest
 
 from anumati import regions as R
 from anumati.grants import harness_private_key
@@ -120,13 +123,28 @@ def test_auditor_counts_only_allows_at_or_after_the_effective_time() -> None:
     assert r["allows_after_issue_inside_window"] == 1 and r["visibility_ms"]["p99"] == 100.0
 
 
-def test_twelve_processes_forged_records_and_a_weakened_region() -> None:
+def test_twelve_processes_forged_records_and_a_weakened_region(tmp_path: Path) -> None:
     """A short end-to-end run: real processes, real check(), every revocation record forged first."""
     slo = POLICY["revocation_slo_ms"]
     plan = R.build_plan("forged", families=8, seed=3, regions=POLICY["regions"], slo_ms=slo, forge_share=1.0)
-    good = R.run_plan(plan, POLICY)
+    good = R.run_plan(plan, POLICY, tmp_path / "good")
     assert R.judge(good, slo, 12) == [], good
     assert good["forged_injected"] == 8 and good["records_rejected"] == 96 and good["decisions"] == 240
     assert any("nothing was allowed" in x for x in R.judge({**good, "allows_after_issue_inside_window": 0}, slo, 12))
-    weak = R.run_plan(R.build_plan("forged", families=8, seed=3, regions=POLICY["regions"], slo_ms=slo, forge_share=1.0), POLICY, weaken="signature")
+    weak = R.run_plan(R.build_plan("forged", families=8, seed=3, regions=POLICY["regions"], slo_ms=slo, forge_share=1.0), POLICY, tmp_path / "weak", weaken="signature")
     assert weak["violations"] > 0
+
+
+def test_a_broken_run_leaves_the_good_logs_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An outsider's rerun (2026-12-25) found the broken runs replacing the good run's 36 log files."""
+    used: list[Path] = []
+
+    def note(plan: R.Plan, policy_doc: dict, log_dir: Path, weaken: str | None = None) -> dict:
+        used.append(log_dir)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(R, "run_plan", note)
+    for args in ([], ["--weaken", "watermark"], ["--weaken", "signature"], ["--weaken", "watermark", "--report", str(tmp_path / "weak" / "r.json")]):
+        with pytest.raises(KeyboardInterrupt):
+            R.main(["--scenario", "baseline", "--report", str(tmp_path / "good" / "r.json"), *args])
+    assert len(set(used)) == 4 and used[0] == tmp_path / "good" / "logs" / "baseline"

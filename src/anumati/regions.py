@@ -273,12 +273,11 @@ class Router:
             self.conns[region].send(msg)
 
 
-def run_plan(plan: Plan, policy_doc: dict[str, Any], weaken: str | None = None, log_dir: Path | None = None) -> dict[str, Any]:
+def run_plan(plan: Plan, policy_doc: dict[str, Any], log_dir: Path, weaken: str | None = None) -> dict[str, Any]:
     regions = list(policy_doc["regions"])
     ctx = mp.get_context("spawn")
     t0_ns = time.monotonic_ns() + 2_000_000_000  # processes start before the clock's zero
     conns, procs = {}, []
-    log_dir = log_dir or Path("build/revocation/logs") / plan.name
     log_dir.mkdir(parents=True, exist_ok=True)
     for r in regions:
         (log_dir / f"{r}.log").write_bytes(b"")  # harness scratch, rewritten every run like report.json
@@ -503,13 +502,14 @@ def main(argv: list[str] | None = None) -> int:
     policy_doc, _ = load_frozen()
     slo = policy_doc["revocation_slo_ms"]
     names = list(SCENARIOS) if args.scenario == "all" else [args.scenario]
+    logs = Path(args.report).parent / "logs" / (f"revocation-{args.weaken}" if args.weaken else "")  # a broken run never writes over a good one's logs
     reports, failed = [], False
     for name in names:
         kw = dict(SCENARIOS[name])
         if args.families:
             kw["families"] = args.families
         plan = build_plan(name, seed=args.seed, regions=policy_doc["regions"], slo_ms=slo, **kw)
-        r = run_plan(plan, policy_doc, args.weaken)
+        r = run_plan(plan, policy_doc, logs / name, args.weaken)
         r["problems"] = judge(r, slo, len(policy_doc["regions"]))
         failed |= bool(r["problems"])
         reports.append(r)

@@ -4,17 +4,21 @@ PY ?= python3
 .PHONY: region-limits review review-page custody cards crypto withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
 
 test:
+	@echo "== $@"
 	$(PY) -m pytest -q
 
 freeze-check:
+	@echo "== $@"
 	$(PY) -I tools/freeze.py --check
 
 scenarios:
+	@echo "== $@"
 	PYTHONPATH=src $(PY) -m anumati.harness --report build/scenarios/report.json
 
 # Build the trees and the signed hour over every frozen receipt, then check every
 # proof with the self-contained verifier (python -I: it cannot import the package).
 evidence:
+	@echo "== $@"
 	PYTHONPATH=src $(PY) -m anumati.harness --evidence build/evidence > /dev/null
 	$(PY) -I src/anumati/verify.py build/evidence/proofs.jsonl --key keys/hour-signer.json
 
@@ -23,6 +27,7 @@ evidence:
 # through the standalone verifier. Fails on any survivor or below the frozen
 # 1,000,000 target. Report: build/tamper/report.json
 tamper: evidence
+	@echo "== $@"
 	@mkdir -p build/tamper
 	@$(PY) tools/tamper.py > build/tamper/run.log; s=$$?; grep -E "mutations|SURVIVED|note" build/tamper/run.log; exit $$s
 
@@ -31,6 +36,7 @@ tamper: evidence
 # sweep of every faster proof and of the statement chain, and the measured cost.
 # Report: build/periods/report.json
 periods: evidence
+	@echo "== $@"
 	@mkdir -p build/periods
 	@PYTHONPATH=src $(PY) -m anumati.periods > build/periods/run.log; s=$$?; cat build/periods/run.log; exit $$s
 
@@ -39,6 +45,7 @@ periods: evidence
 # split view, consistency proofs for every size pair to 65, and a bit-flip sweep.
 # Report: build/witness/report.json
 witness: evidence
+	@echo "== $@"
 	@mkdir -p build/witness
 	@PYTHONPATH=src $(PY) -m anumati.witness_run > build/witness/run.log; s=$$?; cat build/witness/run.log; exit $$s
 
@@ -51,6 +58,7 @@ CANARY_ARGS ?=
 # any allow after a revocation's effective time, or a p99 visibility over 2 s
 # in the baseline. Report: build/revocation/report.json
 revocation:
+	@echo "== $@"
 	@mkdir -p build/revocation
 	@PYTHONPATH=src $(PY) -m anumati.regions > build/revocation/run.log; s=$$?; cat build/revocation/run.log; exit $$s
 
@@ -62,6 +70,7 @@ revocation:
 # Report: build/crash/report.json; method in docs/durability.md
 CRASH_ARGS ?=
 crash:
+	@echo "== $@"
 	@mkdir -p build/crash
 	@PYTHONPATH=src $(PY) -m anumati.crash $(CRASH_ARGS) > build/crash/run.log; s=$$?; cat build/crash/run.log; exit $$s
 
@@ -70,6 +79,7 @@ crash:
 # SHA-256. Fails if the checker now produces anything different, so a change the
 # gateway relies on cannot land silently. docs/gateway-contract.md
 contract:
+	@echo "== $@"
 	@PYTHONPATH=src $(PY) -m anumati.contract --check
 
 # Addendum correctness: false denies on the legitimate corpus, exactly 0. A seeded,
@@ -81,6 +91,7 @@ contract:
 # Report: build/legit/report.json
 LEGIT_ARGS ?=
 legit:
+	@echo "== $@"
 	@mkdir -p build/legit
 	@PYTHONPATH=src $(PY) -m anumati.generator $(LEGIT_ARGS) > build/legit/run.log; s=$$?; cat build/legit/run.log; exit $$s
 
@@ -90,6 +101,7 @@ legit:
 # recordings/kalshi-demo/. No network, no keys. A live run is never part of verify:
 # docs/kalshi.md. Report: build/kalshi/report.json
 kalshi:
+	@echo "== $@"
 	@mkdir -p build/kalshi
 	@PYTHONPATH=src $(PY) tools/adapter_check.py kalshi > build/kalshi/run.log; s=$$?; cat build/kalshi/run.log; exit $$s
 
@@ -98,6 +110,7 @@ kalshi:
 # under recordings/alpaca-paper/. No network, no keys. docs/alpaca.md.
 # Report: build/alpaca/report.json
 alpaca:
+	@echo "== $@"
 	@mkdir -p build/alpaca
 	@PYTHONPATH=src $(PY) tools/adapter_check.py alpaca > build/alpaca/run.log; s=$$?; cat build/alpaca/run.log; exit $$s
 
@@ -106,6 +119,7 @@ alpaca:
 # committed live recording under recordings/x402-base-sepolia/. No network, no keys.
 # docs/x402.md. Report: build/x402/report.json
 x402:
+	@echo "== $@"
 	@mkdir -p build/x402
 	@PYTHONPATH=src $(PY) tools/adapter_check.py x402 > build/x402/run.log; s=$$?; cat build/x402/run.log; exit $$s
 
@@ -114,6 +128,7 @@ x402:
 # every committed live recording under recordings/increase-sandbox/. No network,
 # no keys. docs/increase.md. Report: build/increase/report.json
 increase:
+	@echo "== $@"
 	@mkdir -p build/increase
 	@PYTHONPATH=src $(PY) tools/adapter_check.py increase > build/increase/run.log; s=$$?; cat build/increase/run.log; exit $$s
 
@@ -122,6 +137,7 @@ increase:
 # call exercised at expiry, and a gateway that ignores the contract rules. No network,
 # no keys. docs/options.md. Report: build/options/report.json
 options:
+	@echo "== $@"
 	@mkdir -p build/options
 	@PYTHONPATH=src $(PY) tools/adapter_check.py options > build/options/run.log; s=$$?; cat build/options/run.log; exit $$s
 
@@ -130,6 +146,7 @@ options:
 # with the chain's final state, four weakened watchers that must fail. No network, no
 # keys. docs/watch.md. Report: build/watch/report.json
 watch:
+	@echo "== $@"
 	@mkdir -p build/watch
 	@PYTHONPATH=src $(PY) -m anumati.watch_run > build/watch/run.log; s=$$?; cat build/watch/run.log; exit $$s
 
@@ -137,6 +154,7 @@ watch:
 # lookalike and mistyped destinations, wrong chains, four broken gateways. No network,
 # no real keys. docs/withdraw.md. Report: build/withdraw/report.json
 withdraw:
+	@echo "== $@"
 	@mkdir -p build/withdraw
 	@PYTHONPATH=src $(PY) tools/adapter_check.py withdraw > build/withdraw/run.log; s=$$?; cat build/withdraw/run.log; exit $$s
 
@@ -144,6 +162,7 @@ withdraw:
 # a full run, its replay, and six broken setups that must be caught. No network, no keys.
 # docs/crypto.md. Report: build/crypto/report.json
 crypto:
+	@echo "== $@"
 	@mkdir -p build/crypto
 	@PYTHONPATH=src $(PY) tools/adapter_check.py crypto > build/crypto/run.log; s=$$?; cat build/crypto/run.log; exit $$s
 
@@ -151,6 +170,7 @@ crypto:
 # four approvals, 20 canary classes, exact replay, seven broken setups. The first live run is
 # in docs/cards.md. Report: build/cards/report.json
 cards:
+	@echo "== $@"
 	@mkdir -p build/cards
 	@PYTHONPATH=src $(PY) tools/adapter_check.py cards > build/cards/run.log; s=$$?; cat build/cards/run.log; exit $$s
 
@@ -166,6 +186,7 @@ custody:
 # With keys in SoftHSM: make review REVIEW_ARGS=--token. Report: build/review/report.json
 REVIEW_ARGS ?=
 review:
+	@echo "== $@"
 	@mkdir -p build/review
 	@PYTHONPATH=src $(PY) -m anumati.review_run $(REVIEW_ARGS) > build/review/run.log; s=$$?; cat build/review/run.log; exit $$s
 
@@ -178,6 +199,7 @@ review-page:
 # the committed outputs in results/, the README test count against pytest, and every
 # deterministic number in results/ against this run's reports. tools/numbers.py
 numbers:
+	@echo "== $@"
 	@PYTHONPATH=src $(PY) tools/numbers.py --fresh
 
 # Addendum performance measures and SPEC B3, local harness only: decision
@@ -191,6 +213,7 @@ bench:
 	@PYTHONPATH=src $(PY) -m anumati.bench $(BENCH_ARGS) > build/bench/run.log; s=$$?; cat build/bench/run.log; exit $$s
 
 canaries:
+	@echo "== $@"
 	@mkdir -p build/canary
 	@PYTHONPATH=src $(PY) -m anumati.canary $(CANARY_ARGS) > build/canary/run.log; s=$$?; tail -2 build/canary/run.log; exit $$s
 
@@ -198,6 +221,7 @@ canaries:
 # real checker; four properties checked against oracles written from the SPEC
 # text. Fails on any violation or below target. Report: build/attenuation/report.json
 attenuation:
+	@echo "== $@"
 	@mkdir -p build/attenuation
 	@PYTHONPATH=src $(PY) tools/attenuation.py > build/attenuation/run.log; s=$$?; grep -E "chains \(|^P[1-4] |note" build/attenuation/run.log; exit $$s
 
@@ -205,6 +229,7 @@ attenuation:
 # never talk to each other. No total may pass its limit, and six broken checkers must be caught.
 # Report: build/region-limits/report.json
 region-limits:
+	@echo "== $@"
 	@mkdir -p build/region-limits
 	@PYTHONPATH=src $(PY) -m anumati.region_limits > build/region-limits/run.log; s=$$?; cat build/region-limits/run.log; exit $$s
 
