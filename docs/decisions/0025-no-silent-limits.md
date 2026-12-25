@@ -1,6 +1,6 @@
 # 0025: A signed limit is enforced or refused, never ignored
 
-Status: **proposed**, 2026-12-25. Nothing is built. The owner agreed to rules 2 to 5 and rejected the first wording of rule 1 as a blocker; rule 1 below is the replacement and needs confirming.
+Status: **DECIDED 2026-12-25.** Confirmed by the owner, including the split of the gateway contract's grant. The owner had rejected the first wording of rule 1 as a blocker; rule 1 below is the replacement. The expected results are frozen in `frozen/scenarios.json` revision 7 and `expectations/no-silent-limits.json`, and wait for the owner's signed tag. The checker is not changed yet.
 
 ## What is wrong
 
@@ -33,9 +33,21 @@ These are pass conditions, frozen before the code:
 - All 80 frozen steps keep their outcome, and valid grants of every adapter load unchanged.
 - The refusal message names the limit, for every case in rule 4.
 
-## One conflict to settle
+## The gateway contract changes
 
-Rule 2 conflicts with the gateway contract: its single grant covers USDC and dollars under one limit. Keeping units apart means splitting that grant in two, which changes the contract file and its hash, so the gateway must re-pin. The receipt formats do not change. The alternative, leaving mixed grants valid, keeps the hole.
+Rule 2 conflicts with the gateway contract: its single grant covers USDC and dollars under one limit. Keeping units apart means splitting that grant in two, which changes the contract file and its hash, so the gateway must re-pin. The receipt formats do not change. The alternative, leaving mixed grants valid, would keep the hole; the owner chose the split.
+
+## What today's checker does with the frozen steps
+
+It fails 22 of the 118 steps, all of them new. In 20 it allows what must be denied. In the other two (P11) it denies what should be allowed: an agent that adds a stricter list than the grant above it is told it widened. All 80 steps of revision 6 match. A throwaway patched copy, kept outside this repository, matched all 118, so the expected results do not contradict each other.
+
+## Details fixed with the expected results
+
+- No reason code is added, because the receipt formats are frozen. An unread limit, a currency or an instrument that is not granted is `scope_not_granted`; a bank payee who is not listed is `payee_not_allowed`; dropping a list is `scope_widened`.
+- The instrument is the action's `market` field, where the adapters already put the symbol ([decision 0008](0008-alpaca-order-mapping.md)). The rule is named `instruments`.
+- Every hop is read. An agent cannot get rid of an unread limit by leaving it out of the grant it passes on.
+- A grant that also names an unknown kind of payment is refused at signing; if one gets in another way, the kinds that are understood carry on (P13).
+- Market caps in a grant that does not cover event contracts are refused at signing, because nothing enforces them there.
 
 ## Until this is built
 

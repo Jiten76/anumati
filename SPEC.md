@@ -277,8 +277,22 @@ F36 to F38 and positive P5 (an order inside a capped market) came in frozen revi
 | F43 | A subagent's own shares add up to more than its own limit | DENY `region_share_exhausted`; the parent grant still works |
 | F44 | Two subagents use up the parent's payments in one region | DENY `region_share_exhausted`; the other region still allows |
 | F45 | A negative share hides shares that exceed the limit | DENY `region_share_exhausted` |
+| F46 | A bank transfer to a payee the person did not list, with none named, or with part of a listed name | DENY `payee_not_allowed`; the listed payee is allowed |
+| F47 | An agent passes on a bank grant without its payee list | DENY `scope_widened` |
+| F48 | An order for an instrument the person did not list, or that names none | DENY `scope_not_granted`; a listed one is allowed |
+| F49 | An agent passes on an order grant without its instrument list | DENY `scope_widened` |
+| F50 | An order or a bank transfer in a currency not granted | DENY `scope_not_granted`; dollars are allowed |
+| F51 | A dollar grant passed on as a euro grant | DENY `scope_widened` |
+| F52 | Dollars and USDC under one limit | DENY `scope_not_granted` for both |
+| F53 | A limit nobody enforces on bank transfers | DENY `scope_not_granted` for bank transfers; orders are allowed |
+| F54 | A limit nobody enforces on the whole grant | DENY `scope_not_granted` for every kind of payment |
+| F55 | The unenforced limit is in the grant above | DENY `scope_not_granted`; orders are allowed |
+| F56 | A list written as text | DENY `scope_not_granted`, whole name or part of it |
+| F57 | A payment count over zero or fewer seconds | DENY `scope_not_granted` |
 
 F39 to F45, P8 (one home region keeps its whole payment count) and P9 (shares below the limit still work) came in frozen revision 6 (decision 0024), committed while the checker still allowed 11 of their steps.
+
+F46 to F57 and P10 to P14 came in frozen revision 7 (decision 0025), committed while the checker still got 22 of their steps wrong. P10 to P14 are what must keep working: shorter and added lists, a euro grant, a grant that also names an unknown kind of payment, and a zero amount.
 
 ---
 
