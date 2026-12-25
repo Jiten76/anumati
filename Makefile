@@ -215,7 +215,7 @@ region-limits:
 # from M2 and M3, each adapter offline and every committed live recording replayed.
 verify: freeze-check scenarios evidence tamper periods witness canaries attenuation region-limits revocation crash contract legit kalshi alpaca x402 increase options withdraw crypto cards watch review numbers test
 
-# SPEC Part G, G12: lint and strict types (needs the dev extras: pip install -e '.[dev]').
+# SPEC Part G, G12: lint and strict types (needs the dev extras: pip install -c constraints.txt -e '.[dev]').
 # CI runs this on every push; not part of verify, so a clean clone without the dev
 # tools can still run verify.
 lint:

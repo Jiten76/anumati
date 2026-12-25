@@ -163,3 +163,6 @@ class RemoteKey(Ed25519PrivateKey):
 
     def __copy__(self) -> RemoteKey:
         return self
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> RemoteKey:  # abstract in newer releases of cryptography
+        return self

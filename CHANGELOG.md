@@ -6,6 +6,8 @@ Nothing has been released or published yet.
 
 ## [Unreleased]
 
+- An outsider's rerun from `docs/reperform.md` alone found the errors fixed here: the page now describes every step, its commands paste into zsh, its time is the measured one, and `constraints.txt` fixes the versions installed. Three README rows say what their counts mean. Tests keep the page matched to the Makefile.
+- `RemoteKey` works with `cryptography` 51, which made `__deepcopy__` abstract; before this, `make review` and so `make verify` failed on a fresh install. The broken runs in section 4 of `docs/reperform.md` write their own reports, so they no longer spoil the comparison in section 5.
 - Every proof the SPEC names now exists: twelve claims of Parts A and B got tests under the SPEC's own names (`tests/test_spec_claims.py`), three point to the test or make step that already proved them, and a test fails if the SPEC names one that is missing.
 - Frozen scenarios revision 6 (decisions 0023 and 0024): a grant's limits must hold across all regions together. A region's part of every limit follows its share of the money, rounded down, and a grant whose shares add up to more than its limit is denied (`make region-limits`). Grants held by one region behave as before; no schema or contract changes.
 - M15: a page on this laptop where a person reads a request, approves it with a PIN and revokes it, with receipts and second-line answers checked as they are shown (decision 0022, `make review`, `make review-page`). The signer can now want the PIN with every request (`--ask-pin`).

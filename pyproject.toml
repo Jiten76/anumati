@@ -3,7 +3,7 @@ name = "anumati"
 version = "0.0.1"
 description = "First-line money-movement control for AI agents: signed human delegations, an inline allow/deny check, receipts with Merkle proofs, canary control testing."
 requires-python = ">=3.11"
-dependencies = ["cryptography>=44"]  # 44: deterministic ECDSA (RFC 6979), used by the x402 signer
+dependencies = ["cryptography>=44,<52"]  # 44: deterministic ECDSA (RFC 6979), used by the x402 signer; below 52: 45.0.4 and 51.0.1 are the versions tested
 authors = [{ name = "Jitendraa Joshii" }]
 license = { text = "Apache-2.0" }
 

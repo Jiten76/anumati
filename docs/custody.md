@@ -25,7 +25,7 @@ Every other run in this repository signs with a harness key, whose private half 
 
 `make custody` needs two things beyond a normal install:
 
-1. `pip install -e '.[custody]'`, for `python-pkcs11`.
+1. `pip install -c constraints.txt -e '.[custody]'`, for `python-pkcs11`.
 2. SoftHSM 2.7.0, built from source:
    - Source: `https://github.com/softhsm/SoftHSMv2/archive/refs/tags/2.7.0.tar.gz`
    - SHA-256, as Homebrew pins it: `be14a5820ec457eac5154462ffae51ba5d8a643f6760514d4b4b83a77be91573`. Check it before unpacking.

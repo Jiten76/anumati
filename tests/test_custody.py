@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import copy
 import json
 import os
 import subprocess
@@ -278,6 +279,7 @@ def test_no_signer_no_signature_and_no_private_half(tmp_path: Path) -> None:
         with pytest.raises(TypeError):
             f()
     assert isinstance(k, Ed25519PrivateKey)
+    assert copy.copy(k) is k and copy.deepcopy(k) is k
 
 
 # ---------------------------------------------------------------- who may load the token library

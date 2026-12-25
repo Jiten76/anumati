@@ -72,6 +72,7 @@ Recommended: deny a grant whose shares add up to more than its limit, and give e
 
 - **1. Limits across regions:** fixed ([decision 0024](0024-limits-across-regions.md)).
 - **2. SPEC test names:** matched. Fifteen claims had no test under the name given (the count of 19 above included a few that were not claims). Twelve now have a direct test in `tests/test_spec_claims.py`. B2, B3 and the unit-economics table point to what already proved them. A test keeps the names matched.
+- **3. Tier A by an outsider:** done 2026-12-24, by a session that had only `docs/reperform.md`. It failed: a fresh install brought `cryptography` 51, which the signer client did not work with, and running section 4 spoiled section 5. Both are fixed, with the page's other errors, and `constraints.txt` now fixes the versions. The run took about 20 minutes on the laptop, not the addendum's 10. A second outsider run, after the fixes, has not been done.
 
 ## Proposed order
 

@@ -11,10 +11,10 @@ You need Python 3.11 or newer, `make` and `git`.
 ```bash
 git clone <this repository> && cd anumati
 python3 -m venv .venv && . .venv/bin/activate
-pip install -e '.[dev]'
+pip install -c constraints.txt -e '.[dev]'
 ```
 
-That installs the one runtime dependency (`cryptography`, for Ed25519) and `pytest`. From here on nothing touches the network, and nothing needs a key: the harness generates its own signing keys from a published seed, and the one public key you verify against is committed in `keys/hour-signer.json`.
+That installs the one runtime dependency (`cryptography`, for Ed25519) and the development tools `pytest`, `ruff` and `mypy`. `constraints.txt` holds every package at the version the last full run passed with, so a newer release cannot change what you are checking. `make verify` needs only `cryptography` and `pytest`. From here on nothing touches the network, and nothing needs a key: the harness generates its own signing keys from a published seed, and the one public key you verify against is committed in `keys/hour-signer.json`.
 
 ## 2. Run everything
 
@@ -22,7 +22,7 @@ That installs the one runtime dependency (`cryptography`, for Ed25519) and `pyte
 make verify
 ```
 
-It stops at the first failure. Each step writes a report to `build/<step>/report.json`; the README links the committed copy of each from the reference run in `results/`.
+It stops at the first failure. Most steps write a report to `build/<step>/report.json`; the README links the committed copy of each from the reference run in `results/`.
 
 | Step | What it recomputes | Look for | Fails if |
 |---|---|---|---|
@@ -32,11 +32,11 @@ It stops at the first failure. Each step writes a report to `build/<step>/report
 | `tamper` | flips every bit of every byte of every proof, one at a time, through the verifier | `0 survived` | any change still verifies, or fewer than 1,000,000 mutations |
 | `periods` | the same receipts signed every hour, minute and second: exact counts, planted failures, a bit-flip sweep of proofs and statement chains | `PASS` | any survivor, or a planted case with the wrong result |
 | `witness` | three witness processes on the statement log: an honest run, planted forks, rollbacks and split views, consistency proofs, a bit-flip sweep | `PASS` | any planted case not caught by whom and why the frozen list says |
-| `canaries` | 53 canary classes, 10,000 renamed attempts each, each verdict confirmed from its proven receipt | `healthy` | any class misses its expected verdict or proof |
+| `canaries` | 53 canary classes, 10,000 renamed attempts each, each verdict confirmed from its proven receipt. Some classes take several decisions: 80 in all, so 800,000 verdicts | `53/53 canary classes PASS` | any class misses its expected verdict or proof |
 | `attenuation` | 100,000 generated delegation chains against four properties written from the SPEC text | `0 violations` | any chain wider than its parent is allowed |
 | `region-limits` | 20,000 generated grant chains spent in twelve SIMULATED regions that share nothing, judged by two oracles written from the text of decision 0024; seven broken checkers | `PASS`, all seven `caught` | any total, count, market or merchant limit passed, a deny with room left, or a broken checker not caught |
-| `revocation` | twelve region processes, revocations over a published delay distribution, a partition, forged records | `0 violations` in all three scenarios | any allow after a revocation's effective time, or baseline p99 over 2 s |
-| `crash` | 200 lives of a node ended by `kill -9`, then an audit of the log against every answer the callers got | all zeros | a lost answer, a double allow, an exceeded limit, a reused nonce, a replay that differs |
+| `revocation` | twelve region processes, revocations over a published delay distribution, a partition, forged records | `0 allows after effective time` and `PASS` in all three scenarios | any allow after a revocation's effective time, or baseline p99 over 2 s |
+| `crash` | 200 lives of a node ended by `kill -9`, one more to finish the work (so it reports 201), then an audit of the log against every answer the callers got | all zeros | a lost answer, a double allow, an exceeded limit, a reused nonce, a replay that differs |
 | `contract` | the gateway contract cases through the real checker and durable log | `PASS` | the output differs from `contract/gateway-contract.json` |
 | `legit` | a seeded legitimate corpus (synthetic, generator seed 2026), decided in all twelve regions, every receipt proven | `false denies 0`, `PASS` | any deny, an edge tag that is not exact, a rail execution without a proven allow |
 | `kalshi` | the M2 adapter against a SIMULATED exchange (not Kalshi): 4 orders, 16 canary classes of 100 attempts, a revocation, reconciliation against the exchange's records; an exact replay; two broken setups; a replay of every committed live recording | `PASS`, `weakened forward-denies: caught`, `weakened bypass: caught` | a false deny, a canary not denied or reaching the exchange, a proof failing, an order without a proven allow, a replay that differs |
@@ -48,10 +48,11 @@ It stops at the first failure. Each step writes a report to `build/<step>/report
 | `alpaca` | the M3 adapter against a SIMULATED broker (not Alpaca): 4 orders, 15 canary classes of 100 attempts, a revocation, reconciliation against the broker's records; an exact replay; two broken setups; a replay of every committed live recording | `PASS`, both broken setups `caught` | as for `kalshi` |
 | `x402` | the M4 adapter against a SIMULATED facilitator and chain (not x402.org, not Base Sepolia): 4 payments, 17 canary classes of 100 attempts, a revocation, reconciliation against the token contract's event logs; an exact replay that checks every recorded signature recovers to the payer; two broken setups; a replay of every committed live recording | `PASS`, both broken setups `caught` | as for `kalshi` |
 | `increase` | the M5 adapter against a SIMULATED bank (not Increase): 4 ACH credits, one returned, 16 canary classes of 100 attempts, a revocation, reconciliation against the bank's transfers and posted transactions; an exact replay; two broken setups; a replay of every committed live recording | `PASS`, both broken setups `caught` | as for `kalshi` |
+| `review` | the page where a person approves (section 10), driven over HTTP: 29 frozen cases, 6 broken setups | `29/29 as frozen, 6/6 broken setups caught` | a case that differs, or a broken setup not caught |
 | `numbers` | the SPEC unit-economics table, proof sizes, the README table and test count, and every deterministic number in `results/` against this run | `PASS` | any drift |
 | `test` | the unit and property tests | all passed | any failure |
 
-On the reference laptop the whole run takes about ten minutes; the slowest steps are the crash harness, the revocation harness and the legitimate corpus.
+On the reference laptop (Apple M2, 8 cores, in ordinary use) the whole run takes about 20 minutes. The slowest steps are `canaries` (about four minutes), `test` (about three), then `revocation`, `periods`, `crash` and `withdraw` (about a minute and a half each).
 
 ## 3. Check one decision by hand
 
@@ -69,22 +70,44 @@ Now change one character of the receipt (an amount, a reason code, a timestamp) 
 A check that cannot fail proves nothing. Each harness has a switch that removes one safeguard; each of these runs must end in `FAIL`:
 
 ```bash
-PYTHONPATH=src python3 -m anumati.crash --weaken ack-before-write   # answers before writing: lost answers
-PYTHONPATH=src python3 -m anumati.crash --weaken no-recovery        # restarts with empty state: double allows, exceeded limits
-PYTHONPATH=src python3 -m anumati.generator --weaken skew-1us       # skew rule one microsecond tighter: false denies
-PYTHONPATH=src python3 -m anumati.generator --weaken slo-1us        # T one microsecond shorter: false denies
-PYTHONPATH=src python3 -m anumati.generator --weaken deny-all       # a checker that denies everything (SPEC F12)
-PYTHONPATH=src python3 -m anumati.adapters.kalshi_run --sim --weaken forward-denies  # a gateway that forwards denies
-PYTHONPATH=src python3 -m anumati.adapters.kalshi_run --sim --weaken bypass          # an order placed around the gateway
-PYTHONPATH=src python3 -m anumati.adapters.alpaca_run --sim --weaken forward-denies  # the same two, on the simulated broker
+PYTHONPATH=src python3 -m anumati.crash --weaken ack-before-write --report build/weak/crash.json
+PYTHONPATH=src python3 -m anumati.crash --weaken no-recovery --report build/weak/crash.json
+PYTHONPATH=src python3 -m anumati.generator --weaken skew-1us --report build/weak/legit.json
+PYTHONPATH=src python3 -m anumati.generator --weaken slo-1us --report build/weak/legit.json
+PYTHONPATH=src python3 -m anumati.generator --weaken deny-all --report build/weak/legit.json
+PYTHONPATH=src python3 -m anumati.regions --weaken watermark --report build/weak/revocation.json
+PYTHONPATH=src python3 -m anumati.regions --weaken contiguity --report build/weak/revocation.json
+PYTHONPATH=src python3 -m anumati.regions --weaken signature --report build/weak/revocation.json
+PYTHONPATH=src python3 -m anumati.adapters.kalshi_run --sim --weaken forward-denies
+PYTHONPATH=src python3 -m anumati.adapters.kalshi_run --sim --weaken bypass
+PYTHONPATH=src python3 -m anumati.adapters.alpaca_run --sim --weaken forward-denies
 PYTHONPATH=src python3 -m anumati.adapters.alpaca_run --sim --weaken bypass
-PYTHONPATH=src python3 -m anumati.adapters.x402_run --sim --weaken forward-denies    # and on the simulated chain
+PYTHONPATH=src python3 -m anumati.adapters.x402_run --sim --weaken forward-denies
 PYTHONPATH=src python3 -m anumati.adapters.x402_run --sim --weaken bypass
-PYTHONPATH=src python3 -m anumati.adapters.increase_run --sim --weaken forward-denies  # and on the simulated bank
+PYTHONPATH=src python3 -m anumati.adapters.increase_run --sim --weaken forward-denies
 PYTHONPATH=src python3 -m anumati.adapters.increase_run --sim --weaken bypass
 ```
 
-The revocation harness takes `--weaken` too (watermark, contiguity, signature); see `docs/revocation.md`.
+| Run | What is broken | What it reports |
+|---|---|---|
+| `crash --weaken ack-before-write` | answers before writing | lost answers |
+| `crash --weaken no-recovery` | restarts with empty state | double allows and exceeded limits |
+| `generator --weaken skew-1us` | the clock-skew rule is one microsecond tighter | false denies |
+| `generator --weaken slo-1us` | the revocation window is one microsecond shorter | false denies |
+| `generator --weaken deny-all` | a checker that denies everything (SPEC F12) | false denies |
+| `regions --weaken watermark` | a region always claims a current view | allows after a revocation took effect |
+| `regions --weaken contiguity` | a region skips over missing records | allows after a revocation took effect |
+| `regions --weaken signature` | a region accepts forged records | allows after a revocation took effect |
+| `kalshi_run --weaken forward-denies` | the gateway forwards denies to the simulated exchange | executions without a proven allow |
+| `kalshi_run --weaken bypass` | one action goes around the gateway to the simulated exchange | at least one execution without a proven allow |
+| `alpaca_run --weaken forward-denies` | the gateway forwards denies to the simulated broker | executions without a proven allow |
+| `alpaca_run --weaken bypass` | one action goes around the gateway to the simulated broker | at least one execution without a proven allow |
+| `x402_run --weaken forward-denies` | the gateway forwards denies to the simulated chain | executions without a proven allow |
+| `x402_run --weaken bypass` | one action goes around the gateway to the simulated chain | at least one execution without a proven allow |
+| `increase_run --weaken forward-denies` | the gateway forwards denies to the simulated bank | executions without a proven allow |
+| `increase_run --weaken bypass` | one action goes around the gateway to the simulated bank | at least one execution without a proven allow |
+
+Keep each `--report`: without it, the broken run overwrites the good report in `build/` that section 5 compares. The crash and revocation runs take about a minute and a half each, the generator runs about half a minute. More on the revocation switches is in `docs/revocation.md`.
 
 ## 5. Compare with the reference run
 
@@ -128,7 +151,7 @@ The second command checks every receipt again and also requires its hour to be i
 
 ## 10. The page where a person approves (M15)
 
-`make review` drives it over HTTP. Look for `29/29 as frozen, 6/6 broken setups caught`. `make review-page` serves the same page for you to try, with made-up agents and throwaway keys ([docs/review.md](review.md)).
+`make review` drives it over HTTP, and is part of `make verify`. Look for `29/29 as frozen, 6/6 broken setups caught`. `make review-page` serves the same page for you to try, with made-up agents and throwaway keys ([docs/review.md](review.md)).
 
 ## What this does not cover
 
@@ -136,4 +159,4 @@ The second command checks every receipt again and also requires its hour to be i
 - A process kill does not show what a power cut does to the disk (`docs/durability.md`).
 - Live sandboxes and testnets (Tiers B and C) are milestones 2 to 5. For Kalshi's demo, Alpaca's paper trading, x402 on Base Sepolia and Increase's sandbox, `make kalshi`, `make alpaca`, `make x402` and `make increase` replay whatever live recordings are committed; a live run itself needs a free account or a faucet-funded testnet wallet (`docs/kalshi.md`, `docs/alpaca.md`, `docs/x402.md`). A recorded x402 run also publishes transaction hashes anyone can check on the public explorer.
 
-If a step fails on your machine, the report under `build/` says which check and which item. Please report it with that file.
+If a check fails on your machine, the report under `build/` says which check and which item. If a step stops with a Python traceback instead, it wrote no report: send the traceback and the output of `pip freeze`.
