@@ -6,7 +6,7 @@ Everything here is a local harness on synthetic load. No number on this page or 
 
 ## 1. Install (the only step that needs the network)
 
-You need Python 3.11 or newer, `make` and `git`.
+You need Python 3.11 or newer, `make` and `git`. Check with `python3 --version` first: on a Mac, `python3` can be Apple's 3.9, and the install then stops with a message about `setup.py`. If so, use the newer one by name in the second line below, for example `python3.13 -m venv .venv`; after that, `python3` is the right one.
 
 ```bash
 git clone <this repository> && cd anumati

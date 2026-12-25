@@ -87,6 +87,8 @@ The number gate (`make numbers`) fails if this table drifts from the committed o
 
 ## Check it yourself
 
+Needs Python 3.11 or newer (`python3 --version`; on a Mac it can be Apple's 3.9).
+
 ```bash
 git clone <this repository> && cd anumati
 python3 -m venv .venv && . .venv/bin/activate && pip install -c constraints.txt -e '.[dev]'
