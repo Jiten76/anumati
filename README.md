@@ -31,7 +31,7 @@ Status: **milestones 1 to 15 signed off.** Milestone 1 runs on one machine on sy
 
 <!-- results:begin (tools/numbers.py --refresh writes this block) -->
 
-Reference run: commit `874f610+uncommitted`, 2026-12-25. Every number below is from a local harness on synthetic load, not production; the raw output for each row is committed under `results/`. Tests: **1041 tests**.
+Reference run: commit `777af3b`, 2026-12-25. Every number below is from a local harness on synthetic load, not production; the raw output for each row is committed under `results/`. Tests: **1041 tests**.
 
 | Measure | Target | Measured | Hardware | Command | Raw output |
 |---|---|---|---|---|---|
