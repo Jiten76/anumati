@@ -6,10 +6,10 @@
   },
   "problems": [],
   "proof_size": {
-    "max_path_bytes": 704,
-    "max_path_hashes": 22,
+    "max_path_bytes": 736,
+    "max_path_hashes": 23,
     "problems": [],
-    "proofs": 80
+    "proofs": 118
   },
   "regions": 12,
   "rows": [

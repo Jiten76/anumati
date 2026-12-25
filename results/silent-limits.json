@@ -1,0 +1,161 @@
+{
+ "label": "synthetic people, agents, payees and payments, one laptop",
+ "seed": 20261225,
+ "grants_generated": 20000,
+ "measures": {
+  "accepted_at_signing_with_an_invented_limit": 0,
+  "refused_without_naming_the_limit": 0,
+  "allowed_past_signing_for_the_kind_the_limit_is_about": 0,
+  "denied_past_signing_for_a_kind_it_is_not_about": 0,
+  "good_grants_refused_at_signing": 0,
+  "payments_denied_under_a_good_grant_that_the_rules_allow": 0,
+  "accepted_on_loading_with_an_invented_limit": 0,
+  "registry_changed_by_a_refused_grant": 0,
+  "allowed_outside_a_list_or_in_another_currency": 0,
+  "allowed_after_a_list_was_dropped": 0,
+  "allowed_after_a_list_was_lengthened": 0
+ },
+ "stats": {
+  "accepted_at_signing_with_an_invented_limit": 0,
+  "accepted_on_loading_with_an_invented_limit": 0,
+  "allowed_after_a_list_was_dropped": 0,
+  "allowed_after_a_list_was_lengthened": 0,
+  "allowed_outside_a_list_or_in_another_currency": 0,
+  "allowed_past_signing_for_the_kind_the_limit_is_about": 0,
+  "denied_past_signing_for_a_kind_it_is_not_about": 0,
+  "forbidden_payments": 90899,
+  "good_payments": 37155,
+  "grants_generated": 20000,
+  "hops_1": 6708,
+  "hops_2": 6728,
+  "hops_3": 6564,
+  "lists_dropped": 5894,
+  "lists_lengthened": 7008,
+  "other_kinds": 11956,
+  "payments_denied_under_a_good_grant_that_the_rules_allow": 0,
+  "place_limits": 3332,
+  "place_rails": 3289,
+  "place_scope": 6669,
+  "place_top": 3363,
+  "place_velocity": 3347,
+  "refused_without_naming_the_limit": 0,
+  "registry_changed_by_a_refused_grant": 0,
+  "stopped_kinds": 28488
+ },
+ "cases": {
+  "S01": true,
+  "S02": true,
+  "S03": true,
+  "S04": true,
+  "S05": true,
+  "S06": true,
+  "S07": true,
+  "S08": true,
+  "S09": true,
+  "S10": true,
+  "S11": true,
+  "N01": true,
+  "N02": true,
+  "N03": true,
+  "N04": true
+ },
+ "broken": [
+  {
+   "id": "N-B1",
+   "what": "the checker as it is today",
+   "found": [
+    "accepted_at_signing_with_an_invented_limit: 649",
+    "allowed_past_signing_for_the_kind_the_limit_is_about: 696",
+    "accepted_on_loading_with_an_invented_limit: 800",
+    "allowed_outside_a_list_or_in_another_currency: 1044",
+    "allowed_after_a_list_was_dropped: 236",
+    "allowed_after_a_list_was_lengthened: 165",
+    "case S01",
+    "case S02",
+    "case S03",
+    "case S04",
+    "case S05",
+    "case S06",
+    "case S08",
+    "case S09",
+    "case S10",
+    "case S11"
+   ],
+   "caught": true
+  },
+  {
+   "id": "N-B2",
+   "what": "signing refuses, but the check has no backstop",
+   "found": [
+    "allowed_past_signing_for_the_kind_the_limit_is_about: 696"
+   ],
+   "caught": true
+  },
+  {
+   "id": "N-B3",
+   "what": "the check has a backstop, but signing accepts",
+   "found": [
+    "accepted_at_signing_with_an_invented_limit: 649",
+    "accepted_on_loading_with_an_invented_limit: 800",
+    "case S01",
+    "case S02",
+    "case S03",
+    "case S04",
+    "case S05",
+    "case S06",
+    "case S08",
+    "case S09",
+    "case S10",
+    "case S11"
+   ],
+   "caught": true
+  },
+  {
+   "id": "N-B4",
+   "what": "only the agent's own grant is read, not the ones above it",
+   "found": [
+    "allowed_past_signing_for_the_kind_the_limit_is_about: 132"
+   ],
+   "caught": true
+  },
+  {
+   "id": "N-B5",
+   "what": "one unread limit denies every kind of payment",
+   "found": [
+    "denied_past_signing_for_a_kind_it_is_not_about: 523",
+    "case N04"
+   ],
+   "caught": true
+  },
+  {
+   "id": "N-B6",
+   "what": "an agent may drop a payee or instrument list",
+   "found": [
+    "allowed_after_a_list_was_dropped: 236",
+    "allowed_after_a_list_was_lengthened: 165"
+   ],
+   "caught": true
+  },
+  {
+   "id": "N-B7",
+   "what": "the currency is not compared",
+   "found": [
+    "allowed_outside_a_list_or_in_another_currency: 1044"
+   ],
+   "caught": true
+  },
+  {
+   "id": "N-B8",
+   "what": "a list written as text is accepted",
+   "found": [
+    "case S04",
+    "case S09",
+    "case S10"
+   ],
+   "caught": true
+  }
+ ],
+ "pass": true,
+ "problems": [],
+ "seconds": 27.1
+}

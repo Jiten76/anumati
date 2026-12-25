@@ -223,7 +223,7 @@
     "failing_seeds": []
   },
   "pass": true,
-  "seconds": 31.3,
+  "seconds": 34.3,
   "weakened": {
     "ignore-reorgs": {
       "pass": false,

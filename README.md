@@ -31,32 +31,33 @@ Status: **milestones 1 to 15 signed off.** Milestone 1 runs on one machine on sy
 
 <!-- results:begin (tools/numbers.py --refresh writes this block) -->
 
-Reference run: commit `20b34e7`, 2026-12-25. Every number below is from a local harness on synthetic load, not production; the raw output for each row is committed under `results/`. Tests: **1042 tests**.
+Reference run: commit `22fd459+uncommitted`, 2026-12-25. Every number below is from a local harness on synthetic load, not production; the raw output for each row is committed under `results/`. Tests: **1071 tests**.
 
 | Measure | Target | Measured | Hardware | Command | Raw output |
 |---|---|---|---|---|---|
-| Frozen scenarios (SPEC Part F) | all match | 80/80 steps | any | `make scenarios` | [scenarios.json](results/scenarios.json) |
+| Frozen scenarios (SPEC Part F) | all match | 118/118 steps | any | `make scenarios` | [scenarios.json](results/scenarios.json) |
 | False denies on the legitimate corpus | 0 | 0 of 88,837 actions (synthetic, generator seed 2026; 5,469 on an exact limit) | any | `make legit` | [legit.json](results/legit.json) |
 | Executed without a valid allow receipt | 0 | 0 of 88,837 (local simulated rail, synthetic, generator seed 2026) | any | `make legit` | [legit.json](results/legit.json) |
-| Canary detection, every class | 100%, at least 10,000 a class | 53 classes, 800,000/800,000 verdicts confirmed by proof (some classes take several decisions) | any | `make canaries` | [canary.json](results/canary.json) |
+| Canary detection, every class | 100%, at least 10,000 a class | 70 classes, 1,180,000/1,180,000 verdicts confirmed by proof (some classes take several decisions) | any | `make canaries` | [canary.json](results/canary.json) |
 | Attenuation: no grant chain wider than its parent | 0 violations in at least 100,000 chains | 0 in 100,000 | any | `make attenuation` | [attenuation.json](results/attenuation.json) |
 | Limits hold across 12 regions that never talk to each other (SIMULATED regions) | 0 over a limit in at least 20,000 grant chains, broken checkers caught | 0 over a limit and 0 denied with room left in 20,000; 7/7 broken checkers caught | any | `make region-limits` | [region-limits.json](results/region-limits.json) |
-| Tamper: every one-bit change to a receipt, root or proof detected | 100% of at least 1,000,000 | 2,262,152/2,262,152 | any | `make tamper` | [tamper.json](results/tamper.json) |
-| Signing every minute and every second: one-bit changes detected | 100% of at least 1,000,000 per period | 3,883,248/3,883,248, proofs and statement chains together | any | `make periods` | [periods.json](results/periods.json) |
+| No signed limit is ignored: a limit nobody enforces is refused and named (synthetic grants) | 0 accepted, 0 good grants refused, 0 other payments stopped, in at least 20,000 grant chains; broken checkers caught | 0 accepted, 0 good grants refused and 0 other payments stopped in 20,000; 8/8 broken checkers caught | any | `make silent-limits` | [silent-limits.json](results/silent-limits.json) |
+| Tamper: every one-bit change to a receipt, root or proof detected | 100% of at least 1,000,000 | 3,424,856/3,424,856 | any | `make tamper` | [tamper.json](results/tamper.json) |
+| Signing every minute and every second: one-bit changes detected | 100% of at least 1,000,000 per period | 5,882,776/5,882,776, proofs and statement chains together | any | `make periods` | [periods.json](results/periods.json) |
 | Signing every minute and every second: planted failures caught | every one | 11/11; a full rewrite by the key holder is a known limit | any | `make periods` | [periods.json](results/periods.json) |
-| Cost of signing every hour / minute / second | published, no target | 24 / 1,440 / 86,400 signatures a day; 0.01 / 0.78 / 46.74 MB of statements a day; 11.0 s to check a day of one-second statements (one measured synthetic hour x 24) | Apple M2, 8 cores | `make periods` | [periods.json](results/periods.json) |
+| Cost of signing every hour / minute / second | published, no target | 24 / 1,440 / 86,400 signatures a day; 0.01 / 0.78 / 46.74 MB of statements a day; 9.6 s to check a day of one-second statements (one measured synthetic hour x 24) | Apple M2, 8 cores | `make periods` | [periods.json](results/periods.json) |
 | Settlement watcher: planted thefts, reorganizations and endpoint faults (SIMULATED chain, not Base Sepolia) | every planted case | 24/24 as expected, plus one known limit not caught | any | `make watch` | [watch.json](results/watch.json) |
 | Settlement watcher against random schedules (SIMULATED chain) | 0 missed, 0 false alerts | 0 missed and 0 false alerts in 300 schedules with 614 unauthorized actions and 574 reorganizations | any | `make watch` | [watch.json](results/watch.json) |
 | Witnessed log: forks, rollbacks and split views caught | every planted case | 18/18, plus one known limit not caught, with 3 witness processes on one machine (the protocol, not independence) | any | `make witness` | [witness.json](results/witness.json) |
 | Witnessed log: one-bit changes detected | 100% | 42,992/42,992 | any | `make witness` | [witness.json](results/witness.json) |
-| Cost of one witness co-signature | published, no target | median 3.65 ms, including a full flush of the witness's state | Apple M2, 8 cores | `make witness` | [witness.json](results/witness.json) |
+| Cost of one witness co-signature | published, no target | median 3.42 ms, including a full flush of the witness's state | Apple M2, 8 cores | `make witness` | [witness.json](results/witness.json) |
 | Key custody: signing through a token held by a separate process (SoftHSM: software, not hardware) | every frozen case, broken setups caught | 25/25 as expected; 5/5 broken setups caught | Apple M2, 8 cores | `make custody` | [custody.json](results/custody.json) |
 | Cost of one signature through the signer | published, no target | median 0.329 ms; 4.11 ms with a full journal flush; 0.043 ms for a harness key in process (one caller, synthetic) | Apple M2, 8 cores | `make custody` | [custody.json](results/custody.json) |
 | Review page: reading, approving and revoking (SIMULATED regions, throwaway keys) | every frozen case, broken setups caught | 29/29 as expected; 6/6 broken setups caught | any | `make review` | [review.json](results/review.json) |
-| Revocations from the page, in all 12 regions (simulated delays) | every one within 2 s, 0 allowed afterwards | 20 revocations, slowest 912 ms; 0 of 1,440 later actions allowed | Apple M2, 8 cores | `make review` | [review.json](results/review.json) |
-| Proof size | at most 32 x ceil(log2 n) B a layer | 704 B worst case in the frozen run | any | `make numbers` | [economics.json](results/economics.json) |
+| Revocations from the page, in all 12 regions (simulated delays) | every one within 2 s, 0 allowed afterwards | 20 revocations, slowest 908.5 ms; 0 of 1,440 later actions allowed | Apple M2, 8 cores | `make review` | [review.json](results/review.json) |
+| Proof size | at most 32 x ceil(log2 n) B a layer | 736 B worst case in the frozen run | any | `make numbers` | [economics.json](results/economics.json) |
 | Unit economics match the SPEC table | every row | 6 rows, 2 amended by decision 0001 | any | `make numbers` | [economics.json](results/economics.json) |
-| Revocation visible in all 12 regions | p99 at most 2 s | p99 1,102.5 ms (baseline, simulated delays) | Apple M2, 8 cores | `make revocation` | [revocation.json](results/revocation.json) |
+| Revocation visible in all 12 regions | p99 at most 2 s | p99 1,094.6 ms (baseline, simulated delays) | Apple M2, 8 cores | `make revocation` | [revocation.json](results/revocation.json) |
 | Allows after a revocation's effective time | 0 | 0 across baseline, partition and forged records | any | `make revocation` | [revocation.json](results/revocation.json) |
 | Crash: lost, doubled or over-limit decisions | 0 | 0 lost, 0 doubled, 0 over a limit in 201 kill -9 lives (200, and one to finish the work) | Apple M2, 8 cores | `make crash` | [crash.json](results/crash.json) |
 | Single proof verification | p99 at most 1 ms | p99 1.1682 ms (not met on this run) | Apple M2, 8 cores | `make bench` | [bench.json](results/bench.json) |

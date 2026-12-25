@@ -1,19 +1,19 @@
 {
   "cost": {
     "1": {
-      "chain_verify_s_per_day": 10.995,
-      "sign_s_per_day": 2.72,
-      "sign_us_per_statement": 31.5
+      "chain_verify_s_per_day": 9.606,
+      "sign_s_per_day": 2.756,
+      "sign_us_per_statement": 31.9
     },
     "3600": {
-      "chain_verify_s_per_day": 0.002,
+      "chain_verify_s_per_day": 0.005,
       "sign_s_per_day": 0.001,
-      "sign_us_per_statement": 31.4
+      "sign_us_per_statement": 32.0
     },
     "60": {
-      "chain_verify_s_per_day": 0.159,
-      "sign_s_per_day": 0.046,
-      "sign_us_per_statement": 31.6
+      "chain_verify_s_per_day": 0.162,
+      "sign_s_per_day": 0.047,
+      "sign_us_per_statement": 32.9
     }
   },
   "note": "Frozen-scenario receipts, one hour, synthetic. Per-day figures are the measured hour x 24. Signing time is one Ed25519 signature in software with a harness key, trees not included; an HSM or a remote signer would be slower.",
@@ -22,36 +22,36 @@
     "1": {
       "full_proof_path_bytes_at_50000": 640,
       "longest_wait_for_a_signature_s": 1,
-      "mean_proof_bytes": 2798,
+      "mean_proof_bytes": 2891,
       "period_path_hashes": 0,
       "proof_schema": "anumati.proof/1",
-      "proofs_verified": 80,
+      "proofs_verified": 118,
       "signatures_per_day": 86400,
-      "statement_bytes_per_day": 46742448,
+      "statement_bytes_per_day": 46742472,
       "statement_schema": "anumati.period/0",
       "statements_in_the_frozen_hour": 3600
     },
     "3600": {
       "full_proof_path_bytes_at_50000": 1024,
       "longest_wait_for_a_signature_s": 3600,
-      "mean_proof_bytes": 3535,
+      "mean_proof_bytes": 3628,
       "period_path_hashes": 12,
       "proof_schema": "anumati.proof/0",
-      "proofs_verified": 80,
+      "proofs_verified": 118,
       "signatures_per_day": 24,
-      "statement_bytes_per_day": 11376,
+      "statement_bytes_per_day": 11400,
       "statement_schema": "anumati.hour/0",
       "statements_in_the_frozen_hour": 1
     },
     "60": {
       "full_proof_path_bytes_at_50000": 832,
       "longest_wait_for_a_signature_s": 60,
-      "mean_proof_bytes": 3202,
+      "mean_proof_bytes": 3295,
       "period_path_hashes": 6,
       "proof_schema": "anumati.proof/1",
-      "proofs_verified": 80,
+      "proofs_verified": 118,
       "signatures_per_day": 1440,
-      "statement_bytes_per_day": 780504,
+      "statement_bytes_per_day": 780528,
       "statement_schema": "anumati.period/0",
       "statements_in_the_frozen_hour": 60
     }
@@ -144,20 +144,20 @@
     }
   },
   "problems": [],
-  "receipts": 80,
+  "receipts": 118,
   "schema": "anumati.periods-report/0",
   "tamper": {
     "1": {
-      "chain_mutations": 21616,
+      "chain_mutations": 21624,
       "chain_survived": 0,
-      "mutations": 1790952,
+      "mutations": 2728992,
       "survived": 0,
       "unchanged_parse": 0
     },
     "60": {
-      "chain_mutations": 21648,
+      "chain_mutations": 21656,
       "chain_survived": 0,
-      "mutations": 2049032,
+      "mutations": 3110504,
       "survived": 0,
       "unchanged_parse": 0
     }
