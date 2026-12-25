@@ -1,18 +1,18 @@
 {
   "cost": {
     "1": {
-      "chain_verify_s_per_day": 9.96,
-      "sign_s_per_day": 2.753,
-      "sign_us_per_statement": 31.9
+      "chain_verify_s_per_day": 10.995,
+      "sign_s_per_day": 2.72,
+      "sign_us_per_statement": 31.5
     },
     "3600": {
-      "chain_verify_s_per_day": 0.007,
+      "chain_verify_s_per_day": 0.002,
       "sign_s_per_day": 0.001,
-      "sign_us_per_statement": 45.1
+      "sign_us_per_statement": 31.4
     },
     "60": {
-      "chain_verify_s_per_day": 0.155,
-      "sign_s_per_day": 0.045,
+      "chain_verify_s_per_day": 0.159,
+      "sign_s_per_day": 0.046,
       "sign_us_per_statement": 31.6
     }
   },
