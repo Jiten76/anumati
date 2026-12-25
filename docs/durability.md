@@ -79,6 +79,12 @@ payload is JSON (sorted keys, no spaces) of `{"schema": "anumati.decision-log/0"
 - A bad frame with data after it, a sequence gap, a receipt whose leaf hash does
   not match its body, or a receipt from another region is corruption. The region
   refuses to start. It never skips a record.
+- An allowed receipt that names a grant the region does not hold also stops it,
+  because the grant's one-time number must be marked as used. A grant signed before
+  [decision 0025](decisions/0025-no-silent-limits.md) that is now refused on loading causes
+  this too. The log is then not damaged: keep it, since it holds what was spent. Nothing has
+  been released, so no such log should exist outside a developer's machine, and there is no
+  migration.
 
 ## The crash harness (`src/anumati/crash.py`, `make crash`)
 

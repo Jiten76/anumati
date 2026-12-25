@@ -128,7 +128,7 @@ def good(**change: Any) -> dict[str, Any]:
 
 LIMITS = good()["limits"]
 def CARD(currencies: list[str]) -> dict[str, Any]:
-    return {"rails": ["card"], "scope": {"card": {"venues": ["sim"], "currencies": currencies, "merchant_categories": ["5942"]}}}
+    return {"rails": ["card"], "scope": {"card": {"venues": ["sim"], "currencies": currencies, "merchant_categories": ["5942"], "merchant_countries": ["US"], "payee_allowlist": ["m-1"]}}}
 
 
 CAPS = {"market_caps_minor": {"RAIN": 70}, "instrument_classes": ["event_contract"], "sides": ["buy"], "venues": ["sim"]}

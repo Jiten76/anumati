@@ -58,6 +58,7 @@ class Fleet:
         self.receipts: dict[str, dict[str, Any]] = {}  # action id -> receipt
         self.held: dict[str, list[Any]] = {}  # a region cut off -> what is waiting for it
         self.gone: set[str] = set()
+        self.refused: dict[str, str] = {}  # region -> the last grant it would not take, and why
         self.granted: list[str] = []  # every grant and every revocation sent out, in order
         self.revoked: list[str] = []
         self.stopping = threading.Event()
@@ -92,6 +93,8 @@ class Fleet:
         """What is wrong with the regions as a whole, for the top of every page. Empty when nothing is."""
         if self.clock_is_off():
             return "This desk's clock has stopped matching the laptop's, perhaps because it slept. Every region now denies. Stop the desk and start it again."
+        if self.refused:
+            return f"Some regions would not take a grant they were sent, and will deny every payment under it: {', '.join(sorted(self.refused))}. {next(iter(self.refused.values()))}"
         return f"Not answering: {', '.join(sorted(self.gone))}. A region that has stopped allows nothing." if self.gone else ""
 
     def _listen(self) -> None:
@@ -109,6 +112,8 @@ class Fleet:
                 with self.heard:
                     if msg[0] == "applied":
                         self.applied.setdefault(msg[2], {})[msg[1]] = msg[3]
+                    elif msg[0] == "refused":
+                        self.refused[msg[1]] = msg[2]
                     elif msg[0] == "decided":
                         self.receipts.update({x["action"]["action_id"]: x for x in msg[2]})
                     self.heard.notify_all()

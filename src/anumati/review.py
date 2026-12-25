@@ -32,7 +32,7 @@ from anumati import verify as V
 from anumati.canonical import EncodingError, leaf_hash
 from anumati.custody import MAX_REQUEST, RemoteKey, SignerDown, SignerRefused
 from anumati.grants import GRANT_FIELDS, Grant, Registry, sign_grant, signature_ok
-from anumati.limits import grant_problems
+from anumati.limits import CAPS, KNOWN, OPTIONAL, currencies, grant_problems
 from anumati.receipt import body_of
 from anumati.scope import region_part, shares_sound, widenings
 
@@ -92,6 +92,13 @@ def shape_problems(body: Any) -> list[str]:
     return out
 
 
+def _grants_anything(rail: str, scope: Mapping[str, Any]) -> bool:
+    """False when a list that must name something is empty or missing, so the checker would deny every payment of this kind."""
+    must = [k for k in KNOWN[rail] if k not in (CAPS, "any_merchant_categories", *OPTIONAL.get(rail, ())) and not (rail == "card" and k == "payee_allowlist")]
+    return (all(currencies(rail, scope) if k == "currencies" else scope.get(k) for k in must) and all(scope.get(k, True) for k in OPTIONAL.get(rail, ()))
+            and (rail != "card" or bool(scope.get("payee_allowlist") or set(scope["merchant_categories"]) & set(scope.get("any_merchant_categories", [])))))
+
+
 def _caps(body: Mapping[str, Any], region: str) -> tuple[int, int]:
     """(most in one payment, most in total) that one region would allow: its part of every limit, as the checker works it out (decision 0024)."""
     lim, share = body["limits"], int(body["region_shares_minor"].get(region, 0))
@@ -99,9 +106,11 @@ def _caps(body: Mapping[str, Any], region: str) -> tuple[int, int]:
         return 0, 0
     once = total = 0
     for rail in body["rails"]:
+        if not _grants_anything(rail, body["scope"].get(rail, {})):
+            continue
         scope, one, most = body["scope"][rail], min(int(lim["per_action_cap_minor"]), share), share
         if rail == "order" and scope.get("instrument_classes") == ["event_contract"]:
-            markets = [region_part(c, body, region) for c in scope.get("market_caps_minor", {}).values()]
+            markets = [region_part(c, body, region) for m, c in scope.get("market_caps_minor", {}).items() if m in scope.get("instruments", [m])]
             one, most = min(one, max(markets, default=0)), min(most, sum(markets))
         elif rail == "card":
             # its part of the cap holds at one merchant in one time window; an increase in a later window can still take one authorization up to the cap

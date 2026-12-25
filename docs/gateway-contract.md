@@ -39,9 +39,12 @@ spend), and the gateway presents the one that covers the call. Before revision 7
 held both. Every case kept its action id, decision and reason. A grant that mixes them is
 refused when it is loaded.
 
-**A malformed amount has no verdict.** `check()` raises `ValueError` for an `amount_minor`
-that is negative or not a whole number, as for a malformed `action_id`: nothing is decided
-and there is no receipt. The gateway should block such a call itself.
+**A malformed call has no verdict.** `check()` raises `ValueError`, before anything is decided
+or recorded, when an `amount_minor` is negative or not a whole number, when a required field is
+missing, when a text field holds anything but text, or when the call has a field that receipts do
+not hold for that kind of payment. Catch it, send nothing to the venue, and report it to the caller.
+In a batch, one malformed call refuses the whole batch before any of it is decided, so check each
+call with `anumati.check.refuse_malformed` first if they come from different callers.
 
 **What it cannot pin:** gateway-side blocks before `check()`, timeouts, and latency.
 Those are listed in the file.

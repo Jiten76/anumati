@@ -193,6 +193,8 @@ def refusal(do: Callable[[], Any]) -> str | None:
         return str(e)
     except EncodingError:
         return ""  # stopped, but the person is not told which limit
+    except ValueError as e:
+        return str(e)  # the older test of a grant's fields, behind this one
     return None
 
 
@@ -204,7 +206,7 @@ def sign(body: Body) -> Any:
 
 def invent(r: random.Random, b: Body) -> tuple[str, str, str | None]:
     """Put one limit nobody enforces into ``b``. Returns (place, its name, the kind of payment it is about, or None for all)."""
-    place, value = r.choice(["scope", "scope", "limits", "velocity", "rails"]), copy.deepcopy(r.choice(VALUES))
+    place, value = r.choice(["scope", "scope", "limits", "velocity", "rails", "top"]), copy.deepcopy(r.choice(VALUES))
     if place == "rails":
         name = r.choice(["wire", "check", "Order", "cash", "ach "])
         b["rails"].append(name)
@@ -216,6 +218,9 @@ def invent(r: random.Random, b: Body) -> tuple[str, str, str | None]:
         b["scope"][rail][name] = value
         return place, name, rail
     name = r.choice([*WORDS, f"x{r.getrandbits(24):06x}"])
+    if place == "top":  # beside rails, scope and limits. Not in the frozen list: added after the review
+        b[name] = value
+        return place, name, None
     (b["limits"] if place == "limits" else b["limits"]["velocity"])[name] = value
     return place, name, None
 
@@ -249,6 +254,18 @@ def run_chain(i: int, seed: int) -> Counter[str]:
             w.reg.add(g)
             out["lists_dropped"] += 1
             out["allowed_after_a_list_was_dropped"] += w.ask(g.grant_hash, depth + 1, payment(last, rail)).allowed
+
+    longer = [r_ for r_ in last["rails"] if set(last["scope"][r_].get(LISTS[r_][0], LISTS[r_][1])) != set(LISTS[r_][1])]
+    if longer and depth < 3:  # pass it on with one more name than it holds
+        rail = r.choice(longer)
+        key, all_, field = LISTS[rail]
+        extra = next(x for x in all_ if x not in last["scope"][rail][key])
+        child = copy.deepcopy(last)
+        child["scope"][rail][key] = [*last["scope"][rail][key], extra]
+        (_, g), = w.bodies([*chain, child], f"good-{i}")[-1:]
+        w.reg.add(g)
+        out["lists_lengthened"] += 1
+        out["allowed_after_a_list_was_lengthened"] += w.ask(g.grant_hash, depth + 1, payment(last, rail, **{field: extra})).allowed
 
     bad, hop, inherits = copy.deepcopy(chain), r.randrange(depth), r.random() < 0.5
     place, name, about = invent(r, bad[hop])
@@ -412,8 +429,8 @@ def payment_cases() -> dict[str, bool]:
 # ---------------------------------------------------------------- the run
 
 ZERO = [k for k, v in RUN.items() if v == 0 and k != "grants_generated"]
-ALSO_ZERO = ["accepted_on_loading_with_an_invented_limit", "registry_changed_by_a_refused_grant", "allowed_outside_a_list_or_in_another_currency", "allowed_after_a_list_was_dropped"]
-REACHED = ["good_payments", "forbidden_payments", "lists_dropped", "stopped_kinds", "other_kinds", *(f"place_{p}" for p in ("scope", "limits", "velocity", "rails")), *(f"hops_{n}" for n in (1, 2, 3))]
+ALSO_ZERO = ["accepted_on_loading_with_an_invented_limit", "registry_changed_by_a_refused_grant", "allowed_outside_a_list_or_in_another_currency", "allowed_after_a_list_was_dropped", "allowed_after_a_list_was_lengthened"]
+REACHED = ["good_payments", "forbidden_payments", "lists_dropped", "lists_lengthened", "stopped_kinds", "other_kinds", *(f"place_{p}" for p in ("scope", "limits", "velocity", "rails", "top")), *(f"hops_{n}" for n in (1, 2, 3))]
 
 
 def part(start: int, stop: int, seed: int, weaken: str | None) -> tuple[Counter[str], list[str]]:

@@ -205,11 +205,14 @@ class Pages:
         rows = []
         for rail in b["rails"]:
             unsaid: dict[str, Any] = {"currencies": ["USD"]} if rail in DOLLARS_UNLESS_SAID else {}
-            unsaid |= {k: ["any"] for k in OPTIONAL.get(rail, ())}
             for k, v in (unsaid | dict(b["scope"][rail])).items():
                 name = RULES[k] if len(b["rails"]) == 1 else f"{RULES[k]} (to {RAILS[rail]})"
                 items = [f"{self.show(m)}: {grant_money(b, most_in_total(b, c))}" for m, c in v.items()] if isinstance(v, dict) else [self.show(x) for x in v]
                 rows.append((name, "<br>".join(items) or "none"))
+                anyone = b["scope"][rail].get("any_merchant_categories") if rail == "card" and k == "payee_allowlist" else None
+                if anyone:  # decision 0020: the list and these categories each add permission
+                    rows[-1] = (name, f'{"<br>".join([*items, ""])}<b>and any merchant</b> in {", ".join(self.show(c) for c in anyone)}')
+            rows += [(RULES[k] if len(b["rails"]) == 1 else f"{RULES[k]} (to {RAILS[rail]})", "<b>No list: any is allowed</b>") for k in OPTIONAL.get(rail, ()) if k not in b["scope"][rail]]
         rows += [("From", when(b["not_before_us"])), ("Until", f'{when(b["expires_us"])} ({lasting((b["expires_us"] - b["not_before_us"]) / 1e6)})'),
                  ("Passing it on", "It can give other agents part of this. They share these limits.")]
         return out + "<dl>" + "".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in rows) + "</dl>"
@@ -254,7 +257,7 @@ class Pages:
         return f'<span class="state {state}">{STATES[state]}</span>'
 
     def grants(self) -> str:
-        reg = self.desk.registry.grants
+        reg = dict(self.desk.registry.grants)
         items: list[str] = []
         shown: set[str] = set()
 

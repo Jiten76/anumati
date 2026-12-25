@@ -56,5 +56,20 @@ It failed 22 of the 118 steps, all of them new. In 20 it allowed what must be de
 - The 100,000 generated chains of `make attenuation` now also vary the currency, the payee list and the instrument list, with two more kinds of widening.
 - A child grant that leaves out `currencies` under a euro grant would mean dollars, so it counts as a widening.
 - In a batch, a malformed call is refused before any call in the batch is decided.
+
+**After an independent review (2026-12-25).** A reviewer who had not written the change tried to break it: about 302,000 payments under 4,800 random grant chains, compared with their own rules written from this text, gave no wrong allow. These points were found and fixed:
+
+- What a caller sends is not ignored either. A payment with a field the receipt would not hold, a missing required field, or a value of the wrong type is refused as a malformed call. Before, an unknown field was dropped without a word, and a list sent as `market` stopped the region for everybody.
+- A grant or a call that a region will not take no longer stops the region. It is reported, and the page says so at the top.
+- An invented limit at the top of a grant, beside `rails` and `scope`, is named in the refusal. The generated test now puts limits there too, and also lengthens lists.
+- The advice in a refusal names only rules that kind of payment has.
+- A grant is read again on loading, in case its body was edited after it was made.
+- The page shows 0 where a rule lets nothing through, "No list: any is allowed" where there is no list, and "and any merchant in" beside a card payee list that is not the whole answer.
+
+Known, and not changed:
+
+- A card grant may list payees and also allow any merchant in every category it lists. The payee list then narrows nothing. [Decision 0020](0020-card-authorizations.md) allows that on purpose, so refusing it is a decision for the owner. The page says it.
+- The kind of instrument is the caller's word. An event contract sent as `us_equity` is not held to its market cap, so a caller must take the kind from the venue, as the Kalshi adapter does.
+- A log written under a grant that is now refused cannot be reopened ([durability](../durability.md)).
 - The receipts, their schemas and the reason codes did not change. The gateway contract did: its 17 cases keep their action id, decision and reason, and its grant is split by currency.
-- The export for Yukti writes a missing optional list as `any`, because Yukti compares names and could not otherwise see that a list was dropped.
+- The export for Yukti marks a missing optional list as `=any`, because Yukti compares names and could not otherwise see that a list was dropped.

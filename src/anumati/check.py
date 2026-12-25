@@ -56,7 +56,8 @@ from typing import Any
 from anumati.codes import Decision, Rail, ReasonCode
 from anumati.grants import Grant, Registry, signature_ok
 from anumati.ids import is_action_id
-from anumati.limits import ALL, currencies, whole
+from anumati.limits import ALL, KNOWN, currencies, whole
+from anumati.receipt import action_problems
 from anumati.scope import region_part, shares_sound, widenings
 
 
@@ -226,17 +227,35 @@ def spend_entry(action: Mapping[str, Any], chain: tuple[str, ...], at_us: int) -
                       hold=action.get("original_action_id", action["action_id"]))
 
 
+ENVELOPE = ("by", "grant", "principal_account", "client_ts_us", "policy_version")  # what a call holds beside the receipt's action
+NUMBERS = ("amount_minor", "client_ts_us", "quantity")
+
+
 def refuse_malformed(action: Mapping[str, Any]) -> None:
     """Raise ``ValueError`` for a call that is not a payment at all, so that nothing is decided or recorded.
 
     ``action_id`` must be 64 lowercase hex (owner decision 2026-12-22): any other cannot be sealed
     under receipt schema v1. ``amount_minor`` must be a whole number, zero or more (decision 0025):
-    a negative one would hand back money already spent.
+    a negative one would hand back money already spent. For the same reason nothing the caller
+    sends is ignored: a field the receipt would not hold, a missing one, or a value of the wrong
+    type is refused here, before it can be decided, recorded or stop the region.
     """
     if not is_action_id(action.get("action_id")):
         raise ValueError("action_id must be 64 lowercase hex, derived with anumati.ids.derive_action_id")
     if not whole(action.get("amount_minor")):
         raise ValueError("amount_minor must be a whole number of minor units, not below zero")
+    if not whole(action.get("client_ts_us")):
+        raise ValueError("client_ts_us must be a whole number of microseconds")
+    missing = [f for f in ENVELOPE if f not in action]
+    if missing:
+        raise ValueError(f"the call lacks {', '.join(missing)}")
+    for name, value in action.items():
+        if name not in NUMBERS and value is not None and not isinstance(value, str):
+            raise ValueError(f"{name} must be text")
+    if action.get("rail") in KNOWN:  # any other kind of payment gets its deny
+        problems = action_problems({k: v for k, v in action.items() if k not in ENVELOPE})
+        if problems:
+            raise ValueError("; ".join(problems))
 
 
 def check(action: Mapping[str, Any], now_us: int, state: RegionState, registry: Registry, policy: Policy) -> CheckResult:

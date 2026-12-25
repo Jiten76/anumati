@@ -117,7 +117,7 @@ def _dims(body: dict[str, Any], above: dict[str, Any] | None = None) -> dict[str
     """A grant's set-valued scope in Yukti's envelope dimensions (exact-name matching).
 
     Matching by name cannot see that a missing list means "any" (decision 0025), so it is
-    written out as ``any``: dropping a list then shows as an escalation. With ``above``, the
+    written out as ``=any``, which no listed name can equal: dropping a list then shows as an escalation. With ``above``, the
     grant it was passed on from, a list that ``above`` leaves open is left out: adding one narrows.
     """
     caps: set[str] = {f"rail:{r}" for r in body["rails"]}
@@ -126,7 +126,7 @@ def _dims(body: dict[str, Any], above: dict[str, Any] | None = None) -> dict[str
     for rail, given in body["scope"].items():
         sc = dict(given)
         if sc:
-            caps.update(f"{rail}.{key}:any" for key in OPTIONAL.get(rail, ()) if key not in sc)
+            caps.update(f"{rail}.{key}=any" for key in OPTIONAL.get(rail, ()) if key not in sc)
             if rail in DOLLARS_UNLESS_SAID:
                 sc["currencies"] = currencies(rail, sc)
         held = above["scope"].get(rail) if above else None

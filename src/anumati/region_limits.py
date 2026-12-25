@@ -250,12 +250,12 @@ def run_family(i: int, seed: int) -> Counter[str]:
 
     def action(n: int | str, holder: int, amount: int, what: str, at: int, first: str | None = None) -> dict[str, Any]:
         a: dict[str, Any] = {"action_id": synthetic_action_id(f"rl-{i}-{n}"), "by": plan[holder][1], "grant": chains[holder][-1], "principal_account": "human:h",
-                             "rail": "card" if kind == "card" else "order", "venue": "sim", "amount_minor": amount, "currency": "USD", "quantity": 1,
+                             "rail": "card" if kind == "card" else "order", "venue": "sim", "amount_minor": amount, "currency": "USD",
                              "client_ts_us": at, "policy_version": POLICY.version}
         if kind == "card":
             a |= {"payee": what, "merchant_category": "5942", "merchant_country": "US", "authorization_kind": "increment" if first else "initial"}
             return a | ({"original_action_id": first} if first else {})
-        return a | {"side": "buy", "instrument_class": "event_contract" if kind == "event" else "us_equity"} | ({"market": what} if what else {})
+        return a | {"side": "buy", "quantity": 1, "instrument_class": "event_contract" if kind == "event" else "us_equity"} | ({"market": what} if what else {})
 
     def spent_out() -> bool:
         later = now + 601 * S  # past the longest window, so only what is used up for good still denies

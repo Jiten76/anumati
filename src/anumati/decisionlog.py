@@ -137,7 +137,8 @@ def apply_receipt(receipt: Mapping[str, Any], state: RegionState, reg: Registry)
     for h in chain:
         g = reg.grants.get(h)
         if g is None:
-            raise LogCorrupt(f"allowed receipt {receipt['receipt_id']} names grant {h} the registry does not hold")
+            raise LogCorrupt(f"allowed receipt {receipt['receipt_id']} names grant {h}, which this region does not hold. "
+                             "If loading that grant was refused (GrantRefused), the log itself may be intact: do not discard it, it holds what was spent (docs/durability.md)")
         state.nonce_bindings.setdefault(g.body["nonce"], h)
     state.ledger.append(spend_entry(action, chain, receipt["decided_at"]["t_us"]))
 

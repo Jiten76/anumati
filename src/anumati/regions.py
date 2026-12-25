@@ -64,9 +64,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from anumati.check import Policy, RegionState
+from anumati.check import Policy, RegionState, refuse_malformed
 from anumati.decisionlog import DecisionLog, read_frames
-from anumati.grants import Grant, Registry, harness_private_key, sign_grant
+from anumati.grants import Grant, GrantRefused, Registry, harness_private_key, sign_grant
 from anumati.harness import _receipt_body, load_frozen
 from anumati.ids import synthetic_action_id
 from anumati.receipt import body_of, verify_leaf
@@ -112,8 +112,18 @@ def region_main(region: str, conn: Any, t0_ns: int, grants: list[Grant], keys: d
     reg = Registry()
     for principal, raw in keys.items():
         reg.add_key(principal, Ed25519PublicKey.from_public_bytes(raw))
+    refused: list[str] = []  # grants and calls this region would not take. Each is reported, and none may stop it.
+
+    def load(g: Grant) -> None:
+        try:
+            reg.add(g)
+        except GrantRefused as e:
+            refused.append(f"grant {g.grant_hash}: {e}")
+            if live:
+                conn.send(("refused", region, refused[-1]))
+
     for g in grants:
-        reg.add(g)
+        load(g)
     policy = Policy.from_frozen(policy_doc)
     view = RegionView(pub=Ed25519PublicKey.from_public_bytes(authority) if authority else authority_key().public_key(), weaken_contiguity=weaken == "contiguity", weaken_signature=weaken == "signature")
     state = RegionState(region=region, policy_versions={policy_doc["policy_version"]}, revocation_watermark_us=-1)
@@ -145,9 +155,13 @@ def region_main(region: str, conn: Any, t0_ns: int, grants: list[Grant], keys: d
             elif msg[0] == "grant":
                 for principal, raw in msg[2].items():
                     reg.add_key(principal, Ed25519PublicKey.from_public_bytes(raw))
-                reg.add(msg[1])
+                load(msg[1])
             elif msg[0] == "check":
-                checks.append(msg[1])
+                try:
+                    refuse_malformed(msg[1])
+                    checks.append(msg[1])
+                except ValueError as e:
+                    refused.append(f"call: {e}")
             elif msg[0] == "stop":
                 stop = True
         state.revocation_watermark_us = view.watermark_us
@@ -165,7 +179,7 @@ def region_main(region: str, conn: Any, t0_ns: int, grants: list[Grant], keys: d
             state.revocation_watermark_us = view.watermark_us
         if stop:
             log.close()
-            conn.send(("done", region, {"receipts": receipts, "applied_at": applied_at, "rejected": view.rejected,
+            conn.send(("done", region, {"receipts": receipts, "applied_at": applied_at, "rejected": view.rejected, "refused": refused,
                                          "duplicates": view.duplicates, "next_seq": view.next_seq, "lags_ms": lags_ms, "worst_lags": sorted(lag_at, key=lambda x: -x[1])[:5]}))
             return
 

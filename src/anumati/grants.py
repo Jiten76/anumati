@@ -146,6 +146,7 @@ class Registry:
 
     def add(self, grant: Grant) -> str:
         """Load a grant, whoever signed it. One that would not be signed here is refused (``GrantRefused``) and changes nothing."""
+        grant = Grant(grant.body, grant.signature)  # read again: the caller may have edited the body since
         refuse_unread(grant.problems)
         h = grant.grant_hash
         self.grants[h] = grant

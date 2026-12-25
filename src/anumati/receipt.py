@@ -161,6 +161,11 @@ def validate_body(body: Any) -> list[str]:
     return problems
 
 
+def action_problems(action: dict[str, Any]) -> list[str]:
+    """Why a receipt could not hold this action, for ``check()`` to ask before it decides."""
+    return _validate_card(action) if action.get("rail") == Rail.CARD else _validate_action(action)
+
+
 def _validate_action(action: Any) -> list[str]:
     if not isinstance(action, dict):
         return ["action is not an object"]
