@@ -32,15 +32,16 @@ NOW = iso_to_us("2026-12-24T18:00:00.000Z")
 S = 1_000_000
 SLO = POLICY.revocation_slo_us
 SCOPE: dict[str, Any] = {
-    "order": {"instrument_classes": ["us_equity", "event_contract"], "sides": ["buy", "sell"], "venues": ["sim", "sim2"], "market_caps_minor": {"RAIN": 300, "SNOW": 300}},
-    "wallet_spend": {"venues": ["x402-sim"], "assets": ["USDC", "EURC"], "payee_allowlist": ["0xshop", "0xdata"]},
+    "order": {"instrument_classes": ["us_equity", "event_contract"], "sides": ["buy", "sell"], "venues": ["sim", "sim2"], "market_caps_minor": {"RAIN": 300, "SNOW": 300}, "currencies": ["USD"]},
     "ach": {"venues": ["bank"], "directions": ["credit", "debit"], "counterparty_classes": ["own_linked_account", "third_party"]},
 }
+WALLET: dict[str, Any] = {"wallet_spend": {"venues": ["x402-sim"], "assets": ["USDC"], "payee_allowlist": ["0xshop", "0xdata"]}}  # apart: another currency, another grant
+CARD: dict[str, Any] = {"venues": ["sim"], "currencies": ["USD"], "merchant_categories": ["5942"], "merchant_countries": ["US"], "payee_allowlist": ["shop"]}
 Body = dict[str, Any]
 
 
-def human_grant() -> Body:
-    return {"rails": ["order", "wallet_spend", "ach"], "scope": copy.deepcopy(SCOPE),
+def human_grant(scope: Body = SCOPE) -> Body:
+    return {"rails": list(scope), "scope": copy.deepcopy(scope),
             "limits": {"notional_cap_minor": 1000, "per_action_cap_minor": 500, "velocity": {"max_actions": 50, "per_seconds": 60}},
             "region_shares_minor": {"r01": 600, "r02": 400}, "not_before_us": NOW - 100 * S, "expires_us": NOW + 100 * S}
 
@@ -52,8 +53,8 @@ class World:
         self.reg, self.state, self.hash = Registry(), RegionState("r01", {POLICY.version}, NOW), dict[str, str]()
         self.n = 0
 
-    def grant(self, name: str, grantor: str, grantee: str, parent: str | None = None, edit: Callable[[Body], Any] | None = None) -> None:
-        b = human_grant()
+    def grant(self, name: str, grantor: str, grantee: str, parent: str | None = None, edit: Callable[[Body], Any] | None = None, scope: Body = SCOPE) -> None:
+        b = human_grant(scope)
         if edit:
             edit(b)
         key = harness_private_key(grantor)
@@ -95,12 +96,20 @@ def _set(*path: str, to: Any) -> Callable[[Body], None]:
 
 
 def _lists() -> dict[str, Callable[[Body], None]]:
-    return {f"scope.{rail}.{k}": _set("scope", rail, k, to=lambda v: [*v, "more"]) for rail, sc in SCOPE.items() for k, v in sc.items() if isinstance(v, list)}
+    """One more name in each list. A currency is replaced instead: two under one limit are refused at signing (decision 0025)."""
+    one_more = lambda v: [*v, "more"]  # noqa: E731
+    return {f"scope.{rail}.{k}": _set("scope", rail, k, to=["EURC"] if k == "assets" else one_more) for rail, sc in (SCOPE | WALLET).items() for k, v in sc.items()
+            if isinstance(v, list) and k != "currencies"}
+
+
+def _base(field: str) -> Body:
+    return WALLET if ".wallet_spend." in field else SCOPE
 
 
 # Each field a grant has, and an edit that makes it larger than the parent's.
-WIDER: dict[str, Callable[[Body], None]] = {
-    "rails": _set("rails", to=lambda v: [*v, "card"]),
+WIDER: dict[str, Callable[[Body], Any]] = {
+    "rails": lambda b: (b["rails"].append("card"), b["scope"].update(card=CARD)),
+    "currencies": lambda b: [b["scope"][r].update(currencies=["EUR"]) for r in ("order", "ach")],
     **_lists(),
     "market cap raised": _set("scope", "order", "market_caps_minor", "RAIN", to=301),
     "market added": _set("scope", "order", "market_caps_minor", "HAIL", to=1),
@@ -117,9 +126,9 @@ WIDER: dict[str, Callable[[Body], None]] = {
 
 def _widened_by(field: str, grantor: str, grantee: str) -> CheckResult:
     w = World()
-    w.grant("top", "human:h", grantor)
-    w.grant("next", grantor, grantee, "top", WIDER[field])
-    return w.ask("next", grantee)
+    w.grant("top", "human:h", grantor, scope=_base(field))
+    w.grant("next", grantor, grantee, "top", WIDER[field], scope=_base(field))
+    return w.ask("next", grantee, **(pay("0xshop") if _base(field) is WALLET else {}))
 
 
 @pytest.mark.parametrize("field", WIDER)
@@ -136,8 +145,9 @@ def test_the_widening_cases_cover_every_field_of_a_grant() -> None:
     """So that a field added to grants later cannot go untested."""
     from anumati.grants import GRANT_FIELDS
     base, touched = human_grant(), set()
-    for edit in WIDER.values():
-        b = human_grant()
+    for field, edit in WIDER.items():
+        base = human_grant(_base(field))
+        b = human_grant(_base(field))
         edit(b)
         touched |= {f for f in base if b[f] != base[f]}
     assert touched == set(base) == set(GRANT_FIELDS) - {"grantor", "grantee", "parent", "nonce"}
@@ -172,11 +182,11 @@ def test_revoke_cascades() -> None:
 def test_spend_to_unlisted_payee_denies() -> None:
     """A5."""
     w = World()
-    w.grant("top", "human:h", "agent:a")
+    w.grant("top", "human:h", "agent:a", scope=WALLET)
     assert w.ask("top", "agent:a", **pay("0xshop")).allowed
     for payee in ("0xthief", "0xSHOP", "0xshop ", "", None):
         assert w.ask("top", "agent:a", **pay(payee)).reason is ReasonCode.PAYEE_NOT_ALLOWED, payee  # type: ignore[arg-type]
-    w.grant("nolist", "human:h", "agent:a", edit=lambda b: b["scope"]["wallet_spend"].pop("payee_allowlist"))
+    w.grant("nolist", "human:h", "agent:a", edit=lambda b: b["scope"]["wallet_spend"].pop("payee_allowlist"), scope=WALLET)
     assert w.ask("nolist", "agent:a", **pay("0xshop")).reason is ReasonCode.PAYEE_NOT_ALLOWED
 
 
@@ -185,9 +195,9 @@ def test_subagent_cannot_add_payee(middle: str) -> None:
     """A5. No hop below the human can add a payee: not for itself, and not for an agent further down."""
     more = _set("scope", "wallet_spend", "payee_allowlist", to=["0xshop", "0xthief"])
     w = World()
-    w.grant("top", "human:h", middle)
-    w.grant("mid", middle, "agent:b", "top", more)
-    w.grant("low", "agent:b", "agent:c", "mid", more)
+    w.grant("top", "human:h", middle, scope=WALLET)
+    w.grant("mid", middle, "agent:b", "top", more, scope=WALLET)
+    w.grant("low", "agent:b", "agent:c", "mid", more, scope=WALLET)
     for name, by in (("mid", "agent:b"), ("low", "agent:c")):
         for payee in ("0xthief", "0xshop"):
             assert w.ask(name, by, **pay(payee)).reason is ReasonCode.SCOPE_WIDENED, (name, payee)

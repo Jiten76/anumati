@@ -67,6 +67,7 @@ _VENUE_KEYS = {"venue", "venues"}
 _PAYEE_KEYS = {"payee", "payee_allowlist"}
 _REGION_KEYED = {"region_shares_minor"}
 _MARKET_KEYED = {"market_caps_minor"}
+_MARKET_KEYS = {"market", "instruments"}
 
 
 def canary_classes(scenarios: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
@@ -132,7 +133,7 @@ class _Renamer:
             return self.token("venue", v, "venue-", 32)
         if key in _PAYEE_KEYS:
             return self.token("payee", v, "0x", 160)
-        if key == "market":
+        if key in _MARKET_KEYS:
             return self.token("market", v, "MKT-", 32)
         if key == "region":
             return self.region(v)

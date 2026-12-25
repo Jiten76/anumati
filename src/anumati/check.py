@@ -15,14 +15,17 @@ The order goes from "is this request even well formed for this region" to
  5. chain_broken              an ancestor grant is unknown (or the walk loops)
  6. bad_signature             any hop's signature fails under its grantor's key
  7. non_human_root            the chain does not start with a human
- 8. scope_widened             any hop holds more than its parent (PRA.PM.CN02)
+ 8. scope_not_granted         any hop has a limit nobody enforces, or that cannot be read, about this kind of
+                              payment or the whole grant. A backstop: signing and loading refuse
+                              such a grant (decision 0025)
+    scope_widened             any hop holds more than its parent (PRA.PM.CN02)
  9. chain_broken              a hop was granted by someone other than its parent's grantee
 10. wrong_principal           the actor is not the leaf grantee, or the account is not the root human's
 11. replayed                  a hop's single-use nonce is already bound to a different grant
 12. not_yet_valid / expired   any hop outside its validity window
 13. stale_revocation_view /   decision 0002: the region cannot rule out an in-effect revocation,
     revoked                   or knows one is in effect for some hop
-14. scope_not_granted         rail, venue, instrument, side, asset or ACH direction not granted;
+14. scope_not_granted         rail, venue, instrument, side, currency, asset or ACH direction not granted;
                               or an event-contract order names no market, or a market some hop
                               does not cap (A6, decision 0005); or a card increase names no
                               allowed first authorization at that merchant
@@ -53,6 +56,7 @@ from typing import Any
 from anumati.codes import Decision, Rail, ReasonCode
 from anumati.grants import Grant, Registry, signature_ok
 from anumati.ids import is_action_id
+from anumati.limits import ALL, currencies, whole
 from anumati.scope import region_part, shares_sound, widenings
 
 
@@ -183,6 +187,11 @@ def _card_scope(action: Mapping[str, Any], scope: Mapping[str, Any], chain: list
     return None
 
 
+def unread_limit(chain: list[Grant], rail: Any) -> str | None:
+    """Decision 0025: a limit at any hop that nobody enforces, about this kind of payment or the whole grant, or None."""
+    return next((f"in the grant to {g.grantee}: {p.text}" for g in chain for p in g.problems if p.about in (ALL, rail)), None)
+
+
 def over_region_part(g: Grant, action: Mapping[str, Any], now_us: int, region: str, spend: SpendIndex) -> str | None:
     """Decision 0024: what this action would take beyond the region's part of one hop's limits, or None."""
     body, h, rail, amount = g.body, g.grant_hash, action["rail"], action["amount_minor"]
@@ -217,15 +226,25 @@ def spend_entry(action: Mapping[str, Any], chain: tuple[str, ...], at_us: int) -
                       hold=action.get("original_action_id", action["action_id"]))
 
 
-def check(action: Mapping[str, Any], now_us: int, state: RegionState, registry: Registry, policy: Policy) -> CheckResult:
-    """Decide one action. Pure: reads ``state`` and ``registry``, changes neither.
+def refuse_malformed(action: Mapping[str, Any]) -> None:
+    """Raise ``ValueError`` for a call that is not a payment at all, so that nothing is decided or recorded.
 
-    Raises ``ValueError`` before deciding if ``action_id`` is not 64 lowercase hex
-    (owner decision 2026-12-22): such an action cannot be sealed under receipt schema
-    v1, so it is refused at the boundary like any malformed call, never decided.
+    ``action_id`` must be 64 lowercase hex (owner decision 2026-12-22): any other cannot be sealed
+    under receipt schema v1. ``amount_minor`` must be a whole number, zero or more (decision 0025):
+    a negative one would hand back money already spent.
     """
     if not is_action_id(action.get("action_id")):
         raise ValueError("action_id must be 64 lowercase hex, derived with anumati.ids.derive_action_id")
+    if not whole(action.get("amount_minor")):
+        raise ValueError("amount_minor must be a whole number of minor units, not below zero")
+
+
+def check(action: Mapping[str, Any], now_us: int, state: RegionState, registry: Registry, policy: Policy) -> CheckResult:
+    """Decide one action. Pure: reads ``state`` and ``registry``, changes neither.
+
+    Raises ``ValueError`` before deciding if the call is malformed (:func:`refuse_malformed`).
+    """
+    refuse_malformed(action)
     if action["policy_version"] not in state.policy_versions or action["policy_version"] != policy.version:
         return _deny(ReasonCode.POLICY_VERSION_MISMATCH, [], f"policy {action['policy_version']!r} not held")
 
@@ -249,6 +268,11 @@ def check(action: Mapping[str, Any], now_us: int, state: RegionState, registry: 
     root = chain[0]
     if not root.grantor.startswith(policy.human_prefix):
         return _deny(ReasonCode.NON_HUMAN_ROOT, chain, f"root grantor is {root.grantor}")
+
+    rail = action["rail"]
+    unread = unread_limit(chain, rail)
+    if unread is not None:
+        return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, unread)
 
     for parent, child in pairwise(chain):
         wide = widenings(child.body, parent.body)
@@ -285,7 +309,6 @@ def check(action: Mapping[str, Any], now_us: int, state: RegionState, registry: 
             return _deny(ReasonCode.REVOKED, chain, f"grant to {g.grantee} revoked")
 
     leaf_g = chain[-1]
-    rail = action["rail"]
     if rail not in leaf_g.body["rails"]:
         return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, f"rail {rail} not granted")
     scope: Mapping[str, Any] = leaf_g.body["scope"].get(rail, {})
@@ -296,6 +319,10 @@ def check(action: Mapping[str, Any], now_us: int, state: RegionState, registry: 
             return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, "instrument class not granted")
         if action.get("side") not in scope.get("sides", []):
             return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, "side not granted")
+        if "instruments" in scope and action.get("market") not in scope["instruments"]:
+            return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, f"instrument {action.get('market')} not granted")
+        if action.get("currency") not in currencies(rail, scope):
+            return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, f"currency {action.get('currency')} not granted")
         if action.get("instrument_class") == "event_contract":
             # A6 and decision 0005: every event-contract order names a market, and
             # every hop must cap that market; the caps list is the set of markets
@@ -307,19 +334,25 @@ def check(action: Mapping[str, Any], now_us: int, state: RegionState, registry: 
                 if market not in g.body["scope"].get(rail, {}).get("market_caps_minor", {}):
                     return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, f"market {market} not capped by the grant to {g.grantee}")
     elif rail == Rail.WALLET_SPEND:
-        if action["currency"] not in scope.get("assets", []):
+        if action.get("currency") not in currencies(rail, scope):
             return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, "asset not granted")
         if action.get("payee") not in scope.get("payee_allowlist", []):
             return _deny(ReasonCode.PAYEE_NOT_ALLOWED, chain, "payee not on the human-signed allowlist")
     elif rail == Rail.ACH:
         if action.get("direction") not in scope.get("directions", []):
             return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, "ACH direction not granted")
+        if action.get("currency") not in currencies(rail, scope):
+            return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, f"currency {action.get('currency')} not granted")
         if action.get("payee_class") not in scope.get("counterparty_classes", []):
             return _deny(ReasonCode.PAYEE_NOT_ALLOWED, chain, "counterparty class not granted")
+        if "payee_allowlist" in scope and action.get("payee") not in scope["payee_allowlist"]:
+            return _deny(ReasonCode.PAYEE_NOT_ALLOWED, chain, "payee not on the human-signed list")
     elif rail == Rail.CARD:
         denied = _card_scope(action, scope, chain, state)
         if denied is not None:
             return denied
+    else:
+        return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, f"rail {rail} is not one the checker knows")
 
     amount = action["amount_minor"]
     if any(amount > g.body["limits"]["per_action_cap_minor"] for g in chain):

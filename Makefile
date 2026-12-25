@@ -1,7 +1,7 @@
 # Anumati. Standard library plus pytest; no network needed.
 PY ?= python3
 
-.PHONY: region-limits review review-page custody cards crypto withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
+.PHONY: silent-limits region-limits review review-page custody cards crypto withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
 
 test:
 	@echo "== $@"
@@ -238,7 +238,16 @@ region-limits:
 # the attenuation properties, the twelve-region revocation harness, the crash
 # harness, the gateway contract, the legitimate corpus, the number gate, the tests;
 # from M2 and M3, each adapter offline and every committed live recording replayed.
-verify: freeze-check scenarios evidence tamper periods witness canaries attenuation region-limits revocation crash contract legit kalshi alpaca x402 increase options withdraw crypto cards watch review numbers test
+# Decision 0025: a signed limit is enforced or refused, never ignored. 20,000 generated
+# grant chains, each with one limit nobody has heard of: signing and loading must name
+# it, and past both it must stop the payments it is about and no others. Then the written
+# cases and eight checkers that are broken on purpose. Report: build/silent-limits/report.json
+silent-limits:
+	@echo "== $@"
+	@mkdir -p build/silent-limits
+	@PYTHONPATH=src $(PY) -m anumati.silent_limits > build/silent-limits/run.log; s=$$?; cat build/silent-limits/run.log; exit $$s
+
+verify: freeze-check scenarios evidence tamper periods witness canaries attenuation region-limits silent-limits revocation crash contract legit kalshi alpaca x402 increase options withdraw crypto cards watch review numbers test
 
 # SPEC Part G, G12: lint and strict types (needs the dev extras: pip install -c constraints.txt -e '.[dev]').
 # CI runs this on every push; not part of verify, so a clean clone without the dev

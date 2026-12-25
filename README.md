@@ -136,6 +136,7 @@ make verify
 | Card authorizations (M13) | [docs/cards.md](docs/cards.md), [docs/environments.md](docs/environments.md), [schema/receipt-v2.json](schema/receipt-v2.json), decisions [0018](docs/decisions/0018-card-receipt-format.md), [0019](docs/decisions/0019-card-issuing-sandbox.md) and [0020](docs/decisions/0020-card-authorizations.md) |
 | Key custody (M14) | [docs/custody.md](docs/custody.md), [decision 0021](docs/decisions/0021-key-custody.md) |
 | Limits across regions | [decision 0024](docs/decisions/0024-limits-across-regions.md), [expectations/region-limits.json](expectations/region-limits.json) |
+| No signed limit is ignored | [decision 0025](docs/decisions/0025-no-silent-limits.md), [expectations/no-silent-limits.json](expectations/no-silent-limits.json) |
 | Review page (M15) | [docs/review.md](docs/review.md), [decision 0022](docs/decisions/0022-review-page.md) |
 | Settlement watcher (M10) | [docs/watch.md](docs/watch.md), [decision 0014](docs/decisions/0014-settlement-watcher.md) |
 | Options on Alpaca paper (M9) | [docs/options.md](docs/options.md), [docs/environments.md](docs/environments.md), [decision 0013](docs/decisions/0013-options-mapping.md) |

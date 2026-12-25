@@ -14,6 +14,10 @@ Field rules:
   (A6, decision 0005). A child may cap only markets its parent caps, at or
   below the parent's value. Dropping a market narrows; capping a market the
   parent does not cap widens.
+* ``instruments`` (orders) and ``payee_allowlist`` (ACH), decision 0025: optional.
+  Without one, any is allowed. So a child may add or shorten one, not drop it.
+* ``currencies`` (orders and ACH): US dollars when it is missing, so a child of a
+  euro grant that leaves it out has widened.
 * Money limits (notional cap, per-action cap): at or below the parent's.
 * Velocity: ``max_actions`` at or below, ``per_seconds`` at or above (the same
   count over a longer window is stricter).
@@ -26,20 +30,34 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from anumati.limits import DOLLARS_UNLESS_SAID, KNOWN, OPTIONAL, currencies, readable
+
 CAP_FIELDS = ("market_caps_minor",)
 
 
 def widenings(child: Mapping[str, Any], parent: Mapping[str, Any]) -> list[str]:
-    """Every field where ``child`` holds more than ``parent``. Empty means it narrows."""
+    """Every field where ``child`` holds more than ``parent``. Empty means it narrows.
+
+    A kind of payment or a rule that nobody enforces, or a value that cannot be read,
+    is not compared here: ``limits.grant_problems`` finds it, and ``check()`` denies
+    that kind of payment on it, at every hop.
+    """
     out: list[str] = []
-    if not set(child["rails"]) <= set(parent["rails"]):
+    if not {r for r in child["rails"] if r in KNOWN} <= set(parent["rails"]):
         out.append("rails")
 
     for rail in child["rails"]:
         c_scope: Mapping[str, Any] = child["scope"].get(rail, {})
         p_scope: Mapping[str, Any] = parent["scope"].get(rail, {})
+        if rail not in KNOWN or not all(isinstance(s, Mapping) and all(k in KNOWN[rail] and readable(k, v) for k, v in s.items()) for s in (c_scope, p_scope)):
+            continue
+        optional = OPTIONAL.get(rail, ())
+        out += [f"scope.{rail}.{key}" for key in optional if key in p_scope and c_scope and key not in c_scope]
+        if rail in DOLLARS_UNLESS_SAID:
+            c_scope = {**c_scope, "currencies": currencies(rail, c_scope)}
+            p_scope = {**p_scope, "currencies": currencies(rail, p_scope)}
         for key, c_val in c_scope.items():
-            if key in CAP_FIELDS:
+            if key in CAP_FIELDS or (key in optional and p_scope and key not in p_scope):
                 continue
             p_val = p_scope.get(key, [])
             if not set(c_val) <= set(p_val):

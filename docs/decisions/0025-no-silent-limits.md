@@ -1,6 +1,6 @@
 # 0025: A signed limit is enforced or refused, never ignored
 
-Status: **DECIDED 2026-12-25.** Confirmed by the owner, including the split of the gateway contract's grant. The owner had rejected the first wording of rule 1 as a blocker; rule 1 below is the replacement. The expected results are frozen in `frozen/scenarios.json` revision 7 and `expectations/no-silent-limits.json`, and wait for the owner's signed tag. The checker is not changed yet.
+Status: **DECIDED 2026-12-25.** Confirmed by the owner, including the split of the gateway contract's grant. The owner had rejected the first wording of rule 1 as a blocker; rule 1 below is the replacement. The expected results are frozen in `frozen/scenarios.json` revision 7 and `expectations/no-silent-limits.json`, sealed by the signed tag `freeze-instruments-2026-12-25-r7` on `c2638b2`.
 
 ## What is wrong
 
@@ -37,9 +37,9 @@ These are pass conditions, frozen before the code:
 
 Rule 2 conflicts with the gateway contract: its single grant covers USDC and dollars under one limit. Keeping units apart means splitting that grant in two, which changes the contract file and its hash, so the gateway must re-pin. The receipt formats do not change. The alternative, leaving mixed grants valid, would keep the hole; the owner chose the split.
 
-## What today's checker does with the frozen steps
+## What the checker did with the frozen steps before the change
 
-It fails 22 of the 118 steps, all of them new. In 20 it allows what must be denied. In the other two (P11) it denies what should be allowed: an agent that adds a stricter list than the grant above it is told it widened. All 80 steps of revision 6 match. A throwaway patched copy, kept outside this repository, matched all 118, so the expected results do not contradict each other.
+It failed 22 of the 118 steps, all of them new. In 20 it allowed what must be denied. In the other two (P11) it denied what should be allowed: an agent that added a stricter list than the grant above it was told it widened. All 80 steps of revision 6 matched. A throwaway patched copy, kept outside this repository, matched all 118, so the expected results do not contradict each other.
 
 ## Details fixed with the expected results
 
@@ -49,6 +49,12 @@ It fails 22 of the 118 steps, all of them new. In 20 it allows what must be deni
 - A grant that also names an unknown kind of payment is refused at signing; if one gets in another way, the kinds that are understood carry on (P13).
 - Market caps in a grant that does not cover event contracts are refused at signing, because nothing enforces them there.
 
-## Until this is built
+## As built
 
-No publishing and no live runs.
+- `src/anumati/limits.py` is the one test. Signing (`sign_grant`), loading (`Registry.add`), the approval page and `check()` all use it, so they cannot disagree.
+- `make silent-limits`, part of `make verify`, generates 20,000 grant chains, puts an invented limit into each, and runs the written cases and the eight broken checkers. What should happen is worked out from where the limit was put, not by asking `limits.py`.
+- The 100,000 generated chains of `make attenuation` now also vary the currency, the payee list and the instrument list, with two more kinds of widening.
+- A child grant that leaves out `currencies` under a euro grant would mean dollars, so it counts as a widening.
+- In a batch, a malformed call is refused before any call in the batch is decided.
+- The receipts, their schemas and the reason codes did not change. The gateway contract did: its 17 cases keep their action id, decision and reason, and its grant is split by currency.
+- The export for Yukti writes a missing optional list as `any`, because Yukti compares names and could not otherwise see that a list was dropped.

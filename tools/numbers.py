@@ -63,6 +63,7 @@ SOURCES: dict[str, tuple[str, str]] = {
     "canary": ("build/canary/report.json", "make canaries"),
     "attenuation": ("build/attenuation/report.json", "make attenuation"),
     "region-limits": ("build/region-limits/report.json", "make region-limits"),
+    "silent-limits": ("build/silent-limits/report.json", "make silent-limits"),
     "tamper": ("build/tamper/report.json", "make tamper"),
     "periods": ("build/periods/report.json", "make periods"),
     "witness": ("build/witness/report.json", "make witness"),
@@ -84,7 +85,7 @@ SOURCES: dict[str, tuple[str, str]] = {
     "bench-decision": ("build/bench/report-decision.json", "make bench BENCH_ARGS=\"--only latency\""),
     "bench-commit": ("build/bench/report-commit.json", "make bench BENCH_ARGS=\"--only commit\""),
 }
-IN_VERIFY = ("scenarios", "legit", "canary", "attenuation", "region-limits", "tamper", "periods", "witness", "watch", "revocation", "crash", "kalshi", "alpaca", "x402", "increase", "options", "withdraw", "crypto", "cards", "review")
+IN_VERIFY = ("scenarios", "legit", "canary", "attenuation", "region-limits", "silent-limits", "tamper", "periods", "witness", "watch", "revocation", "crash", "kalshi", "alpaca", "x402", "increase", "options", "withdraw", "crypto", "cards", "review")
 
 # Deterministic fields: a fresh run must reproduce them exactly.
 EXACT: dict[str, tuple[str, ...]] = {
@@ -94,6 +95,7 @@ EXACT: dict[str, tuple[str, ...]] = {
     "canary": ("attempts_per_class", "healthy", "hour_statement"),
     "attenuation": ("chains", "violations", "stats"),
     "region-limits": ("families", "measures", "stats", "cards", "broken", "pass"),
+    "silent-limits": ("grants_generated", "measures", "stats", "cases", "broken", "pass"),
     "tamper": ("mutations", "survived", "proofs", "bytes"),
     "periods": ("receipts", "periods", "planted", "tamper", "pass"),
     "witness": ("witnesses", "needed", "logs", "planted", "consistency", "tamper", "pass"),
@@ -272,6 +274,7 @@ def render(results: Path) -> str:
     wit = r["witness"]
     wcases = [p for p in wit["planted"].values() if not p["by"].startswith("nobody")]
     wat, cus, rlm = r["watch"], r["custody"], r["region-limits"]
+    slm = r["silent-limits"]
     spd = cus["speed"]
     rvw = r["review"]
     rtm = rvw["timing"]
@@ -287,6 +290,10 @@ def render(results: Path) -> str:
         ("Limits hold across 12 regions that never talk to each other (SIMULATED regions)", "0 over a limit in at least 20,000 grant chains, broken checkers caught",
          f"{sum(v for k, v in rlm['measures'].items() if k.startswith(('over_', 'allowed_')))} over a limit and {rlm['measures']['denied_though_every_part_had_room']} denied with room left in {fmt(rlm['families'])}; "
          f"{sum(b['caught'] for b in rlm['broken'])}/{len(rlm['broken'])} broken checkers caught", "any", "`make region-limits`", link["region-limits"]),
+        ("No signed limit is ignored: a limit nobody enforces is refused and named (synthetic grants)", "0 accepted, 0 good grants refused, 0 other payments stopped, in at least 20,000 grant chains; broken checkers caught",
+         f"{slm['measures']['accepted_at_signing_with_an_invented_limit']} accepted, {slm['measures']['good_grants_refused_at_signing']} good grants refused and "
+         f"{slm['measures']['denied_past_signing_for_a_kind_it_is_not_about']} other payments stopped in {fmt(slm['grants_generated'])}; {sum(b['caught'] for b in slm['broken'])}/{len(slm['broken'])} broken checkers caught",
+         "any", "`make silent-limits`", link["silent-limits"]),
         ("Tamper: every one-bit change to a receipt, root or proof detected", "100% of at least 1,000,000", f"{fmt(tam['mutations'] - tam['survived'])}/{fmt(tam['mutations'])}", "any", "`make tamper`", link["tamper"]),
         ("Signing every minute and every second: one-bit changes detected", "100% of at least 1,000,000 per period", f"{fmt(pmut - psurv)}/{fmt(pmut)}, proofs and statement chains together", "any", "`make periods`", link["periods"]),
         ("Signing every minute and every second: planted failures caught", "every one", f"{sum(p['as_expected'] for p in pcases)}/{len(pcases)}; a full rewrite by the key holder is a known limit", "any", "`make periods`", link["periods"]),

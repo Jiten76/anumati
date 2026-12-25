@@ -20,7 +20,7 @@ from __future__ import annotations
 import copy
 import functools
 import hashlib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -28,6 +28,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 from anumati.canonical import canonical_bytes, leaf_hash
+from anumati.limits import Problem, grant_problems
 
 SIGNING_CONTEXT = b"anumati.grant/0\x00"
 HARNESS_KEY_SEED = b"anumati-harness-keys-v1"
@@ -44,6 +45,22 @@ GRANT_FIELDS = (
     "expires_us",
     "nonce",
 )
+
+
+class GrantRefused(ValueError):
+    """Decision 0025: a grant that says something nobody will enforce is not signed and not loaded. The message names it."""
+
+    def __init__(self, problems: list[Problem]) -> None:
+        super().__init__(" ".join(p.text for p in problems))
+        self.problems = problems
+
+    def __reduce__(self) -> tuple[Any, ...]:  # so that it can cross from a worker process
+        return GrantRefused, (self.problems,)
+
+
+def refuse_unread(problems: Sequence[Problem]) -> None:
+    if problems:
+        raise GrantRefused(list(problems))
 
 
 @functools.lru_cache(maxsize=8192)
@@ -67,10 +84,16 @@ class Grant:
         # check() re-hash the grant per ledger entry (found by the revocation harness).
         object.__setattr__(self, "body", copy.deepcopy(dict(self.body)))
         object.__setattr__(self, "_hash", leaf_hash(self.body))
+        object.__setattr__(self, "_problems", tuple(grant_problems(self.body)))
 
     @property
     def grant_hash(self) -> str:
         return self._hash  # type: ignore[attr-defined, no-any-return]
+
+    @property
+    def problems(self) -> tuple[Problem, ...]:
+        """What it says that nobody will enforce, or that cannot be read. Read once, like the hash."""
+        return self._problems  # type: ignore[attr-defined, no-any-return]
 
     @property
     def grantor(self) -> str:
@@ -95,6 +118,8 @@ def _message(body: Mapping[str, Any]) -> bytes:
 
 
 def sign_grant(body: Mapping[str, Any], key: Ed25519PrivateKey) -> Grant:
+    """Sign a grant whose every limit will be enforced. Any other raises ``GrantRefused`` before the key is used."""
+    refuse_unread(grant_problems(body))
     return Grant(body=dict(body), signature=key.sign(_message(body)))
 
 
@@ -120,6 +145,8 @@ class Registry:
         self.keys[principal] = key
 
     def add(self, grant: Grant) -> str:
+        """Load a grant, whoever signed it. One that would not be signed here is refused (``GrantRefused``) and changes nothing."""
+        refuse_unread(grant.problems)
         h = grant.grant_hash
         self.grants[h] = grant
         return h

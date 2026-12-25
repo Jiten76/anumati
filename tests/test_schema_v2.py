@@ -61,7 +61,10 @@ CARD_BODY: dict[str, Any] = {
 def test_v1_is_exactly_what_it_was() -> None:
     want = EXP["unchanged"]
     assert hashlib.sha256((ROOT / "schema" / "receipt-v1.json").read_bytes()).hexdigest() == want["receipt_v1_sha256"]
-    assert hashlib.sha256((ROOT / "contract" / "gateway-contract.json").read_bytes()).hexdigest() == want["gateway_contract_sha256"]
+    # The gateway contract moved once since, on purpose: decision 0025 split its grant by currency and changed no verdict. Its own pin is the .sha256 file.
+    now = hashlib.sha256((ROOT / "contract" / "gateway-contract.json").read_bytes()).hexdigest()
+    assert now == (ROOT / "contract" / "gateway-contract.sha256").read_text().split()[0] != want["gateway_contract_sha256"]
+    assert "gateway_contract" in json.loads((ROOT / "expectations" / "no-silent-limits.json").read_text())["changed"]
     assert seal(VECTOR_BODY)["receipt_id"] == want["receipt_v1_known_answer"]
 
 

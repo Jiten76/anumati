@@ -72,12 +72,13 @@ def test_when_shares_are_sound(shares: dict[str, Any], sound: bool) -> None:
 
 def test_a_malformed_share_in_another_region_denies_and_does_not_raise() -> None:
     from anumati.check import RegionState, check
-    from anumati.grants import Registry, harness_private_key, sign_grant
+    from anumati.grants import Registry, harness_private_key
+    from anumati.harness import load_anyway
     key, reg = harness_private_key("human:h"), Registry()
     reg.add_key("human:h", key.public_key())
-    h = reg.add(sign_grant({"grantor": "human:h", "grantee": "agent:a", "parent": None, "rails": ["order"], "scope": R.SCOPES["equity"], "nonce": "n",
+    h = load_anyway(reg, {"grantor": "human:h", "grantee": "agent:a", "parent": None, "rails": ["order"], "scope": R.SCOPES["equity"], "nonce": "n",
                             "limits": {"notional_cap_minor": 100, "per_action_cap_minor": 100, "velocity": {"max_actions": 9, "per_seconds": 60}},
-                            "region_shares_minor": {"r01": 50, "r02": "5"}, "not_before_us": R.T0, "expires_us": R.T0 + R.S}, key))
+                            "region_shares_minor": {"r01": 50, "r02": "5"}, "not_before_us": R.T0, "expires_us": R.T0 + R.S}, key).grant_hash
     a = {"action_id": "a" * 64, "by": "agent:a", "grant": h, "principal_account": "human:h", "rail": "order", "venue": "sim", "amount_minor": 1, "currency": "USD",
          "side": "buy", "instrument_class": "us_equity", "client_ts_us": R.T0, "policy_version": R.POLICY.version}
     assert check(a, R.T0, RegionState("r01", {R.POLICY.version}, R.T0), reg, R.POLICY).reason.value == "region_share_exhausted"

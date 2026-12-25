@@ -5,7 +5,7 @@ Run: PYTHONPATH=src python3 tools/attenuation.py [--chains N] [--workers W]
 Each chain is a human root grant followed by 0 to 5 more hops (an optional
 platform intermediary, then agents). Most hops are random narrowings of their
 parent; about 30% of chains carry exactly one deliberate widening at a random
-hop, drawn from twelve kinds. Each chain gets one random action, decided by the
+hop, drawn from fourteen kinds. Each chain gets one random action, decided by the
 real checker against fresh region state.
 
 Properties:
@@ -47,8 +47,8 @@ from typing import Any
 
 from anumati.check import Policy, RegionState, check
 from anumati.codes import Decision, ReasonCode
-from anumati.grants import Registry, harness_private_key, sign_grant
-from anumati.harness import iso_to_us, load_frozen
+from anumati.grants import Registry, harness_private_key
+from anumati.harness import iso_to_us, load_anyway, load_frozen
 from anumati.ids import synthetic_action_id
 from anumati.scope import widenings  # the field rule: system under test in P3 only
 
@@ -61,12 +61,14 @@ LISTS = {
     "ach": {"venues": ["venue-ach"], "directions": ["debit", "credit"], "counterparty_classes": ["own_linked_account", "third_party"]},
 }
 MARKETS = ["MKT-1", "MKT-2", "MKT-3"]
+PAYEES = ["acct-1", "acct-2", "acct-3"]
+MAY_BE_MISSING = {"order": ("instruments", MARKETS), "ach": ("payee_allowlist", PAYEES)}  # decision 0025: without the list, any is allowed
 WINDOWS = [1, 60, 600, 3600, 86400]
 STRUCTURE_REASONS = {ReasonCode.SCOPE_WIDENED, ReasonCode.CHAIN_BROKEN, ReasonCode.BAD_SIGNATURE, ReasonCode.NON_HUMAN_ROOT,
                      ReasonCode.MISSING_DELEGATION, ReasonCode.WRONG_PRINCIPAL, ReasonCode.REPLAYED, ReasonCode.CLOCK_SKEW,
                      ReasonCode.POLICY_VERSION_MISMATCH, ReasonCode.STALE_REVOCATION_VIEW, ReasonCode.REVOKED}
 MUTATIONS = ["add_rail", "add_list_value", "raise_per_action", "raise_notional", "raise_max_actions", "shorten_window",
-             "raise_region_share", "add_region", "add_market_cap", "raise_market_cap", "earlier_start", "later_end"]
+             "raise_region_share", "add_region", "add_market_cap", "raise_market_cap", "earlier_start", "later_end", "drop_list", "change_currency"]
 
 
 # ---------------------------------------------------------------- generator
@@ -87,17 +89,39 @@ def _fit(r: random.Random, g: dict[str, Any]) -> dict[str, Any]:
     return g
 
 
+def _tidy(sc: dict[str, Any]) -> dict[str, Any]:
+    """Market caps only beside event contracts: anywhere else signing refuses them (decision 0025)."""
+    if "event_contract" not in sc.get("instrument_classes", []):
+        sc.pop("market_caps_minor", None)
+    return sc
+
+
+def _paid_in(g: dict[str, Any], rail: str) -> list[str]:
+    """What orders and bank transfers are counted in, from the text of decision 0025: US dollars unless the grant says otherwise."""
+    return g["scope"].get(rail, {}).get("currencies", ["USD"])
+
+
 def root_grant(r: random.Random) -> dict[str, Any]:
-    rails = _subset(r, list(LISTS))
+    # one currency under one limit (decision 0025): a wallet grant in one asset, or orders and bank transfers in one currency
+    rails = ["wallet_spend"] if r.random() < 0.3 else _subset(r, ["order", "ach"])
+    unit = "USD" if r.random() < 0.7 else "EUR"
     scope: dict[str, Any] = {}
     for rail in rails:
         sc = {k: _subset(r, v) for k, v in LISTS[rail].items() if r.random() < 0.95}
         if rail == "order" and r.random() < 0.7:
             sc["market_caps_minor"] = {m: r.randint(1, 20_000) for m in _subset(r, MARKETS)}
-        scope[rail] = sc
+        if sc.get("assets"):
+            sc["assets"] = sc["assets"][:1]
+        if rail in MAY_BE_MISSING:
+            key, values = MAY_BE_MISSING[rail]
+            if r.random() < 0.4:
+                sc[key] = _subset(r, values)
+            if unit != "USD" or r.random() < 0.3:
+                sc["currencies"] = [unit]
+        scope[rail] = _tidy(sc)
     for rail in LISTS:
         if rail not in rails and r.random() < 0.2:  # scope for a rail not granted (as in F29): grants nothing
-            scope[rail] = {k: _subset(r, v) for k, v in LISTS[rail].items()}
+            scope[rail] = {k: _subset(r, v) for k, v in LISTS[rail].items()} | ({"currencies": [unit]} if rail in MAY_BE_MISSING else {})
     nb = NOW - r.randint(0, 7200) * S if r.random() < 0.9 else NOW + r.randint(1, 600) * S
     ex = NOW + r.randint(1, 7200) * S if r.random() < 0.9 else NOW - r.randint(0, 600) * S
     return _fit(r, {
@@ -126,9 +150,17 @@ def narrow(r: random.Random, p: dict[str, Any]) -> dict[str, Any]:
             if k == "market_caps_minor":
                 # decision 0005: caps are the markets the agent may trade; dropping one narrows
                 sc[k] = {m: (c if keep() else shrink(c)) for m, c in v.items() if r.random() < 0.85}
-            elif r.random() < 0.97:
+            elif k == "currencies":
+                sc[k] = list(v)
+            elif r.random() < 0.97 or k in MAY_BE_MISSING.get(rail, ()):
                 sc[k] = list(v) if keep() or len(v) < 2 else [x for x in v if r.random() < 0.8] or [v[0]]
-        scope[rail] = sc
+        if rail in MAY_BE_MISSING and sc:
+            key, values = MAY_BE_MISSING[rail]
+            if key not in sc and r.random() < 0.15:
+                sc[key] = _subset(r, values)  # a list the parent does not have narrows
+            if _paid_in(p, rail) == ["USD"] and r.random() < 0.2:
+                sc.pop("currencies", None) if "currencies" in sc else sc.update(currencies=["USD"])  # says the same thing
+        scope[rail] = _tidy(sc)
     pl = p["limits"]
     shares = {reg: (v if keep() else shrink(v)) for reg, v in p["region_shares_minor"].items() if r.random() < 0.95}
     return _fit(r, {
@@ -150,7 +182,7 @@ def widen(r: random.Random, c: dict[str, Any], p: dict[str, Any]) -> str | None:
     r.shuffle(kinds)
     for kind in kinds:
         if kind == "add_rail":
-            extra = [x for x in LISTS if x not in p["rails"]]
+            extra = [x for x in MAY_BE_MISSING if x not in p["rails"]] if "wallet_spend" not in p["rails"] and p["rails"] else []
             if extra:
                 rail = r.choice(extra)
                 c["rails"] = sorted(set(c["rails"]) | {rail})
@@ -159,14 +191,18 @@ def widen(r: random.Random, c: dict[str, Any], p: dict[str, Any]) -> str | None:
                     c["scope"][rail] = copy.deepcopy(left)  # only the rails check can see this one
                 else:
                     c["scope"][rail] = {k: _subset(r, v) for k, v in LISTS[rail].items()}
+                c["scope"][rail]["currencies"] = _paid_in(p, p["rails"][0])
                 return kind
         elif kind == "add_list_value":
-            opts = [(rail, k, x) for rail in c["rails"] for k, v in LISTS[rail].items()
-                    for x in v if x not in p["scope"].get(rail, {}).get(k, [])]
+            held = lambda rail: p["scope"].get(rail, {})  # noqa: E731
+            opts = [(rail, k, x) for rail in c["rails"] for k, v in LISTS[rail].items() for x in v if x not in held(rail).get(k, [])]
+            opts += [(rail, k, x) for rail in c["rails"] if rail in MAY_BE_MISSING for k, v in [MAY_BE_MISSING[rail]] if k in held(rail) for x in v if x not in held(rail)[k]]
             if opts:
                 rail, k, x = r.choice(opts)
                 c["scope"].setdefault(rail, {}).setdefault(k, [])
-                c["scope"][rail][k] = sorted(set(c["scope"][rail][k]) | {x})
+                c["scope"][rail][k] = [x] if k == "assets" else sorted(set(c["scope"][rail][k]) | {x})  # another asset, never two under one limit
+                if rail in MAY_BE_MISSING and _paid_in(p, rail) != ["USD"]:
+                    c["scope"][rail]["currencies"] = _paid_in(p, rail)
                 return kind
         elif kind == "raise_per_action":
             c["limits"]["per_action_cap_minor"] = p["limits"]["per_action_cap_minor"] + r.randint(1, 5000)
@@ -193,14 +229,14 @@ def widen(r: random.Random, c: dict[str, Any], p: dict[str, Any]) -> str | None:
                 c["region_shares_minor"][r.choice(extra)] = r.randint(1, 5000)
                 return kind
         elif kind == "add_market_cap":  # a market the parent does not let the agent trade
-            if "order" in c["rails"]:
+            if "order" in c["rails"] and "event_contract" in c["scope"].get("order", {}).get("instrument_classes", []):
                 pcaps = p["scope"].get("order", {}).get("market_caps_minor", {})
                 extra = [m for m in MARKETS if m not in pcaps]
                 if extra:
                     c["scope"].setdefault("order", {}).setdefault("market_caps_minor", {})[r.choice(extra)] = r.randint(1, 20_000)
                     return kind
         elif kind == "raise_market_cap":
-            if "order" in c["rails"]:
+            if "order" in c["rails"] and "event_contract" in c["scope"].get("order", {}).get("instrument_classes", []):
                 pcaps = p["scope"].get("order", {}).get("market_caps_minor", {})
                 if pcaps:
                     m = r.choice(sorted(pcaps))
@@ -212,6 +248,19 @@ def widen(r: random.Random, c: dict[str, Any], p: dict[str, Any]) -> str | None:
         elif kind == "later_end":
             c["expires_us"] = p["expires_us"] + r.randint(1, 3600) * S
             return kind
+        elif kind == "drop_list":
+            opts = [(rail, MAY_BE_MISSING[rail][0]) for rail in c["rails"] if rail in MAY_BE_MISSING and MAY_BE_MISSING[rail][0] in p["scope"].get(rail, {}) and len(c["scope"].get(rail, {})) > 1]
+            if opts:
+                rail, k = r.choice(opts)
+                c["scope"][rail].pop(k, None)
+                return kind
+        elif kind == "change_currency":
+            paid = [rail for rail in c["rails"] if rail in MAY_BE_MISSING and c["scope"].get(rail)]
+            if paid:
+                other = "EUR" if _paid_in(p, paid[0]) == ["USD"] else "USD"
+                for rail in paid:
+                    c["scope"][rail]["currencies"] = [other]
+                return kind
     return None
 
 
@@ -239,15 +288,19 @@ def make_action(r: random.Random, leaf: dict[str, Any]) -> tuple[dict[str, Any],
     sc = leaf["scope"].get(rail, {}) if from_leaf else {}
     pick = lambda k: r.choice(sc[k]) if sc.get(k) and r.random() < 0.85 else r.choice(LISTS[rail][k])  # noqa: E731
     a: dict[str, Any] = {"rail": rail, "venue": pick("venues"), "currency": "USD"}
+    if rail in MAY_BE_MISSING:
+        a["currency"] = _paid_in(leaf, rail)[0] if r.random() < 0.9 else r.choice(["USD", "EUR"])
     if rail == "order":
         a["instrument_class"], a["side"], a["quantity"] = pick("instrument_classes"), pick("sides"), 1
         if r.random() < 0.6:
             caps = sc.get("market_caps_minor", {})
-            a["market"] = r.choice(sorted(caps)) if caps and r.random() < 0.7 else r.choice(MARKETS)
+            a["market"] = r.choice(sorted(caps)) if caps and r.random() < 0.7 else r.choice(sc.get("instruments") or MARKETS)
     elif rail == "wallet_spend":
         a["currency"], a["payee"] = pick("assets"), pick("payee_allowlist")
     else:
         a["direction"], a["payee_class"] = pick("directions"), pick("counterparty_classes")
+        if r.random() < 0.8:
+            a["payee"] = r.choice(sc.get("payee_allowlist") or PAYEES) if r.random() < 0.8 else r.choice(PAYEES)
     lim = max(1, min(leaf["limits"]["per_action_cap_minor"], leaf["limits"]["notional_cap_minor"]))
     a["amount_minor"] = r.randint(1, lim) if r.random() < 0.75 else r.randint(1, lim * 2 + 10)
     regs = [k for k, v in leaf["region_shares_minor"].items() if v > 0]
@@ -291,6 +344,12 @@ def as_written(g: dict[str, Any], a: dict[str, Any], region: str, t: int) -> boo
         return False
     if a["rail"] == "order" and not (granted("instrument_classes", a.get("instrument_class")) and granted("sides", a.get("side"))):
         return False
+    if a["rail"] == "order" and "instruments" in sc and a.get("market") not in sc["instruments"]:
+        return False  # decision 0025: a list, when there is one, is the whole list
+    if a["rail"] == "ach" and "payee_allowlist" in sc and a.get("payee") not in sc["payee_allowlist"]:
+        return False
+    if a["rail"] in MAY_BE_MISSING and a["currency"] not in _paid_in(g, a["rail"]):
+        return False
     if a["rail"] == "order" and a.get("instrument_class") == "event_contract" and a.get("market") not in sc.get("market_caps_minor", {}):
         return False  # A6: an event-contract order names a market this grant caps
     if a["rail"] == "wallet_spend" and not (granted("assets", a["currency"]) and granted("payee_allowlist", a.get("payee"))):
@@ -309,25 +368,28 @@ def as_written(g: dict[str, Any], a: dict[str, Any], region: str, t: int) -> boo
 
 
 def _contexts(g: dict[str, Any]) -> list[tuple[str, tuple[str, ...], str | None]]:
-    """Every (rail, list values, market) the grant could admit."""
+    """Every (rail, list values, market or bank payee) the grant could admit. For orders and bank transfers the last value is the currency."""
     out = []
     for rail in g["rails"]:
         sc = g["scope"].get(rail, {})
         keys = list(LISTS[rail])
-        vals = [sc.get(k, []) for k in keys]
+        vals = [sc.get(k, []) for k in keys] + ([_paid_in(g, rail)] if rail in MAY_BE_MISSING else [])
         if any(not v for v in vals):
             continue
         combos: list[tuple[str, ...]] = [()]
         for v in vals:
             combos = [c + (x,) for c in combos for x in v]
-        markets: list[str | None] = [None] + (MARKETS + ["MKT-other"] if rail == "order" else [])
+        markets: list[str | None] = [None]
+        if rail in MAY_BE_MISSING:
+            key, values = MAY_BE_MISSING[rail]
+            markets = list(sc[key]) if key in sc else [None, *values, "other"]
         out += [(rail, c, m) for c in combos for m in markets]
     return out
 
 
 def _action(rail: str, combo: tuple[str, ...], market: str | None, amount: int) -> dict[str, Any]:
-    a: dict[str, Any] = dict(zip(["venue"] + [k for k in list(LISTS[rail])[1:]], combo, strict=False))
-    a["rail"], a["amount_minor"], a["currency"] = rail, amount, "USD"
+    a: dict[str, Any] = {"currency": "USD"} | dict(zip(["venue", *list(LISTS[rail])[1:], "currency"], combo, strict=False))
+    a["rail"], a["amount_minor"] = rail, amount
     if rail == "order":
         a["instrument_class"], a["side"] = a.pop("instrument_classes"), a.pop("sides")
         if market is not None:
@@ -336,6 +398,8 @@ def _action(rail: str, combo: tuple[str, ...], market: str | None, amount: int) 
         a["currency"], a["payee"] = a.pop("assets"), a.pop("payee_allowlist")
     else:
         a["direction"], a["payee_class"] = a.pop("directions"), a.pop("counterparty_classes")
+        if market is not None:
+            a["payee"] = market
     return a
 
 
@@ -416,20 +480,22 @@ def run_chain(i: int, seed: int) -> dict[str, Any]:
     r = random.Random(f"{seed}:{i}")
     bodies, principals, hop, kind = make_chain(r)
     reg = Registry()
-    parent_hash = None
+    parent_hash, unread = None, []
     for n, b in enumerate(bodies):
         grantor, grantee = principals[n], principals[n + 1]
         body = {"grantor": grantor, "grantee": grantee, "parent": parent_hash, **b, "nonce": f"n-{i}-{n}"}
         key = harness_private_key(grantor)
         reg.add_key(grantor, key.public_key())
-        parent_hash = reg.add(sign_grant(body, key))
+        g = load_anyway(reg, body, key)
+        parent_hash = g.grant_hash
+        unread += [p.text for p in g.problems if p.about]
     a, region = make_action(r, bodies[-1])
     action = {"action_id": synthetic_action_id(f"x-{i}"), "by": principals[-1], "grant": parent_hash, "principal_account": "human:h",
               "client_ts_us": NOW, "policy_version": POLICY.version, **a}
     state = RegionState(region=region, policy_versions={POLICY.version}, revocation_watermark_us=NOW)
     res = check(action, NOW, state, reg, POLICY)
 
-    out: dict[str, Any] = {"violations": [], "stats": Counter()}
+    out: dict[str, Any] = {"violations": [f"chain {i}: a generated grant says what nobody enforces: {x}" for x in unread], "stats": Counter()}
     st = out["stats"]
     st[f"depth_{len(bodies)}"] += 1
     st["allow" if res.decision is Decision.ALLOW else "deny"] += 1

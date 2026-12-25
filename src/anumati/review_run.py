@@ -48,7 +48,8 @@ from anumati.fleet import Fleet
 from anumati.grants import Grant, harness_private_key, sign_grant, signature_ok
 from anumati.harness import load_frozen
 from anumati.ids import derive_action_id
-from anumati.review import REGIONS, Desk
+from anumati.limits import REGIONS
+from anumati.review import Desk
 from anumati.review_web import HEADERS, Web
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -452,8 +453,8 @@ def reading(room: Room, got: dict[str, bool], spoiled: dict[int, str], base: Pat
     own = {k: b.get(f"/grant/{h}").text for k, h in names.items()}
     got["P01"] = soon.count("Stopping") == 2 and set(listed) == set(names.values()) and all(f"agent:s-{k}{words[k]}" in listed[h] and words[k] in own[k] for k, h in names.items())
 
-    _, h = room.request("full", rails=["order", "wallet_spend"], scope={"order": {"instrument_classes": ["event_contract"], "sides": ["buy", "sell"], "venues": ["sim"], "market_caps_minor": {"RAIN-26": 700}},
-                                                                       "wallet_spend": {"assets": ["USDC"], "payee_allowlist": ["0xabc", "0xdef"], "venues": ["sim-chain"]}},
+    _, h = room.request("full", rails=["order", "ach"], scope={"order": {"instrument_classes": ["event_contract"], "sides": ["buy", "sell"], "venues": ["sim"], "market_caps_minor": {"RAIN-26": 700}},
+                                                                       "ach": {"directions": ["credit"], "counterparty_classes": ["third_party"], "payee_allowlist": ["0xabc", "0xdef"], "venues": ["sim-bank"]}},
                         region_shares_minor={r: 1_000 + i for i, r in enumerate(REGIONS)})
     asked = b.get(f"/request/{h}")
 
@@ -504,10 +505,10 @@ def approving(room: Room, got: dict[str, bool]) -> None:
     limits["velocity"]["max_actions"] = -1
     for i, change in enumerate(({"grantor": "human:someone-else"}, {"parent": h, "grantor": AGENT}, {"parent": h}, {"limits": limits}, {"limits": {**base["limits"], "notional_cap_minor": True}},
                                 {"rails": ["order", "ach"]}, {"rails": []}, {"rails": ["teleport"], "scope": {"teleport": {}}}, {"region_shares_minor": {"r13": 5}}, {"expires_us": now - 1}, {"scope": {"order": {**base["scope"]["order"], "market_caps_minor": {"AAPL": 700}}}},
-                                {"rails": ["card"], "scope": {"card": {"venues": ["sim"], "currencies": ["JPY"], "merchant_categories": ["5942"]}}},
+                                {"rails": ["card"], "scope": {"card": {"venues": ["sim"], "currencies": "USD", "merchant_categories": ["5942"]}}},
                                 {"rails": ["card"], "scope": {"card": {"venues": ["sim"], "currencies": ["USD", "JPY"], "merchant_categories": ["5942"]}}},
                                 {"not_before_us": now + 9 * 10**9}, {"grantee": PERSON}, {"nonce": g.body["nonce"]},
-                                {"rails": ["ach"], "scope": {"ach": {"venues": ["bank"], "directions": ["credit"], "counterparty_classes": ["own"], "payee_allowlist": ["me"]}}}, {"extra": 1})):
+                                {"rails": ["ach"], "scope": {"ach": {"venues": ["bank"], "directions": ["credit"], "counterparty_classes": ["own"], "max_per_payee": ["me"]}}}, {"extra": 1})):
         _, bad = room.request(f"bad-{i:02d}", **change)
         page = b.get(f"/request/{bad}")
         status, _ = b.approve(bad, room.pin)
@@ -725,7 +726,7 @@ def serve(base: Path, sockets: Path, token: bool, port: int) -> int:
             site.create(role)
             if site.start(role, init=True, ask_pin=role == "human")[0] is None:
                 raise RuntimeError(f"the {role} signer did not start")
-        print("Starting twelve regions and two example runs...", flush=True)
+        print("Starting twelve regions and the example runs...", flush=True)
         fleet = Fleet(load_frozen()[0], site.key("revoker"), base / "regions")
         runs, _ = make_runs(base / "runs")
         desk = Desk(base / "desk", PERSON, site.key("human"), fleet, runs)
@@ -763,11 +764,14 @@ def samples(desk: Desk, fleet: Fleet, pin: str) -> None:
     ask("1-shares", grantee="agent:share-buyer", region_shares_minor={"r01": 50_000}, limits=usd, expires_us=day)
     ask("2-wallet", grantee="agent:data-buyer", rails=["wallet_spend"], scope={"wallet_spend": {"venues": ["x402-base-sepolia"], "assets": ["USDC"], "payee_allowlist": ["0x487fca0bdd72f83056f7c7a0eef302a89f006905"]}},
         limits={"notional_cap_minor": 20_000_000, "per_action_cap_minor": 500_000, "velocity": {"max_actions": 50, "per_seconds": 3600}}, region_shares_minor=dict.fromkeys(REGIONS, 20_000_000 // 12), expires_us=day)
-    ask("3-odd", grantee="agent:p\u0430yroll\u200b", rails=["ach"], scope={"ach": {"venues": ["increase-sandbox"], "directions": ["credit"], "counterparty_classes": ["own_linked_account"]}},
+    odd = ask("3-odd", grantee="agent:p\u0430yroll\u200b", rails=["ach"], scope={"ach": {"venues": ["increase-sandbox"], "directions": ["credit"], "counterparty_classes": ["own_linked_account"]}},
         region_shares_minor={"r01": 50_000}, limits=usd, expires_us=day)
-    ask("4-unenforced", grantee="agent:bill-payer", rails=["ach"], scope={"ach": {"venues": ["increase-sandbox"], "directions": ["credit"], "counterparty_classes": ["own_linked_account"], "payee_allowlist": ["the electricity company"]}},
+    unread = ask("4-unenforced", grantee="agent:bill-payer", rails=["ach"], scope={"ach": {"venues": ["increase-sandbox"], "directions": ["credit"], "counterparty_classes": ["third_party"], "payee_allowlist": ["the electricity company"], "max_per_payee": 2_000}},
         region_shares_minor={"r01": 50_000}, limits=usd, expires_us=day)
-    ask("5-oversplit", grantee="agent:order-router", region_shares_minor=dict.fromkeys(REGIONS, 50_000), limits=usd, expires_us=day)
+    over = ask("5-oversplit", grantee="agent:order-router", region_shares_minor=dict.fromkeys(REGIONS, 50_000), limits=usd, expires_us=day)
+    desk.examples = {"leaky-card-run": "One charge in it has no permission, to show how that looks.", "edited-card-run": "A receipt in it was changed after it was sealed.",
+                     "card-run-with-a-missing-file": "One of its files was left out.", odd: "Its name holds a lookalike letter and an invisible character.", unread: "It holds a limit that nobody enforces, to show that such a grant is never signed.",
+                     over: "Its regions together would get twelve times its limit."}
 
 
 def main(argv: list[str] | None = None) -> int:

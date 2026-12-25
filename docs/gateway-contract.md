@@ -33,6 +33,16 @@ from here: its session wires the file into its tests.
   - an answer lost to a restart comes back `replayed`;
   - a restarted region denies `stale_revocation_view` until its feed catches up.
 
+**Two grants, one for each currency.** Dollars and USDC never share one limit ([decision 0025](decisions/0025-no-silent-limits.md)),
+so the agent holds a dollar grant (orders and bank transfers) and a USDC grant (wallet
+spend), and the gateway presents the one that covers the call. Before revision 7 one grant
+held both. Every case kept its action id, decision and reason. A grant that mixes them is
+refused when it is loaded.
+
+**A malformed amount has no verdict.** `check()` raises `ValueError` for an `amount_minor`
+that is negative or not a whole number, as for a malformed `action_id`: nothing is decided
+and there is no receipt. The gateway should block such a call itself.
+
 **What it cannot pin:** gateway-side blocks before `check()`, timeouts, and latency.
 Those are listed in the file.
 

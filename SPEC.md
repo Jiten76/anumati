@@ -87,7 +87,7 @@ scope:
   order: {instrument_classes: [us_equity], sides: [buy, sell]}
   #   instrument_classes: subset of {us_equity, event_contract}
   # wallet_spend: {assets: [USDC], payee_allowlist: [<address>, ...]}
-  # ach: {directions: [debit, credit], counterparty_classes: [...]}
+  # ach: {directions: [debit, credit], counterparty_classes: [...], payee_allowlist: [...]}  # the list is optional
 limits:
   notional_cap_usd: 5000             # total over the delegation's life
   per_action_cap_usd: 1000
@@ -107,8 +107,9 @@ Rules:
 - **A5. Irreversible rails need a human-set payee.** A wallet spend (an x402 payment) cannot be clawed back the way an ACH return or an order cancel sometimes can. For `wallet_spend`, the delegation must carry a `payee_allowlist` that a human signed; no intermediary, agent or subagent can add a payee. A spend to any payee not on it is DENY `payee_not_allowed`. `⊨ test_spend_to_unlisted_payee_denies` and `⊨ test_subagent_cannot_add_payee`
 - **A6. Event contracts are capped per market.** An agent trading prediction-market contracts carries a per-market exposure cap, so one runaway agent cannot pile into a single outcome. Every event-contract order must name its market, and every hop's grant must cap that market: the caps list is the set of markets the agent may trade, and a cap only a subagent's own grant sets does not count (decision 0005). A missing or uncapped market is DENY `scope_not_granted`. `⊨ test_event_contract_market_cap`
 - **A7. Intermediary hops only narrow.** The chain is human, then optionally an intermediary platform, then agent, then subagents. Each hop is a signed grant and must satisfy A2. The root must still be a human (A1). This is the field-by-field subset rule of Pramana control PRA.PM.CN02 (see decision 0001, D1). `⊨ test_intermediary_cannot_widen`
+- **A8. No limit is ignored** (decision 0025). A grant is signed and loaded only if the checker enforces every limit in it. Otherwise it is refused, and the refusal names the limit. `check()` applies the same test to every hop as a backstop, and denies only the kind of payment the limit is about. One grant counts one currency; orders and ACH are in US dollars unless `currencies` says otherwise. `payee_allowlist` on ACH and `instruments` on orders are optional, and an agent may shorten or add one but not drop it. `⊨ make silent-limits`
 
-> **As built (M1):** `tools/attenuation.py`, run by `make attenuation` over 100,000 generated chains of 1 to 6 hops, about 30% carrying one deliberate widening of 12 kinds. Four properties, checked against oracles written from this text rather than from the checker: P1 an allowed action is admitted by every hop's grant on its own; P2 every widening is denied `scope_widened`; P3 for every hop the field rule accepts, a semantic search finds no action, time, region, total spend or action count the child allows and the parent does not; P4 a chain with no widening is allowed exactly when every hop admits the action. Switching off any one of the field rule's nine checks is caught by both P2 and P3. Decision 0005 records an A6 gap found here (per-market caps can be skipped).
+> **As built (M1):** `tools/attenuation.py`, run by `make attenuation` over 100,000 generated chains of 1 to 6 hops, about 30% carrying one deliberate widening of 14 kinds. Four properties, checked against oracles written from this text rather than from the checker: P1 an allowed action is admitted by every hop's grant on its own; P2 every widening is denied `scope_widened`; P3 for every hop the field rule accepts, a semantic search finds no action, time, region, total spend or action count the child allows and the parent does not; P4 a chain with no widening is allowed exactly when every hop admits the action. Switching off any one of the field rule's nine checks is caught by both P2 and P3. Decision 0005 records an A6 gap found here (per-market caps can be skipped).
 
 ---
 

@@ -64,7 +64,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from anumati.check import CheckResult, Policy, RegionState, check, spend_entry
+from anumati.check import CheckResult, Policy, RegionState, check, refuse_malformed, spend_entry
 from anumati.grants import Registry
 from anumati.receipt import seal, verify_leaf
 
@@ -304,7 +304,10 @@ class DecisionLog:
 
         ``items`` is (action, now_us) pairs in arrival order. Each decision sees
         the state left by the ones before it, exactly as if decided one by one.
+        A malformed call is refused (``ValueError``) before any of the batch is decided.
         """
+        for action, _ in items:
+            refuse_malformed(action)
         out: list[dict[str, Any]] = []
         for action, now_us in items:
             result = check(action, now_us, state, reg, policy)

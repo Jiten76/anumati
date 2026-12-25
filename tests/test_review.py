@@ -22,7 +22,8 @@ from anumati.check import Policy, RegionState, check, record
 from anumati.fleet import Fleet
 from anumati.grants import Grant, Registry, harness_private_key, sign_grant
 from anumati.harness import load_frozen
-from anumati.review import MAX_FILES, REGIONS, Refused, most_at_once, most_in_total, most_often, request_problems
+from anumati.limits import REGIONS
+from anumati.review import MAX_FILES, Refused, most_at_once, most_in_total, most_often, request_problems
 from anumati.review_html import Pages, doing, lasting, money, show, values
 
 PIN = "493817"
@@ -139,8 +140,8 @@ ACH = {"venues": ["bank"], "directions": ["credit"], "counterparty_classes": ["o
     {"rails": []}, {"rails": ["order", "order"]}, {"rails": "order"}, {"rails": ["order", "ach"]}, {"rails": [["order"]]}, {"scope": {}}, {"scope": None}, {"scope": {"order": []}},
     {"rails": ["teleport"], "scope": {"teleport": {}}}, {"scope": {"order": {"venues": "sim"}}}, {"scope": {"order": {"venues": [1]}}}, {"scope": {"order": {"venues": ["a", "a"]}}},
     {"scope": {"order": {"market_caps_minor": ["A"]}}}, {"scope": {"order": {"market_caps_minor": {"A": -1}}}}, {"scope": {"order": {**CAPS, "instrument_classes": ["us_equity"]}}},
-    {"scope": {"order": {**CAPS, "instrument_classes": ["event_contract", "us_equity"]}}}, {"scope": {"order": {"market_caps_minor": {"A": 1}}}}, CARD(["JPY"]), CARD(["USD", "JPY"]), CARD([]), {"scope": {"order": {"payee_allowlist": ["x"]}}},
-    {"rails": ["ach"], "scope": {"ach": {**ACH, "payee_allowlist": ["x"]}}},
+    {"scope": {"order": {"market_caps_minor": {"A": 1}}}}, CARD(["USD", "JPY"]), {"scope": {"order": {"venues": ["sim"], "currencies": ["USD", "EUR"]}}}, {"scope": {"order": {"payee_allowlist": ["x"]}}},
+    {"rails": ["ach"], "scope": {"ach": {**ACH, "max_per_payee": ["x"]}}},
     {"limits": None}, {"limits": {**LIMITS, "more": 1}}, {"limits": {**LIMITS, "notional_cap_minor": True}}, {"limits": {**LIMITS, "per_action_cap_minor": -5}}, {"limits": {**LIMITS, "velocity": 5}},
     {"limits": {**LIMITS, "velocity": {"max_actions": 1, "per_seconds": 0}}}, {"limits": {**LIMITS, "velocity": {"max_actions": 1}}},
     {"region_shares_minor": {}}, {"region_shares_minor": {"r13": 1}}, {"region_shares_minor": {"r01": -1}}, {"region_shares_minor": [1]},

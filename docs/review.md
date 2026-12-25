@@ -18,7 +18,9 @@ It prints a link that opens the desk once, and a PIN. Five requests are waiting:
 | `agent:data-buyer` | It is split over twelve regions. Its limit is 20 USDC and 50 payments an hour, and after rounding down it can make 48 |
 | `agent:p?yroll` | Its name holds a lookalike letter and an invisible character |
 | `agent:order-router` | It asks for its whole limit in each of twelve regions. The checker would deny everything under it, so it cannot be approved |
-| `agent:bill-payer` | It names who can be paid, a rule the checker does not enforce for bank transfers, so it cannot be approved |
+| `agent:bill-payer` | It names who can be paid, which is enforced, and a limit for each payee, which nobody enforces. So it cannot be approved, and the page names the limit |
+
+The last three are marked "Example, broken on purpose".
 
 Ctrl-C stops it. Each start is a new, empty desk.
 
@@ -26,7 +28,7 @@ Ctrl-C stops it. Each start is a new, empty desk.
 
 **The real total.** Each region may use only its own part of every limit, rounded down, so a split grant can allow less than the limits written in it. The page adds up what the regions would really allow. If the regions' shares add up to more than the limit, the checker denies everything, and the page does not offer the request ([decision 0024](decisions/0024-limits-across-regions.md)). `tests/test_review.py` spends such grants to the last unit through the real checker and compares.
 
-**Rules nobody enforces.** A scope can hold a field that `check()` never reads for that kind of payment. A person would see a list of payees and rely on it. The page refuses to offer such a request. The same goes for limits on single markets outside event contracts, and for card payments in anything but US dollars, where one number would mean different amounts.
+**Rules nobody enforces.** A grant can hold a limit that `check()` never reads. A person would see it and rely on it. The page does not offer such a request, and says which limit it is. Signing and loading refuse the same grants, by the same test, so nothing depends on the page being used ([decision 0025](decisions/0025-no-silent-limits.md)). The same goes for limits on single markets in a grant without event contracts, and for two currencies under one limit.
 
 ## How it works
 
@@ -56,7 +58,7 @@ The run uses its own small HTTP client, not a browser. The page was also opened 
 - **Five wrong PINs in a row, or twenty in all, stop the signer.** That also lets a program that can reach the signer's socket stop approvals. It cannot approve anything that way.
 - **Cookies are shared between ports.** Another web server on this laptop that you visit receives the session cookie. It still lacks the form's token and the PIN.
 - **A revoked grant can still be used for up to 2 seconds.** The page calls it "Stopping" until then (decision 0002).
-- **Orders and bank transfers are shown in US dollars.** Every adapter here sends dollars, but the checker does not itself look at the currency on those two.
+- **Only US dollars and USDC are written as money.** Any other currency is shown as the grant counts it, such as "50,000 units of EUR".
 - **If the laptop sleeps, the desk stops being usable.** Its clock no longer matches, so every region denies and the page asks for a restart.
 - Only the first 200 request files by name are read.
 - **A desk does not survive a restart.** It starts empty each time. Taking up an earlier desk, with its grants and revocations, is not built.

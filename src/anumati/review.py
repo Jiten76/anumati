@@ -32,20 +32,12 @@ from anumati import verify as V
 from anumati.canonical import EncodingError, leaf_hash
 from anumati.custody import MAX_REQUEST, RemoteKey, SignerDown, SignerRefused
 from anumati.grants import GRANT_FIELDS, Grant, Registry, sign_grant, signature_ok
+from anumati.limits import grant_problems
 from anumati.receipt import body_of
 from anumati.scope import region_part, shares_sound, widenings
 
 WEAKEN = ("signs-latest", "raw-text", "any-origin", "no-wait", "trusts-receipts")
 MAX_FILES = 200
-REGIONS = tuple(f"r{i:02d}" for i in range(1, 13))
-LATEST_US = 253_370_764_800 * 1_000_000  # the year 9999: later times cannot be shown as a date
-# What the checker enforces for each rail (anumati/check.py). Anything else in a scope would be shown to the person and then ignored.
-SCOPE: dict[str, tuple[str, ...]] = {
-    "order": ("venues", "instrument_classes", "sides", "market_caps_minor"),
-    "wallet_spend": ("venues", "assets", "payee_allowlist"),
-    "ach": ("venues", "directions", "counterparty_classes"),
-    "card": ("venues", "currencies", "merchant_categories", "any_merchant_categories", "merchant_countries", "payee_allowlist"),
-}
 
 
 class Authority(Protocol):
@@ -72,14 +64,6 @@ class Refused(Exception):
         self.reason = reason
 
 
-def _count(v: Any) -> bool:
-    return type(v) is int and v >= 0
-
-
-def _names(v: Any) -> bool:
-    return isinstance(v, list) and all(isinstance(x, str) and x for x in v) and len(v) == len(set(v))
-
-
 def request_problems(body: Any, person: str, now_us: int, nonces: Mapping[str, str]) -> list[str]:
     """Why this person must not be offered this request. Empty means they may approve it."""
     out = shape_problems(body)
@@ -91,11 +75,6 @@ def request_problems(body: Any, person: str, now_us: int, nonces: Mapping[str, s
         out.append("It passes on an earlier grant. The agent that holds that grant signs this one, not you.")
     if type(body["expires_us"]) is int and body["expires_us"] <= now_us:
         out.append("It has already expired.")
-    if not out and not shares_sound(body):
-        out.append("Its regions' shares add up to more than its limit, so the checker would deny everything under it.")
-    card = body["scope"].get("card") if isinstance(body["scope"], dict) else None
-    if isinstance(card, dict) and card.get("currencies") != ["USD"]:
-        out.append("Its card payments are not in US dollars alone, so one limit would mean different amounts.")
     try:
         h = leaf_hash(body)
     except (EncodingError, ValueError, RecursionError):
@@ -106,39 +85,10 @@ def request_problems(body: Any, person: str, now_us: int, nonces: Mapping[str, s
 
 
 def shape_problems(body: Any) -> list[str]:
-    """What stops a grant from being shown truthfully, whoever signs it."""
-    if not isinstance(body, dict) or set(body) != set(GRANT_FIELDS):
-        return ["It is not a complete grant."]
-    out: list[str] = []
-    for f in ("grantor", "grantee", "nonce"):
-        if not isinstance(body[f], str) or not body[f]:
-            return [f"Its {f} is missing."]
-    if not body["grantee"].startswith("agent:"):
+    """What stops a grant from being signed or shown truthfully, whoever signs it: the same test as signing and loading (``limits``)."""
+    out = [p.text for p in grant_problems(body)]
+    if isinstance(body, dict) and isinstance(body.get("grantee"), str) and body["grantee"] and not body["grantee"].startswith("agent:"):
         out.append("It is not for an agent.")
-    rails, scope, limits = body["rails"], body["scope"], body["limits"]
-    if not _names(rails) or not rails or not set(rails) <= set(SCOPE) or not isinstance(scope, dict) or set(scope) != set(rails):
-        return [*out, "It does not name the kinds of payment and their rules properly."]
-    for rail in rails:
-        if not isinstance(scope[rail], dict):
-            return [*out, f"Its rules for {rail} cannot be read."]
-        for k, v in scope[rail].items():
-            if k not in SCOPE[rail]:
-                out.append(f"It has a rule that the checker does not enforce for {rail}: {k}.")
-            elif not (isinstance(v, dict) and all(isinstance(m, str) and m and _count(c) for m, c in v.items()) if k == "market_caps_minor" else _names(v)):
-                out.append(f"Its rule {k} for {rail} cannot be read.")
-        if "market_caps_minor" in scope[rail] and scope[rail].get("instrument_classes") != ["event_contract"]:
-            out.append("It has limits for single markets, which the checker enforces only for event contracts, and it is not for event contracts alone.")
-    speed = limits.get("velocity") if isinstance(limits, dict) else None
-    if (not isinstance(limits, dict) or set(limits) != {"notional_cap_minor", "per_action_cap_minor", "velocity"} or not isinstance(speed, dict)
-            or set(speed) != {"max_actions", "per_seconds"} or not all(_count(x) for x in (limits["notional_cap_minor"], limits["per_action_cap_minor"], *speed.values()))
-            or not speed["per_seconds"]):
-        return [*out, "Its limits cannot be read."]
-    shares = body["region_shares_minor"]
-    if not isinstance(shares, dict) or not shares or not set(shares) <= set(REGIONS) or not all(_count(x) for x in shares.values()):
-        return [*out, "Its split between regions cannot be read."]
-    start, end = body["not_before_us"], body["expires_us"]
-    if not _count(start) or not _count(end) or not start < end < LATEST_US:
-        return [*out, "Its dates cannot be read."]
     return out
 
 
@@ -257,6 +207,7 @@ class Desk:
         self.approving, self.revoking, self.recording = threading.Lock(), threading.Lock(), threading.Lock()
         self.unrecorded = 0  # revocations in force that the record file could not take
         self.run_paths = list(runs or [])
+        self.examples: dict[str, str] = {}  # practice desk only: a planted request's hash, or a planted run's folder name -> what is wrong with it on purpose
         self._runs: dict[Path, tuple[Any, Run]] = {}
         self._runs_lock = threading.Lock()
 

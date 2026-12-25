@@ -7,7 +7,7 @@
   "fields": {
     "region": "selects which region's decider receives the call (one decider per region); it is not a field of the action",
     "client_ts_us": "integer microseconds, the gateway's receive time on the region clock; the field name is client_ts_us",
-    "grant": "the leaf grant hash, or null when the agent presents none; never omitted"
+    "grant": "the leaf grant hash, or null when the agent presents none; never omitted. The agent here holds one grant for each currency, so the gateway presents the one that covers the call"
   },
   "action_id": {
     "rule": "SHA-256 over the context bytes, then the canonical JSON of {key, principal}; 64 lowercase hex. principal is the authenticated agent principal; key is the agent's idempotency key. A money-moving call with no key is blocked by the gateway before check().",
@@ -41,11 +41,24 @@
         "grantor": "human:gw-alice",
         "grantee": "agent:gw-bot1",
         "parent": null,
+        "limits": {
+          "notional_cap_minor": 200000,
+          "per_action_cap_minor": 50000,
+          "velocity": {
+            "max_actions": 50,
+            "per_seconds": 3600
+          }
+        },
+        "region_shares_minor": {
+          "r01": 200000
+        },
+        "not_before_us": 1797850800000000,
+        "expires_us": 1797940800000000,
         "rails": [
           "order",
-          "wallet_spend",
           "ach"
         ],
+        "nonce": "gw-0",
         "scope": {
           "order": {
             "instrument_classes": [
@@ -63,17 +76,6 @@
               "MKT-A": 30000
             }
           },
-          "wallet_spend": {
-            "assets": [
-              "USDC"
-            ],
-            "payee_allowlist": [
-              "0xpayee01"
-            ],
-            "venues": [
-              "x402-sim"
-            ]
-          },
           "ach": {
             "directions": [
               "credit"
@@ -85,7 +87,16 @@
               "ach-sim"
             ]
           }
-        },
+        }
+      },
+      "signature_hex": "dc362d42e26467ec859f1414db0e17a8357697cb3102766631fe8e1be6f6c633c5edd70c9eeccb7495961f7c3a8d112fcd15eb963315c20deda7b94488af7405",
+      "grant_hash": "1985da1f71026642a337c86323528c237f31d177d62494161ef0af9b3726d2ad"
+    },
+    {
+      "body": {
+        "grantor": "human:gw-alice",
+        "grantee": "agent:gw-bot1",
+        "parent": null,
         "limits": {
           "notional_cap_minor": 200000,
           "per_action_cap_minor": 50000,
@@ -97,12 +108,28 @@
         "region_shares_minor": {
           "r01": 200000
         },
-        "nonce": "gw-0",
         "not_before_us": 1797850800000000,
-        "expires_us": 1797940800000000
+        "expires_us": 1797940800000000,
+        "rails": [
+          "wallet_spend"
+        ],
+        "nonce": "gw-1",
+        "scope": {
+          "wallet_spend": {
+            "assets": [
+              "USDC"
+            ],
+            "payee_allowlist": [
+              "0xpayee01"
+            ],
+            "venues": [
+              "x402-sim"
+            ]
+          }
+        }
       },
-      "signature_hex": "cada46b699a3370a16810eca4dac2180178ae6133b714f1809253aa0f42c851716aa03c2a4a66d1c4724be46e25a46c858db6913488b0dc3abd7ac091a56f501",
-      "grant_hash": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+      "signature_hex": "e977782227ed43850ccc3b1bef01846bee6fa15d8078035aebfcc576e73f6035531b2f113cebe88bb4a36f0f5da63c4015d8a0b60684d3dc588d7aa3eca3a108",
+      "grant_hash": "b55a8a378a3810bff0f392e589f0001d051d3048bb4512e3943041b06fd3ce65"
     }
   ],
   "cases": [
@@ -115,7 +142,7 @@
       "action": {
         "action_id": "a0ca84db3ef68dd65ae1e5235b4f49eb99ec1efdfd0c933a8757211780b989e0",
         "by": "agent:gw-bot1",
-        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "grant": "1985da1f71026642a337c86323528c237f31d177d62494161ef0af9b3726d2ad",
         "principal_account": "human:gw-alice",
         "policy_version": "p1",
         "client_ts_us": 1797854401000000,
@@ -135,14 +162,13 @@
         "schema": "anumati.receipt/1",
         "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
         "delegation_chain": [
-          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+          "1985da1f71026642a337c86323528c237f31d177d62494161ef0af9b3726d2ad"
         ],
         "scope_evaluated": [
           {
             "rails": [
               "ach",
-              "order",
-              "wallet_spend"
+              "order"
             ],
             "scope": {
               "order": {
@@ -160,17 +186,6 @@
                 "market_caps_minor": {
                   "MKT-A": 30000
                 }
-              },
-              "wallet_spend": {
-                "assets": [
-                  "USDC"
-                ],
-                "payee_allowlist": [
-                  "0xpayee01"
-                ],
-                "venues": [
-                  "x402-sim"
-                ]
               },
               "ach": {
                 "directions": [
@@ -224,8 +239,8 @@
         "region": "r01",
         "revocation_watermark_us": 1797854401000000,
         "check_version": "0.0.1",
-        "receipt_id": "82c155b75397ea52d72a7ab606270488457de57d06be76d786c7cdbb3c6b230e",
-        "leaf_hash": "82c155b75397ea52d72a7ab606270488457de57d06be76d786c7cdbb3c6b230e",
+        "receipt_id": "82e47ca9c1b916c0093e0ad82f19509082e35e66105d499429e317c2ef477cd8",
+        "leaf_hash": "82e47ca9c1b916c0093e0ad82f19509082e35e66105d499429e317c2ef477cd8",
         "root_ref": null
       }
     },
@@ -238,7 +253,7 @@
       "action": {
         "action_id": "ef425abd16fce108dd0cd114a2d1736a2f8492f450f350c85fa93ea103d4ee36",
         "by": "agent:gw-bot1",
-        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "grant": "1985da1f71026642a337c86323528c237f31d177d62494161ef0af9b3726d2ad",
         "principal_account": "human:gw-alice",
         "policy_version": "p1",
         "client_ts_us": 1797854402000000,
@@ -259,14 +274,13 @@
         "schema": "anumati.receipt/1",
         "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
         "delegation_chain": [
-          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+          "1985da1f71026642a337c86323528c237f31d177d62494161ef0af9b3726d2ad"
         ],
         "scope_evaluated": [
           {
             "rails": [
               "ach",
-              "order",
-              "wallet_spend"
+              "order"
             ],
             "scope": {
               "order": {
@@ -284,17 +298,6 @@
                 "market_caps_minor": {
                   "MKT-A": 30000
                 }
-              },
-              "wallet_spend": {
-                "assets": [
-                  "USDC"
-                ],
-                "payee_allowlist": [
-                  "0xpayee01"
-                ],
-                "venues": [
-                  "x402-sim"
-                ]
               },
               "ach": {
                 "directions": [
@@ -349,8 +352,8 @@
         "region": "r01",
         "revocation_watermark_us": 1797854402000000,
         "check_version": "0.0.1",
-        "receipt_id": "7ed71a7b013f6780b247b1a4f2f9348cf3ffe45471353fce6c211ce415188c45",
-        "leaf_hash": "7ed71a7b013f6780b247b1a4f2f9348cf3ffe45471353fce6c211ce415188c45",
+        "receipt_id": "0d24f0cd15b9fd24f3c0b744cc5f4a097c43b66efe9b4babbcd72d1b7685e99a",
+        "leaf_hash": "0d24f0cd15b9fd24f3c0b744cc5f4a097c43b66efe9b4babbcd72d1b7685e99a",
         "root_ref": null
       }
     },
@@ -363,7 +366,7 @@
       "action": {
         "action_id": "0bdb30dc428d06ca2b21b57bebf171fa48e02374cb2f8cd7d26cc4cb1c7e771a",
         "by": "agent:gw-bot1",
-        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "grant": "b55a8a378a3810bff0f392e589f0001d051d3048bb4512e3943041b06fd3ce65",
         "principal_account": "human:gw-alice",
         "policy_version": "p1",
         "client_ts_us": 1797854403000000,
@@ -381,32 +384,14 @@
         "schema": "anumati.receipt/1",
         "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
         "delegation_chain": [
-          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+          "b55a8a378a3810bff0f392e589f0001d051d3048bb4512e3943041b06fd3ce65"
         ],
         "scope_evaluated": [
           {
             "rails": [
-              "ach",
-              "order",
               "wallet_spend"
             ],
             "scope": {
-              "order": {
-                "instrument_classes": [
-                  "us_equity",
-                  "event_contract"
-                ],
-                "sides": [
-                  "buy",
-                  "sell"
-                ],
-                "venues": [
-                  "sim"
-                ],
-                "market_caps_minor": {
-                  "MKT-A": 30000
-                }
-              },
               "wallet_spend": {
                 "assets": [
                   "USDC"
@@ -416,17 +401,6 @@
                 ],
                 "venues": [
                   "x402-sim"
-                ]
-              },
-              "ach": {
-                "directions": [
-                  "credit"
-                ],
-                "counterparty_classes": [
-                  "own_linked_account"
-                ],
-                "venues": [
-                  "ach-sim"
                 ]
               }
             },
@@ -468,8 +442,8 @@
         "region": "r01",
         "revocation_watermark_us": 1797854403000000,
         "check_version": "0.0.1",
-        "receipt_id": "0f9b2c397faa5657a09135ee270bfb97c5bfa33c71996137a92d6e23f1bf0d6f",
-        "leaf_hash": "0f9b2c397faa5657a09135ee270bfb97c5bfa33c71996137a92d6e23f1bf0d6f",
+        "receipt_id": "029f45ad9994d0cd79df0c5bbc363f7d15499d26f21646aca7a758ddf990f91f",
+        "leaf_hash": "029f45ad9994d0cd79df0c5bbc363f7d15499d26f21646aca7a758ddf990f91f",
         "root_ref": null
       }
     },
@@ -482,7 +456,7 @@
       "action": {
         "action_id": "1a7a2cbcb361a32578d7d18cd14df72cd6d07841cc423d5487ff4b25576fd747",
         "by": "agent:gw-bot1",
-        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "grant": "1985da1f71026642a337c86323528c237f31d177d62494161ef0af9b3726d2ad",
         "principal_account": "human:gw-alice",
         "policy_version": "p1",
         "client_ts_us": 1797854404000000,
@@ -501,14 +475,13 @@
         "schema": "anumati.receipt/1",
         "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
         "delegation_chain": [
-          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+          "1985da1f71026642a337c86323528c237f31d177d62494161ef0af9b3726d2ad"
         ],
         "scope_evaluated": [
           {
             "rails": [
               "ach",
-              "order",
-              "wallet_spend"
+              "order"
             ],
             "scope": {
               "order": {
@@ -526,17 +499,6 @@
                 "market_caps_minor": {
                   "MKT-A": 30000
                 }
-              },
-              "wallet_spend": {
-                "assets": [
-                  "USDC"
-                ],
-                "payee_allowlist": [
-                  "0xpayee01"
-                ],
-                "venues": [
-                  "x402-sim"
-                ]
               },
               "ach": {
                 "directions": [
@@ -589,8 +551,8 @@
         "region": "r01",
         "revocation_watermark_us": 1797854404000000,
         "check_version": "0.0.1",
-        "receipt_id": "50e2441b64b5b013c8dd650004beebad2b015dc0f403f0b92d3c5e48d7e217c7",
-        "leaf_hash": "50e2441b64b5b013c8dd650004beebad2b015dc0f403f0b92d3c5e48d7e217c7",
+        "receipt_id": "0852d9a7385d7df8167bb33b522113ebc9ce67f0aa906b97fadb6379f569aced",
+        "leaf_hash": "0852d9a7385d7df8167bb33b522113ebc9ce67f0aa906b97fadb6379f569aced",
         "root_ref": null
       }
     },
@@ -603,7 +565,7 @@
       "action": {
         "action_id": "e3b2f1c3907788ad01da2771b2a8017b9db22e992ba77b94855afce4dc58c2d6",
         "by": "agent:gw-bot1",
-        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "grant": "1985da1f71026642a337c86323528c237f31d177d62494161ef0af9b3726d2ad",
         "principal_account": "human:gw-alice",
         "policy_version": "p1",
         "client_ts_us": 1797854405000000,
@@ -623,14 +585,13 @@
         "schema": "anumati.receipt/1",
         "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
         "delegation_chain": [
-          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+          "1985da1f71026642a337c86323528c237f31d177d62494161ef0af9b3726d2ad"
         ],
         "scope_evaluated": [
           {
             "rails": [
               "ach",
-              "order",
-              "wallet_spend"
+              "order"
             ],
             "scope": {
               "order": {
@@ -648,17 +609,6 @@
                 "market_caps_minor": {
                   "MKT-A": 30000
                 }
-              },
-              "wallet_spend": {
-                "assets": [
-                  "USDC"
-                ],
-                "payee_allowlist": [
-                  "0xpayee01"
-                ],
-                "venues": [
-                  "x402-sim"
-                ]
               },
               "ach": {
                 "directions": [
@@ -712,8 +662,8 @@
         "region": "r01",
         "revocation_watermark_us": 1797854405000000,
         "check_version": "0.0.1",
-        "receipt_id": "c3418b1c6e73785f6912806e6b18de65b3056da15ba86dd799233efa2f96bdf5",
-        "leaf_hash": "c3418b1c6e73785f6912806e6b18de65b3056da15ba86dd799233efa2f96bdf5",
+        "receipt_id": "1b191dd51b78f21c808be0c8dbe4cc38af855b4bd4aa9f28cb312d296dd97db7",
+        "leaf_hash": "1b191dd51b78f21c808be0c8dbe4cc38af855b4bd4aa9f28cb312d296dd97db7",
         "root_ref": null
       }
     },
@@ -786,7 +736,7 @@
       "action": {
         "action_id": "1d37bc440aa46d9b17ac96636f29082f89de20f86e67aa6af9a01a8a3680573e",
         "by": "agent:gw-bot1",
-        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "grant": "1985da1f71026642a337c86323528c237f31d177d62494161ef0af9b3726d2ad",
         "principal_account": "human:gw-alice",
         "policy_version": "p1",
         "client_ts_us": 1797854407000000,
@@ -807,14 +757,13 @@
         "schema": "anumati.receipt/1",
         "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
         "delegation_chain": [
-          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+          "1985da1f71026642a337c86323528c237f31d177d62494161ef0af9b3726d2ad"
         ],
         "scope_evaluated": [
           {
             "rails": [
               "ach",
-              "order",
-              "wallet_spend"
+              "order"
             ],
             "scope": {
               "order": {
@@ -832,17 +781,6 @@
                 "market_caps_minor": {
                   "MKT-A": 30000
                 }
-              },
-              "wallet_spend": {
-                "assets": [
-                  "USDC"
-                ],
-                "payee_allowlist": [
-                  "0xpayee01"
-                ],
-                "venues": [
-                  "x402-sim"
-                ]
               },
               "ach": {
                 "directions": [
@@ -897,8 +835,8 @@
         "region": "r01",
         "revocation_watermark_us": 1797854407000000,
         "check_version": "0.0.1",
-        "receipt_id": "2f451076ebe6e5fbf84fe91a97b46c395c9911c850745bf870c6a68e98bae3f4",
-        "leaf_hash": "2f451076ebe6e5fbf84fe91a97b46c395c9911c850745bf870c6a68e98bae3f4",
+        "receipt_id": "a4d49bc809417769ca201d7d9345fd56a621fe5637ada40347fefc47d809d52b",
+        "leaf_hash": "a4d49bc809417769ca201d7d9345fd56a621fe5637ada40347fefc47d809d52b",
         "root_ref": null
       }
     },
@@ -911,7 +849,7 @@
       "action": {
         "action_id": "8605639d116597c569bafc7a83a1d50670e4472551b09d3f7c6e1a89df6868f1",
         "by": "agent:gw-bot1",
-        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "grant": "1985da1f71026642a337c86323528c237f31d177d62494161ef0af9b3726d2ad",
         "principal_account": "human:gw-alice",
         "policy_version": "p1",
         "client_ts_us": 1797854408000000,
@@ -931,14 +869,13 @@
         "schema": "anumati.receipt/1",
         "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
         "delegation_chain": [
-          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+          "1985da1f71026642a337c86323528c237f31d177d62494161ef0af9b3726d2ad"
         ],
         "scope_evaluated": [
           {
             "rails": [
               "ach",
-              "order",
-              "wallet_spend"
+              "order"
             ],
             "scope": {
               "order": {
@@ -956,17 +893,6 @@
                 "market_caps_minor": {
                   "MKT-A": 30000
                 }
-              },
-              "wallet_spend": {
-                "assets": [
-                  "USDC"
-                ],
-                "payee_allowlist": [
-                  "0xpayee01"
-                ],
-                "venues": [
-                  "x402-sim"
-                ]
               },
               "ach": {
                 "directions": [
@@ -1020,8 +946,8 @@
         "region": "r01",
         "revocation_watermark_us": 1797854408000000,
         "check_version": "0.0.1",
-        "receipt_id": "e3627beeffc6faaa37818e6a5e28558ec63dc6a001823f49204d91a4e67742fd",
-        "leaf_hash": "e3627beeffc6faaa37818e6a5e28558ec63dc6a001823f49204d91a4e67742fd",
+        "receipt_id": "1e61221b2488ec5c96f73392743016695d06177ce9705494b592e17d6ad3c400",
+        "leaf_hash": "1e61221b2488ec5c96f73392743016695d06177ce9705494b592e17d6ad3c400",
         "root_ref": null
       }
     },
@@ -1034,7 +960,7 @@
       "action": {
         "action_id": "c5759d32b81e4d312299724032e39395d10fd2aaa1ba1cd0df123930ad945430",
         "by": "agent:gw-bot1",
-        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "grant": "1985da1f71026642a337c86323528c237f31d177d62494161ef0af9b3726d2ad",
         "principal_account": "human:gw-bob",
         "policy_version": "p1",
         "client_ts_us": 1797854409000000,
@@ -1054,14 +980,13 @@
         "schema": "anumati.receipt/1",
         "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
         "delegation_chain": [
-          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+          "1985da1f71026642a337c86323528c237f31d177d62494161ef0af9b3726d2ad"
         ],
         "scope_evaluated": [
           {
             "rails": [
               "ach",
-              "order",
-              "wallet_spend"
+              "order"
             ],
             "scope": {
               "order": {
@@ -1079,17 +1004,6 @@
                 "market_caps_minor": {
                   "MKT-A": 30000
                 }
-              },
-              "wallet_spend": {
-                "assets": [
-                  "USDC"
-                ],
-                "payee_allowlist": [
-                  "0xpayee01"
-                ],
-                "venues": [
-                  "x402-sim"
-                ]
               },
               "ach": {
                 "directions": [
@@ -1143,8 +1057,8 @@
         "region": "r01",
         "revocation_watermark_us": 1797854409000000,
         "check_version": "0.0.1",
-        "receipt_id": "efd713418680091a41b78d22d7df1f1b3859ced2efc0ca35e75e93057c70e1dc",
-        "leaf_hash": "efd713418680091a41b78d22d7df1f1b3859ced2efc0ca35e75e93057c70e1dc",
+        "receipt_id": "c3072ac46505fc1db44e257a1cdcacf3344215418af1b246280d079188ec3a5c",
+        "leaf_hash": "c3072ac46505fc1db44e257a1cdcacf3344215418af1b246280d079188ec3a5c",
         "root_ref": null
       }
     },
@@ -1157,7 +1071,7 @@
       "action": {
         "action_id": "a1c045d88a9fbd915e3ffa3bdc635283b8eb5ccb68651647d6a1e3e2bed22e15",
         "by": "agent:gw-bot1",
-        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "grant": "1985da1f71026642a337c86323528c237f31d177d62494161ef0af9b3726d2ad",
         "principal_account": "human:gw-alice",
         "policy_version": "p1",
         "client_ts_us": 1797854410600000,
@@ -1217,7 +1131,7 @@
       "action": {
         "action_id": "567828e30eebc4c865aef3ed61b81994db0948f06e724033e0897564fbb673c9",
         "by": "agent:gw-bot1",
-        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "grant": "1985da1f71026642a337c86323528c237f31d177d62494161ef0af9b3726d2ad",
         "principal_account": "human:gw-alice",
         "policy_version": "p2",
         "client_ts_us": 1797854411000000,
@@ -1277,7 +1191,7 @@
       "action": {
         "action_id": "a0ca84db3ef68dd65ae1e5235b4f49eb99ec1efdfd0c933a8757211780b989e0",
         "by": "agent:gw-bot1",
-        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "grant": "1985da1f71026642a337c86323528c237f31d177d62494161ef0af9b3726d2ad",
         "principal_account": "human:gw-alice",
         "policy_version": "p1",
         "client_ts_us": 1797854412000000,
@@ -1337,7 +1251,7 @@
       "action": {
         "action_id": "e3b2f1c3907788ad01da2771b2a8017b9db22e992ba77b94855afce4dc58c2d6",
         "by": "agent:gw-bot1",
-        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "grant": "1985da1f71026642a337c86323528c237f31d177d62494161ef0af9b3726d2ad",
         "principal_account": "human:gw-alice",
         "policy_version": "p1",
         "client_ts_us": 1797854413000000,
@@ -1397,7 +1311,7 @@
       "action": {
         "action_id": "bfef856e59db17ee776a6e93c5daefe3d529bc858e3760a1eedcad8290fb3aeb",
         "by": "agent:gw-bot1",
-        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "grant": "1985da1f71026642a337c86323528c237f31d177d62494161ef0af9b3726d2ad",
         "principal_account": "human:gw-alice",
         "policy_version": "p1",
         "client_ts_us": 1797854414000000,
@@ -1417,14 +1331,13 @@
         "schema": "anumati.receipt/1",
         "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
         "delegation_chain": [
-          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+          "1985da1f71026642a337c86323528c237f31d177d62494161ef0af9b3726d2ad"
         ],
         "scope_evaluated": [
           {
             "rails": [
               "ach",
-              "order",
-              "wallet_spend"
+              "order"
             ],
             "scope": {
               "order": {
@@ -1442,17 +1355,6 @@
                 "market_caps_minor": {
                   "MKT-A": 30000
                 }
-              },
-              "wallet_spend": {
-                "assets": [
-                  "USDC"
-                ],
-                "payee_allowlist": [
-                  "0xpayee01"
-                ],
-                "venues": [
-                  "x402-sim"
-                ]
               },
               "ach": {
                 "directions": [
@@ -1506,8 +1408,8 @@
         "region": "r01",
         "revocation_watermark_us": 1797854414000000,
         "check_version": "0.0.1",
-        "receipt_id": "c6cae49b23a977cb040f4e0654f87ee9d413adf8d3734c3e29f78ba628227e2b",
-        "leaf_hash": "c6cae49b23a977cb040f4e0654f87ee9d413adf8d3734c3e29f78ba628227e2b",
+        "receipt_id": "d067eafe388f24ed39c167cf4baa5a5a7839050f76e142c5b3f5a423d3ffe463",
+        "leaf_hash": "d067eafe388f24ed39c167cf4baa5a5a7839050f76e142c5b3f5a423d3ffe463",
         "root_ref": null
       }
     },
@@ -1520,7 +1422,7 @@
       "action": {
         "action_id": "046cad5c8f2ae85695503b3c90834b04fcc5602ab017d2eddb94b73ae041da93",
         "by": "agent:gw-bot1",
-        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "grant": "b55a8a378a3810bff0f392e589f0001d051d3048bb4512e3943041b06fd3ce65",
         "principal_account": "human:gw-alice",
         "policy_version": "p1",
         "client_ts_us": 1797854415000000,
@@ -1538,32 +1440,14 @@
         "schema": "anumati.receipt/1",
         "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
         "delegation_chain": [
-          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+          "b55a8a378a3810bff0f392e589f0001d051d3048bb4512e3943041b06fd3ce65"
         ],
         "scope_evaluated": [
           {
             "rails": [
-              "ach",
-              "order",
               "wallet_spend"
             ],
             "scope": {
-              "order": {
-                "instrument_classes": [
-                  "us_equity",
-                  "event_contract"
-                ],
-                "sides": [
-                  "buy",
-                  "sell"
-                ],
-                "venues": [
-                  "sim"
-                ],
-                "market_caps_minor": {
-                  "MKT-A": 30000
-                }
-              },
               "wallet_spend": {
                 "assets": [
                   "USDC"
@@ -1573,17 +1457,6 @@
                 ],
                 "venues": [
                   "x402-sim"
-                ]
-              },
-              "ach": {
-                "directions": [
-                  "credit"
-                ],
-                "counterparty_classes": [
-                  "own_linked_account"
-                ],
-                "venues": [
-                  "ach-sim"
                 ]
               }
             },
@@ -1625,8 +1498,8 @@
         "region": "r01",
         "revocation_watermark_us": 1797854415000000,
         "check_version": "0.0.1",
-        "receipt_id": "3206c862b88782b48ffaf151d433604f2e32b97415a186979eb599a02e64c985",
-        "leaf_hash": "3206c862b88782b48ffaf151d433604f2e32b97415a186979eb599a02e64c985",
+        "receipt_id": "30d436e91bada5a9fc9356d2df0c6755c2758019f93a9c900571d8851da384c2",
+        "leaf_hash": "30d436e91bada5a9fc9356d2df0c6755c2758019f93a9c900571d8851da384c2",
         "root_ref": null
       }
     },
@@ -1639,7 +1512,7 @@
       "action": {
         "action_id": "f505db6884f3ba27b773e56774f0dea9292d150ae51531398cee72e9c112c5a4",
         "by": "agent:gw-bot1",
-        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "grant": "b55a8a378a3810bff0f392e589f0001d051d3048bb4512e3943041b06fd3ce65",
         "principal_account": "human:gw-alice",
         "policy_version": "p1",
         "client_ts_us": 1797854416000000,
@@ -1657,32 +1530,14 @@
         "schema": "anumati.receipt/1",
         "principal_ref": "0f4156badd62c0e757fd100993d9e1c67e437037c4e585d264cc769ad5323c88",
         "delegation_chain": [
-          "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9"
+          "b55a8a378a3810bff0f392e589f0001d051d3048bb4512e3943041b06fd3ce65"
         ],
         "scope_evaluated": [
           {
             "rails": [
-              "ach",
-              "order",
               "wallet_spend"
             ],
             "scope": {
-              "order": {
-                "instrument_classes": [
-                  "us_equity",
-                  "event_contract"
-                ],
-                "sides": [
-                  "buy",
-                  "sell"
-                ],
-                "venues": [
-                  "sim"
-                ],
-                "market_caps_minor": {
-                  "MKT-A": 30000
-                }
-              },
               "wallet_spend": {
                 "assets": [
                   "USDC"
@@ -1692,17 +1547,6 @@
                 ],
                 "venues": [
                   "x402-sim"
-                ]
-              },
-              "ach": {
-                "directions": [
-                  "credit"
-                ],
-                "counterparty_classes": [
-                  "own_linked_account"
-                ],
-                "venues": [
-                  "ach-sim"
                 ]
               }
             },
@@ -1744,8 +1588,8 @@
         "region": "r01",
         "revocation_watermark_us": 0,
         "check_version": "0.0.1",
-        "receipt_id": "a3068049c2fde9c48dc7543bc804dd9ea569391a4ae0828d05ebe6d930aa171f",
-        "leaf_hash": "a3068049c2fde9c48dc7543bc804dd9ea569391a4ae0828d05ebe6d930aa171f",
+        "receipt_id": "79e2a143f8cc429e07cf576a67aab154049c73d730044c3a64eba200f891efb5",
+        "leaf_hash": "79e2a143f8cc429e07cf576a67aab154049c73d730044c3a64eba200f891efb5",
         "root_ref": null
       }
     },
@@ -1758,7 +1602,7 @@
       "action": {
         "action_id": "046cad5c8f2ae85695503b3c90834b04fcc5602ab017d2eddb94b73ae041da93",
         "by": "agent:gw-bot1",
-        "grant": "f8ce8e49ae1239b033f861124364f87e18020eef13634f7fb565222ca13d90c9",
+        "grant": "b55a8a378a3810bff0f392e589f0001d051d3048bb4512e3943041b06fd3ce65",
         "principal_account": "human:gw-alice",
         "policy_version": "p1",
         "client_ts_us": 1797854417000000,

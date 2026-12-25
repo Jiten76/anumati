@@ -19,10 +19,11 @@ from pathlib import Path
 from typing import Any
 
 from anumati import __version__
-from anumati.canonical import leaf_hash, principal_ref
+from anumati.canonical import canonical_bytes, leaf_hash, principal_ref
 from anumati.check import CheckResult, Policy, RegionState, SpendEntry, check, record
-from anumati.grants import Grant, Registry, harness_private_key, sign_grant
+from anumati.grants import SIGNING_CONTEXT, Grant, Registry, harness_private_key, sign_grant
 from anumati.ids import synthetic_action_id
+from anumati.limits import grant_problems
 from anumati.receipt import action_fields, schema_for, seal
 from anumati.scope import effective_scope
 
@@ -47,6 +48,28 @@ def _absent(kind: str, name: str) -> str:
     return leaf_hash({kind: name})
 
 
+def plant_grant(reg: Registry, g: Grant) -> str:
+    """Harness only: put a grant in past loading, to test what ``check()`` does with one that loading refuses (decision 0025)."""
+    reg.grants[g.grant_hash] = g
+    return g.grant_hash
+
+
+def sign_anyway(body: Mapping[str, Any], key: Any) -> Grant:
+    """Harness only: a valid signature on a grant that ``sign_grant`` refuses."""
+    return Grant(body=dict(body), signature=key.sign(SIGNING_CONTEXT + canonical_bytes(dict(body))))
+
+
+def load_anyway(reg: Registry, body: Mapping[str, Any], key: Any) -> Grant:
+    """Harness only: sign and load a grant the usual way, or past both if they refuse it, as some tests need."""
+    if grant_problems(body):
+        g = sign_anyway(body, key)
+        plant_grant(reg, g)
+    else:
+        g = sign_grant(body, key)
+        reg.add(g)
+    return g
+
+
 def build_registry(grant_specs: list[Mapping[str, Any]]) -> tuple[Registry, dict[str, str]]:
     """Sign each scenario grant with its grantor's harness key. Returns (registry, name -> hash)."""
     reg = Registry()
@@ -67,14 +90,15 @@ def build_registry(grant_specs: list[Mapping[str, Any]]) -> tuple[Registry, dict
         }
         key = harness_private_key(spec["grantor"])
         reg.add_key(spec["grantor"], key.public_key())
-        g = sign_grant(body, key)
+        refused = bool(grant_problems(body))
+        g = (sign_anyway if refused else sign_grant)(body, key)
         if spec["signature"] == "tampered":
             sig = bytearray(g.signature)
             sig[0] ^= 0x01
             g = Grant(body=g.body, signature=bytes(sig))
         elif spec["signature"] != "valid":
             raise ValueError(f"unknown signature mode {spec['signature']!r}")
-        names[spec["name"]] = reg.add(g)
+        names[spec["name"]] = plant_grant(reg, g) if refused else reg.add(g)
     return reg, names
 
 

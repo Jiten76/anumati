@@ -12,12 +12,13 @@ from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
+from anumati.limits import DOLLARS_UNLESS_SAID, OPTIONAL, currencies
 from anumati.review import MAX_FILES, Desk, Request, Run, most_at_once, most_in_total, most_often
 from anumati.scope import shares_sound
 
 PAGE_ROWS = 50
 RAILS = {"order": "place orders", "wallet_spend": "pay from a wallet", "ach": "send bank transfers", "card": "pay by card"}
-RULES = {"venues": "Where", "instrument_classes": "What it can trade", "sides": "Buy or sell", "market_caps_minor": "Most in each market", "assets": "Paying with",
+RULES = {"venues": "Where", "instrument_classes": "What it can trade", "sides": "Buy or sell", "market_caps_minor": "Most in each market (event contracts only)", "instruments": "Which ones", "assets": "Paying with",
          "payee_allowlist": "Who can be paid", "directions": "Direction", "counterparty_classes": "Kinds of account", "currencies": "Currency",
          "merchant_categories": "Merchant categories", "any_merchant_categories": "Categories where any merchant is allowed", "merchant_countries": "Merchant countries"}
 STATES = {"active": "Active", "early": "Not started", "expired": "Expired", "revoked": "Revoked", "stopping": "Stopping", "stopped": "Stopped", "invalid": "Not valid"}
@@ -126,11 +127,11 @@ def money(n: Any, currencies: Any) -> str:
 
 
 def grant_money(body: Mapping[str, Any], n: int) -> str:
-    """Orders and bank transfers are counted in US cents by every adapter here; wallets and cards name their own."""
+    """An amount in the one currency the grant is counted in (``limits.currencies``)."""
     scope = body["scope"]
     out: list[str] = []
     for r in body["rails"]:
-        out += scope[r].get("assets", []) if r == "wallet_spend" else scope[r].get("currencies", []) if r == "card" else ["USD"]
+        out += [c for c in currencies(r, scope[r]) if c not in out]
     return money(n, out)
 
 
@@ -181,6 +182,11 @@ class Pages:
         title, text = REFUSALS.get(reason, ("The signer refused", f"Nothing was signed. Its reason: {reason}."))
         return self.message(title, text.format(slo=self.desk.authority.slo_ms // 1000), back)
 
+    def planted(self, h: str) -> str:
+        """A practice desk says which of its requests and runs are broken on purpose."""
+        what = self.desk.examples.get(h)
+        return f'<p class="soft"><b>Example, broken on purpose.</b> {html.escape(what)}</p>' if what else ""
+
     # ---- one grant, asked for or signed
 
     def facts(self, b: Mapping[str, Any]) -> str:
@@ -198,7 +204,9 @@ class Pages:
                     f'so the figures here can be lower than the limits written in it: {grant_money(b, lim["notional_cap_minor"])} and {speed["max_actions"]:,} times.</p>')
         rows = []
         for rail in b["rails"]:
-            for k, v in b["scope"][rail].items():
+            unsaid: dict[str, Any] = {"currencies": ["USD"]} if rail in DOLLARS_UNLESS_SAID else {}
+            unsaid |= {k: ["any"] for k in OPTIONAL.get(rail, ())}
+            for k, v in (unsaid | dict(b["scope"][rail])).items():
                 name = RULES[k] if len(b["rails"]) == 1 else f"{RULES[k]} (to {RAILS[rail]})"
                 items = [f"{self.show(m)}: {grant_money(b, most_in_total(b, c))}" for m, c in v.items()] if isinstance(v, dict) else [self.show(x) for x in v]
                 rows.append((name, "<br>".join(items) or "none"))
@@ -218,10 +226,10 @@ class Pages:
                 items.append(f'<div class="item"><b>{self.show(q.file)}</b><p class="bad">{" ".join(self.show(p) for p in q.problems)}</p></div>')
             elif q.problems:
                 who = q.body.get("grantee", "")
-                items.append(f'<a class="item" href="/request/{q.hash}"><b>{self.show(who)}</b><p class="bad">Cannot be approved. {self.show(q.problems[0])}</p></a>')
+                items.append(f'<a class="item" href="/request/{q.hash}"><b>{self.show(who)}</b><p class="bad">Cannot be approved. {self.show(q.problems[0])}</p>{self.planted(q.hash)}</a>')
             else:
                 items.append(f'<a class="item" href="/request/{q.hash}"><div class="row"><b>{self.show(q.body["grantee"])}</b><span>up to {grant_money(q.body, most_in_total(q.body))}</span></div>'
-                             f'<p class="soft">wants to {doing(q.body)} for you, until {when(q.body["expires_us"])}</p></a>')
+                             f'<p class="soft">wants to {doing(q.body)} for you, until {when(q.body["expires_us"])}</p>{self.planted(q.hash)}</a>')
         n = len(items)
         if len(list(self.desk.requests_dir.glob("*.json"))) > MAX_FILES:
             items.append(f'<p class="note">There are more than {MAX_FILES} request files. Only the first {MAX_FILES} by name are read.</p>')
@@ -232,12 +240,12 @@ class Pages:
         if q.problems:
             why = "".join(f"<p>{self.show(p)}</p>" for p in q.problems)
             acts = self.form("/reject", q.hash, token, "<button>Reject it</button>")
-            return self.page("Request", f'<h1>You cannot approve this request</h1><div class="note">{why}</div>{acts}{self.statement(q.body, q.hash)}', "/")
+            return self.page("Request", f'<h1>You cannot approve this request</h1>{self.planted(q.hash)}<div class="note">{why}</div>{acts}{self.statement(q.body, q.hash)}', "/")
         acts = self.form("/approve", q.hash, token, '<div><label for="pin">Your PIN</label><input id="pin" name="pin" type="password" autocomplete="off" required></div><button class="go">Approve and sign</button>')
         no = self.form("/reject", q.hash, token, "<span>Not what you want?</span><button>Reject it</button>")
         odd = '<p class="note"><b>It has characters that are hidden or can pass for others.</b> Each is marked below with its code. An honest request rarely needs them.</p>'
         odd = odd if any(not (" " <= c <= "~") for k, v in values(q.body) for c in f"{k}{v}") else ""
-        return self.page("Request", f'<h1>{self.show(q.body["grantee"])} wants to {doing(q.body)} for you</h1>{odd}{self.facts(q.body)}{self.statement(q.body, q.hash)}{acts}{no}', "/")
+        return self.page("Request", f'<h1>{self.show(q.body["grantee"])} wants to {doing(q.body)} for you</h1>{self.planted(q.hash)}{odd}{self.facts(q.body)}{self.statement(q.body, q.hash)}{acts}{no}', "/")
 
     # ---- signed grants
 
@@ -321,14 +329,14 @@ class Pages:
         items = []
         for i, r in enumerate(self.desk.runs()):
             if r.problem and not r.receipts:
-                items.append(f'<div class="item"><b>{self.show(r.path.name)}</b><p class="bad">This folder could not be read: {self.show(r.problem)}</p></div>')
+                items.append(f'<div class="item"><b>{self.show(r.path.name)}</b><p class="bad">This folder could not be read: {self.show(r.problem)}</p>{self.planted(r.path.name)}</div>')
                 continue
             o = r.verdicts["sakshi"]["run_outcome"] if r.verdicts else ""
             moved = r.verdicts is not None and self.moved(r.verdicts["sakshi"])
             word = {"clean": ("good", "Nothing moved without permission"), "challenge": ("unsure", "Something needs a look"),
                     "violation": ("bad", "Money moved without permission" if moved else "The proofs do not hold")}.get(o, ("unsure", "No verdict"))
             items.append(f'<a class="item" href="/run/{i}"><div class="row"><b>{self.show(r.path.name)}</b><span class="state {word[0]}">{word[1]}</span></div>'
-                         f'<p class="soft">{self.show(r.label)}. {len(r.receipts):,} receipts, {len(r.receipts) - len(r.unproven):,} proven</p></a>')
+                         f'<p class="soft">{self.show(r.label)}. {len(r.receipts):,} receipts, {len(r.receipts) - len(r.unproven):,} proven</p>{self.planted(r.path.name)}</a>')
         return self.page("Receipts", "<h1>What agents did, and the proof</h1>" + ("".join(items) or "<p>No runs were given to this desk.</p>"), "/runs")
 
     def run(self, i: int, run: Run, only: str, start: int) -> str:

@@ -44,7 +44,7 @@ from anumati import check as C
 from anumati.check import Policy, RegionState, check, record
 from anumati.codes import ReasonCode
 from anumati.grants import Grant, Registry, harness_private_key, sign_grant, signature_ok
-from anumati.harness import ROOT, iso_to_us, load_frozen
+from anumati.harness import ROOT, iso_to_us, load_anyway, load_frozen
 from anumati.ids import synthetic_action_id
 
 EXPECTED = json.loads((ROOT / "expectations" / "region-limits.json").read_text())
@@ -232,12 +232,12 @@ def run_family(i: int, seed: int) -> Counter[str]:
     tallies: dict[str, Tally] = {}
     for n, (grantor, grantee, b, up) in enumerate(plan):
         key, above_it = harness_private_key(grantor), chains[up] if up >= 0 else []
-        g = sign_grant({"grantor": grantor, "grantee": grantee, "parent": above_it[-1] if above_it else None, **b, "nonce": f"rl-{i}-{n}",
+        g = load_anyway(reg, {"grantor": grantor, "grantee": grantee, "parent": above_it[-1] if above_it else None, **b, "nonce": f"rl-{i}-{n}",
                         "not_before_us": T0 - S, "expires_us": T0 + 86_400 * S}, key)
         reg.add_key(grantor, key.public_key())
         if not signature_ok(g, reg.keys[grantor]):
             raise SystemExit("a generated grant does not verify")
-        chains.append([*above_it, reg.add(g)])
+        chains.append([*above_it, g.grant_hash])
         tallies[chains[-1][-1]] = Tally(b, kind)
     states = {x: RegionState(x, {POLICY.version}, T0 + 86_400 * S) for x in REGIONS}
     out: Counter[str] = Counter({"families": 1, f"hops_{len(bodies)}": 1, f"kind_{kind}": 1, "twins": len(plan) - len(bodies)})

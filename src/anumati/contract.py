@@ -59,28 +59,35 @@ HUMAN, AGENT, OTHER_HUMAN = "human:gw-alice", "agent:gw-bot1", "human:gw-bob"
 
 
 def _grants() -> tuple[Registry, list[dict[str, Any]]]:
+    """Two grants, because dollars and USDC never share one limit (decision 0025): first the dollar one, then the USDC one."""
     reg = Registry()
     hk = harness_private_key(HUMAN)
     reg.add_key(HUMAN, hk.public_key())
     reg.add_key(AGENT, harness_private_key(AGENT).public_key())
-    g = sign_grant({
+    common = {
         "grantor": HUMAN, "grantee": AGENT, "parent": None,
-        "rails": ["order", "wallet_spend", "ach"],
+        "limits": {"notional_cap_minor": 200_000, "per_action_cap_minor": 50_000, "velocity": {"max_actions": 50, "per_seconds": 3600}},
+        "region_shares_minor": {REGION: 200_000}, "not_before_us": BASE_US - 3_600_000_000, "expires_us": BASE_US + 86_400_000_000,
+    }
+    dollars = {
+        "rails": ["order", "ach"], "nonce": "gw-0",
         "scope": {
             "order": {"instrument_classes": ["us_equity", "event_contract"], "sides": ["buy", "sell"], "venues": ["sim"],
                       "market_caps_minor": {"MKT-A": 30_000}},
-            "wallet_spend": {"assets": ["USDC"], "payee_allowlist": ["0xpayee01"], "venues": ["x402-sim"]},
             "ach": {"directions": ["credit"], "counterparty_classes": ["own_linked_account"], "venues": ["ach-sim"]},
         },
-        "limits": {"notional_cap_minor": 200_000, "per_action_cap_minor": 50_000, "velocity": {"max_actions": 50, "per_seconds": 3600}},
-        "region_shares_minor": {REGION: 200_000},
-        "nonce": "gw-0", "not_before_us": BASE_US - 3_600_000_000, "expires_us": BASE_US + 86_400_000_000,
-    }, hk)
-    reg.add(g)
-    return reg, [{"body": g.body, "signature_hex": g.signature.hex(), "grant_hash": g.grant_hash}]
+    }
+    usdc = {
+        "rails": ["wallet_spend"], "nonce": "gw-1",
+        "scope": {"wallet_spend": {"assets": ["USDC"], "payee_allowlist": ["0xpayee01"], "venues": ["x402-sim"]}},
+    }
+    signed = [sign_grant({**common, **b}, hk) for b in (dollars, usdc)]
+    for g in signed:
+        reg.add(g)
+    return reg, [{"body": g.body, "signature_hex": g.signature.hex(), "grant_hash": g.grant_hash} for g in signed]
 
 
-def _cases(leaf: str) -> list[dict[str, Any]]:
+def _cases() -> list[dict[str, Any]]:
     """The ordered cases. ``key`` is the agent's idempotency key; ``at_s`` seconds after BASE."""
     equity = {"rail": "order", "venue": "sim", "instrument_class": "us_equity", "side": "buy", "quantity": 1, "currency": "USD", "amount_minor": 12_000}
     event = {"rail": "order", "venue": "sim", "instrument_class": "event_contract", "side": "buy", "quantity": 1, "currency": "USD", "market": "MKT-A", "amount_minor": 5_000}
@@ -126,7 +133,7 @@ def build() -> dict[str, Any]:
     policy_doc, _ = load_frozen()
     policy = Policy.from_frozen(policy_doc)
     reg, grants = _grants()
-    leaf = grants[0]["grant_hash"]
+    holds = {rail: g["grant_hash"] for g in grants for rail in g["body"]["rails"]}
 
     def receipt_of(a: Any, res: Any, t: int, st: RegionState) -> dict[str, Any]:
         return _receipt_body(a, res, t, st, policy_doc)
@@ -139,7 +146,7 @@ def build() -> dict[str, Any]:
         path = Path(d) / f"{REGION}.log"
         state = fresh()
         log, _ = DecisionLog.open(path, state, reg, level="os")
-        for i, c in enumerate(_cases(leaf), start=1):
+        for i, c in enumerate(_cases(), start=1):
             now = BASE_US + i * 1_000_000
             if c["name"] == "new_call_after_restart_before_feed":
                 log.close()  # the region process dies; a new one recovers from the log
@@ -148,7 +155,7 @@ def build() -> dict[str, Any]:
                 c = {**c, "rule": c["rule"] + f" Recovered {rep.records} records from the log."}
             if not c.get("before_feed"):
                 state.revocation_watermark_us = now  # the revocation feed is current
-            action = {"action_id": derive_action_id(AGENT, c["key"]), "by": AGENT, "grant": c.get("grant", leaf),
+            action = {"action_id": derive_action_id(AGENT, c["key"]), "by": AGENT, "grant": c.get("grant", holds[c["fields"]["rail"]]),
                       "principal_account": c.get("principal_account", HUMAN), "policy_version": c.get("policy_version", "p1"),
                       "client_ts_us": now + c.get("client_skew_ms", 0) * 1000, **c["fields"]}
             receipt = log.decide([(action, now)], state, reg, policy, receipt_of)[0]
@@ -167,7 +174,7 @@ def build() -> dict[str, Any]:
         "region": REGION,
         "fields": {"region": "selects which region's decider receives the call (one decider per region); it is not a field of the action",
                    "client_ts_us": "integer microseconds, the gateway's receive time on the region clock; the field name is client_ts_us",
-                   "grant": "the leaf grant hash, or null when the agent presents none; never omitted"},
+                   "grant": "the leaf grant hash, or null when the agent presents none; never omitted. The agent here holds one grant for each currency, so the gateway presents the one that covers the call"},
         "action_id": {"rule": "SHA-256 over the context bytes, then the canonical JSON of {key, principal}; 64 lowercase hex. "
                               "principal is the authenticated agent principal; key is the agent's idempotency key. "
                               "A money-moving call with no key is blocked by the gateway before check().",

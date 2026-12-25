@@ -307,7 +307,7 @@ def test_a_signer_takes_a_dead_address_but_not_a_live_one(served: Any, tmp_path:
 
 def test_a_huge_statement_is_refused_not_reported_as_a_dead_signer(served: Any) -> None:
     with pytest.raises(C.SignerRefused, match="bad_request"):
-        sign_grant({**R.grant_body(), "scope": {"x": "y" * 300_000}}, served("human"))
+        sign_grant({**R.grant_body(), "scope": {"order": {"venues": ["y" * 300_000]}}}, served("human"))
 
 
 def test_idle_callers_get_no_more_than_their_share(served: Any, monkeypatch: pytest.MonkeyPatch) -> None:
