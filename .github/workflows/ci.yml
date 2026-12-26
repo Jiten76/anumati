@@ -70,6 +70,7 @@ jobs:
           name: verify-part-${{ strategy.job-index }}
           path: build/*/report.json
           if-no-files-found: ignore
+          overwrite: true  # a re-run of a failed part replaces what that part left
 
   numbers:
     # The last step of make verify that needs the others: every report above against results/.
