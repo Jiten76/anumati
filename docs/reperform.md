@@ -55,6 +55,8 @@ The table is in the order the steps run, and each step starts by printing its na
 
 On the reference laptop (Apple M2, 8 cores, in ordinary use) the whole run took 16 and 19 minutes in two runs. The slowest steps are `canaries` (about four minutes), `test` (about three), then `revocation`, `periods`, `crash` and `withdraw` (about a minute and a half each).
 
+On a GitHub standard runner (2 cores) it took 58 minutes and 24 seconds on 2026-12-26. The checks there now run the same steps at the same size in separate jobs side by side, and a last job runs `numbers` on all their reports (`.github/workflows/ci.yml`).
+
 ## 3. Check one decision by hand
 
 Pick any receipt and verify its proof with nothing but the verifier and the committed public key:

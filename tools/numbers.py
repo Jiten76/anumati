@@ -344,7 +344,7 @@ def render(results: Path) -> str:
                       needs="the owner's testnet wallet and approval", live_kind="testnet"),
         *adapter_rows(r, link, "increase", "Increase ACH", "bank", "Increase sandbox",
                       simulated="SIMULATED bank, not Increase"),
-        ("`make verify` on a clean clone", "at most 10 minutes on a GitHub standard runner", "not yet run on a runner (needs the first push)", "", "`make verify`", ""),
+        ("`make verify` on a clean clone", "at most 10 minutes on a GitHub standard runner", "not met: 58 min 24 s, one step after another at full size (2026-12-26, commit `850626b`)", "GitHub runner, 2 cores", "`make verify`", ""),
     ]
     out = [BEGIN, "",
            f"Reference run: commit `{m['commit']}`, {m['date']}. Every number below is from a local harness on synthetic load, not production; "

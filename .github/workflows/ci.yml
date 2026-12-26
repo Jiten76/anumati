@@ -1,11 +1,9 @@
-# Runs on every push. Nothing has been pushed yet, so none of these jobs has run.
-#
-# verify: the addendum's reperformance run. On a clean clone, make verify runs offline
-# with no keys and reruns every README number (make numbers is part of it). The owner
-# decided on 2026-12-22 to keep the full-scale runs (canaries, attenuation, the
-# 12-region revocation harness, the legitimate corpus) in CI as the guardrail rather
-# than shrink them to fit a time budget: the job fails on any check, and reports its
-# time against the addendum's 10-minute target as a warning, not a failure.
+# Runs on every push. verify-part and numbers together are make verify: the same steps at
+# the same full size (owner decision 2026-12-22: canaries, attenuation, the 12-region
+# revocation harness and the legitimate corpus are not shrunk to fit a time budget). They
+# run side by side because one after another they took 58 min 24 s on a 2-core runner on
+# 2026-12-26, under a 60-minute limit. tests/test_reperform_page.py fails if a step of
+# make verify is missing here or runs twice. Offline and without keys after the install.
 name: verify
 
 on:
@@ -32,10 +30,27 @@ jobs:
       - name: mypy --strict
         run: mypy src/anumati
 
-  verify:
-    name: make verify at full scale (guardrail)
+  verify-part:
+    name: verify, ${{ matrix.part }} (full scale)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Grouped by the times measured on 2026-12-26. canaries alone is about 18 minutes.
+        include:
+          - part: canaries
+            steps: canaries
+          - part: signing
+            steps: periods witness
+          - part: tamper and crash
+            steps: tamper crash
+          - part: limits
+            steps: attenuation region-limits silent-limits
+          - part: scenarios and adapters
+            steps: freeze-check scenarios evidence revocation contract legit kalshi alpaca x402 increase options withdraw crypto cards watch review
+          - part: tests
+            steps: test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -43,16 +58,42 @@ jobs:
           python-version: "3.13"
       - name: Install (the only networked step)
         run: python -m pip install -c constraints.txt -e '.[dev]'
-      - name: make verify, timed against the 10-minute target
+      - name: make ${{ matrix.steps }}
         run: |
           start=$(date +%s)
-          make verify
-          took=$(( $(date +%s) - start ))
-          echo "make verify took ${took}s on $(nproc) cores" | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ "$took" -gt 600 ]; then
-            echo "::warning::make verify took ${took}s, over the addendum's 10-minute target (full scale kept by owner decision 2026-12-22)"
-          fi
+          make ${{ matrix.steps }}
+          echo "make ${{ matrix.steps }}: $(( $(date +%s) - start ))s on $(nproc) cores" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-part-${{ strategy.job-index }}
+          path: build/*/report.json
+          if-no-files-found: ignore
+
+  numbers:
+    # The last step of make verify that needs the others: every report above against results/.
+    # A report that did not arrive stops it, so a part cannot go missing quietly.
+    name: verify, numbers (needs every part)
+    needs: verify-part
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: python -m pip install -c constraints.txt -e '.[dev]'
+      - name: Collect the reports of this run
+        uses: actions/download-artifact@v4
+        with:
+          pattern: verify-part-*
+          path: build
+          merge-multiple: true
+      - name: make evidence numbers
+        run: make evidence numbers
+      - name: Keep all the reports
         if: always()
         uses: actions/upload-artifact@v4
         with:

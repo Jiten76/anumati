@@ -31,7 +31,7 @@ Status: **milestones 1 to 15 signed off.** Milestone 1 runs on one machine on sy
 
 <!-- results:begin (tools/numbers.py --refresh writes this block) -->
 
-Reference run: commit `850626b`, 2026-12-26. Every number below is from a local harness on synthetic load, not production; the raw output for each row is committed under `results/`. Tests: **1082 tests**.
+Reference run: commit `850626b`, 2026-12-26. Every number below is from a local harness on synthetic load, not production; the raw output for each row is committed under `results/`. Tests: **1083 tests**.
 
 | Measure | Target | Measured | Hardware | Command | Raw output |
 |---|---|---|---|---|---|
@@ -80,7 +80,7 @@ Reference run: commit `850626b`, 2026-12-26. Every number below is from a local 
 | Canary detection in a live testnet (Base Sepolia through the public x402 facilitator) | 100%, at least 100 a class | no live run yet (needs the owner's testnet wallet and approval) |  | `make x402` (replay) |  |
 | Increase ACH adapter, offline (SIMULATED bank, not Increase) | 0 denies forwarded, 0 executed without a proven allow, broken setups caught | 0 of 1,600 canary denies forwarded, 0 executed without a proven allow; 2/2 broken setups caught | any | `make increase` | [increase.json](results/increase.json) |
 | Canary detection in a live sandbox (Increase sandbox) | 100%, at least 100 a class | no live run yet (needs the owner's account and approval) |  | `make increase` (replay) |  |
-| `make verify` on a clean clone | at most 10 minutes on a GitHub standard runner | not yet run on a runner (needs the first push) |  | `make verify` |  |
+| `make verify` on a clean clone | at most 10 minutes on a GitHub standard runner | not met: 58 min 24 s, one step after another at full size (2026-12-26, commit `850626b`) | GitHub runner, 2 cores | `make verify` |  |
 
 <!-- results:end -->
 

@@ -17,6 +17,17 @@ def test_the_page_describes_every_step_of_make_verify() -> None:
     assert re.findall(r"^\| `([\w-]+)` \|", table, re.M) == steps[1].split()  # and in the order they run
 
 
+def test_ci_runs_every_step_of_make_verify_once() -> None:
+    """CI runs the steps side by side, so a step left out of the list would never be run there."""
+    verify = re.search(r"^verify: (.+)$", (ROOT / "Makefile").read_text(), re.M)
+    assert verify
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    parts = " ".join(re.findall(r"^            steps: (.+)$", ci, re.M)).split()
+    assert sorted([*parts, "numbers"]) == sorted(verify[1].split())
+    assert re.findall(r"^        run: (make .+)$", ci, re.M) == ["make evidence numbers"]
+    assert "          make ${{ matrix.steps }}\n" in ci and "    needs: verify-part\n" in ci
+
+
 def test_commands_can_be_pasted_into_zsh() -> None:
     """An interactive zsh does not know comments: it passes them on as arguments."""
     assert BLOCKS and not [line for b in BLOCKS for line in b.splitlines() if "#" in line]
