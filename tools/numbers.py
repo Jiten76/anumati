@@ -252,7 +252,6 @@ def render(results: Path) -> str:
     bd, bc, bf = r["bench-decision"]["latency"], r["bench-commit"]["commit"]["curve"], r["bench"]
     hw_b = bf["hardware"]
     hw = f"{hw_b['cpu']}, {hw_b['cores']} cores"
-    load_d = r["bench-decision"]["hardware"]["load_average_at_start"][0]
     seed = leg["seed"]
     lab = f"synthetic, generator seed {seed}"
     bseed = re.search(r"seed (\d+)", bf["label"])
@@ -324,7 +323,7 @@ def render(results: Path) -> str:
         ("Crash: lost, doubled or over-limit decisions", "0", f"{cr['lost_answers']} lost, {cr['allowed_twice']} doubled, {len(cr['limits_exceeded'])} over a limit in {cr['lives']} kill -9 lives (200, and one to finish the work)", hw, "`make crash`", link["crash"]),
         ("Single proof verification", "p99 at most 1 ms", f"p99 {pv['p99_ms']} ms{'' if pv['p99_ms'] <= 1 else ' (not met on this run)'}", hw, "`make bench`", link["bench"]),
         ("Decision latency, sustained load, one node", "p99 at most 5 ms, p99.9 at most 20 ms",
-         f"p99 {bd['p99_ms']} ms, p99.9 {bd['p999_ms']} ms at {fmt(bd['offered_per_s'])}/s offered, {blab}{'' if lat_ok else f' (not met: load average {load_d} during the run; a quiet run is pending)'}",
+         f"p99 {bd['p99_ms']} ms, p99.9 {bd['p999_ms']} ms at {fmt(bd['offered_per_s'])}/s offered, {blab}{'' if lat_ok else ' (not met; the slowest 1% varies widely between runs on this laptop, see docs/benchmarks.md)'}",
          hw, "`make bench BENCH_ARGS=\"--only latency\"`", link["bench-decision"]),
         ("Durable commit (decision plus full flush)", "published, no target (decision 0006)",
          f"p99 {worst_commit['p99_ms']} ms at {fmt(worst_commit['offered_per_s'])}/s offered, {blab}", hw, "`make bench BENCH_ARGS=\"--only commit\"`", link["bench-commit"]),
