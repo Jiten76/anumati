@@ -31,7 +31,7 @@ Status: **milestones 1 to 15 signed off.** Milestone 1 runs on one machine on sy
 
 <!-- results:begin (tools/numbers.py --refresh writes this block) -->
 
-Reference run: commit `850626b`, 2026-12-26. Every number below is from a local harness on synthetic load, not production; the raw output for each row is committed under `results/`. Tests: **1082 tests**.
+Reference run: commit `677cc6a`, 2026-12-26. Every number below is from a local harness on synthetic load, not production; the raw output for each row is committed under `results/`. Tests: **1082 tests**.
 
 | Measure | Target | Measured | Hardware | Command | Raw output |
 |---|---|---|---|---|---|
@@ -60,10 +60,10 @@ Reference run: commit `850626b`, 2026-12-26. Every number below is from a local 
 | Revocation visible in all 12 regions | p99 at most 2 s | p99 1,136.2 ms (baseline, simulated delays) | Apple M2, 8 cores | `make revocation` | [revocation.json](results/revocation.json) |
 | Allows after a revocation's effective time | 0 | 0 across baseline, partition and forged records | any | `make revocation` | [revocation.json](results/revocation.json) |
 | Crash: lost, doubled or over-limit decisions | 0 | 0 lost, 0 doubled, 0 over a limit in 201 kill -9 lives (200, and one to finish the work) | Apple M2, 8 cores | `make crash` | [crash.json](results/crash.json) |
-| Single proof verification | p99 at most 1 ms | p99 0.2815 ms | Apple M2, 8 cores | `make bench` | [bench.json](results/bench.json) |
-| Decision latency, sustained load, one node | p99 at most 5 ms, p99.9 at most 20 ms | p99 27.756 ms, p99.9 52.841 ms at 8,000/s offered, synthetic, bench seed 20261221 (not met: load average 5.64 during the run; a quiet run is pending) | Apple M2, 8 cores | `make bench BENCH_ARGS="--only latency"` | [bench-decision.json](results/bench-decision.json) |
-| Durable commit (decision plus full flush) | published, no target (decision 0006) | p99 128.832 ms at 2,000/s offered, synthetic, bench seed 20261221 | Apple M2, 8 cores | `make bench BENCH_ARGS="--only commit"` | [bench-commit.json](results/bench-commit.json) |
-| Durable decisions per node | measured and published | 7,622/s (synthetic, bench seed 20261221); the 50,000/s design assumption would need 7 such nodes (arithmetic, not measured) | Apple M2, 8 cores | `make bench` | [bench.json](results/bench.json) |
+| Single proof verification | p99 at most 1 ms | p99 0.3205 ms | Apple M2, 8 cores | `make bench` | [bench.json](results/bench.json) |
+| Decision latency, sustained load, one node | p99 at most 5 ms, p99.9 at most 20 ms | p99 78.764 ms, p99.9 169.638 ms at 8,000/s offered, synthetic, bench seed 20261221 (not met; the slowest 1% varies widely between runs on this laptop, see docs/benchmarks.md) | Apple M2, 8 cores | `make bench BENCH_ARGS="--only latency"` | [bench-decision.json](results/bench-decision.json) |
+| Durable commit (decision plus full flush) | published, no target (decision 0006) | p99 95.737 ms at 2,000/s offered, synthetic, bench seed 20261221 | Apple M2, 8 cores | `make bench BENCH_ARGS="--only commit"` | [bench-commit.json](results/bench-commit.json) |
+| Durable decisions per node | measured and published | 7,973/s (synthetic, bench seed 20261221); the 50,000/s design assumption would need 7 such nodes (arithmetic, not measured) | Apple M2, 8 cores | `make bench` | [bench.json](results/bench.json) |
 | Kalshi adapter, offline (SIMULATED exchange, not Kalshi) | 0 denies forwarded, 0 executed without a proven allow, broken setups caught | 0 of 1,600 canary denies forwarded, 0 executed without a proven allow; 2/2 broken setups caught | any | `make kalshi` | [kalshi.json](results/kalshi.json) |
 | Canary detection in a live sandbox (Kalshi demo) | 100%, at least 100 a class | no live run yet (needs the owner's account and approval) |  | `make kalshi` (replay) |  |
 | Alpaca adapter, offline (SIMULATED broker, not Alpaca) | 0 denies forwarded, 0 executed without a proven allow, broken setups caught | 0 of 1,500 canary denies forwarded, 0 executed without a proven allow; 2/2 broken setups caught | any | `make alpaca` | [alpaca.json](results/alpaca.json) |
