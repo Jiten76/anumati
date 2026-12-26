@@ -5,13 +5,13 @@
   },
   "cost": {
     "3600": {
-      "cosign_ms_max": 5.01,
-      "cosign_ms_p50": 3.42,
+      "cosign_ms_max": 10.06,
+      "cosign_ms_p50": 3.92,
       "samples": 72
     },
     "60": {
-      "cosign_ms_max": 5.99,
-      "cosign_ms_p50": 3.22,
+      "cosign_ms_max": 13.3,
+      "cosign_ms_p50": 3.86,
       "samples": 180
     }
   },
