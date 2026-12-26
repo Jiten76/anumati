@@ -5,9 +5,9 @@
     "cpu": "Apple M2",
     "cores": 8,
     "load_average_at_start": [
-      5.0,
-      4.8,
-      3.92
+      3.33,
+      5.53,
+      11.69
     ],
     "memory_bytes": 17179869184,
     "os": "Darwin 23.1.0",
@@ -21,60 +21,60 @@
         "flush": "full",
         "offered_per_s": 200.0,
         "decisions": 1961,
-        "p50_ms": 8.387,
-        "p99_ms": 22.905,
-        "p999_ms": 35.334,
-        "max_ms": 35.439,
+        "p50_ms": 9.293,
+        "p99_ms": 22.923,
+        "p999_ms": 41.069,
+        "max_ms": 42.39,
         "batch_size_mean": 1.12,
         "batch_service_ms": {
-          "p50": 3.796,
-          "p99": 12.992,
-          "max": 30.26
+          "p50": 4.74,
+          "p99": 14.773,
+          "max": 38.837
         }
       },
       {
         "flush": "full",
         "offered_per_s": 400.0,
-        "decisions": 4048,
-        "p50_ms": 9.743,
-        "p99_ms": 113.896,
-        "p999_ms": 182.161,
-        "max_ms": 210.442,
-        "batch_size_mean": 1.22,
+        "decisions": 4047,
+        "p50_ms": 10.225,
+        "p99_ms": 77.47,
+        "p999_ms": 131.485,
+        "max_ms": 150.066,
+        "batch_size_mean": 1.23,
         "batch_service_ms": {
-          "p50": 5.643,
-          "p99": 35.722,
-          "max": 157.02
+          "p50": 5.985,
+          "p99": 25.387,
+          "max": 120.06
         }
       },
       {
         "flush": "full",
         "offered_per_s": 1000.0,
-        "decisions": 10085,
-        "p50_ms": 25.286,
-        "p99_ms": 69.0,
-        "p999_ms": 92.66,
-        "max_ms": 106.988,
-        "batch_size_mean": 2.18,
+        "decisions": 10086,
+        "p50_ms": 22.657,
+        "p99_ms": 57.149,
+        "p999_ms": 71.19,
+        "max_ms": 89.374,
+        "batch_size_mean": 2.05,
         "batch_service_ms": {
-          "p50": 13.518,
-          "p99": 39.557,
-          "max": 58.053
+          "p50": 12.733,
+          "p99": 34.531,
+          "max": 55.434
         }
       },
       {
         "flush": "full",
         "offered_per_s": 2000.0,
-        "decisions": 20044,
-        "p50_ms": 36.319,
-        "p99_ms": 128.832,
-        "p999_ms": 183.464,
-        "max_ms": 217.833,
-        "batch_size_mean": 5.14,
+        "decisions": 20049,
+        "p50_ms": 34.495,
+        "p99_ms": 95.737,
+        "p999_ms": 121.128,
+        "max_ms": 136.184,
+        "batch_size_mean": 5.02,
         "batch_service_ms": {
-          "p50": 17.765,
-          "p99": 60.316,
-          "max": 138.239
+          "p50": 17.937,
+          "p99": 50.375,
+          "max": 73.28
         }
       }
     ]

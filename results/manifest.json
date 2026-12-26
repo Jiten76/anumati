@@ -1,5 +1,5 @@
 {
-  "commit": "850626b",
+  "commit": "677cc6a",
   "date": "2026-12-26",
   "machine": {
     "cores": 8,
@@ -26,19 +26,19 @@
       "build_report": "build/bench/report.json",
       "command": "make bench",
       "in_make_verify": false,
-      "produced_utc": "2026-12-26T07:38Z"
+      "produced_utc": "2026-12-26T17:10Z"
     },
     "bench-commit": {
       "build_report": "build/bench/report-commit.json",
       "command": "make bench BENCH_ARGS=\"--only commit\"",
       "in_make_verify": false,
-      "produced_utc": "2026-12-26T07:41Z"
+      "produced_utc": "2026-12-26T17:12Z"
     },
     "bench-decision": {
       "build_report": "build/bench/report-decision.json",
       "command": "make bench BENCH_ARGS=\"--only latency\"",
       "in_make_verify": false,
-      "produced_utc": "2026-12-26T07:40Z"
+      "produced_utc": "2026-12-26T17:11Z"
     },
     "canary": {
       "build_report": "build/canary/report.json",
@@ -74,7 +74,7 @@
       "build_report": "build/numbers/report.json",
       "command": "make numbers",
       "in_make_verify": false,
-      "produced_utc": "2026-12-26T07:42Z"
+      "produced_utc": "2026-12-26T17:13Z"
     },
     "increase": {
       "build_report": "build/increase/report.json",
