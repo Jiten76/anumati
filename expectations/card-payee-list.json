@@ -1,0 +1,62 @@
+{
+ "schema": "anumati.card-payee-list-expectations/0",
+ "frozen": "2026-12-25, committed before any code change (decision 0026)",
+ "label": "synthetic people, agents, merchants and payments, one laptop",
+ "unchanged": {
+  "frozen_scenarios": "118 of 118 steps",
+  "legitimate_corpus": "0 false denies in 88,837 actions, with the same corpus hash",
+  "adapter_grants": "every grant the adapters and their runs sign today is accepted unchanged",
+  "gateway_contract_sha256": "bb1247237469c94cb0b0c7dd47979d39616bbce1b9c9bf038595beb9355f95c8",
+  "reason_codes": "none added"
+ },
+ "cases": [
+  {
+   "id": "L01",
+   "what": "payees listed, every granted category open to any merchant",
+   "expect": "refused at signing and on loading; the message names payee_allowlist and any_merchant_categories"
+  },
+  {
+   "id": "L02",
+   "what": "payees listed, some granted categories open and some not",
+   "expect": "accepted; any merchant passes in the open ones, only listed ones in the others"
+  },
+  {
+   "id": "L03",
+   "what": "every category open, payee list empty or left out",
+   "expect": "accepted; any merchant passes"
+  },
+  {
+   "id": "L04",
+   "what": "payees listed, no open category",
+   "expect": "accepted; only listed merchants pass"
+  },
+  {
+   "id": "L05",
+   "what": "L01 put past signing and loading, in the agent's own grant or in the one above it, with orders granted too",
+   "expect": "card payments denied scope_not_granted, orders allowed"
+  },
+  {
+   "id": "L06",
+   "what": "an agent given L02 passes on only the open category, without the payee list",
+   "expect": "accepted; not a widening"
+  }
+ ],
+ "every_small_grant": {
+  "what": "every card grant over three categories, four open categories (one never granted) and two payees, each list any subset: 512 grants",
+  "expect": "refused exactly when taking the payee list out changes no decision for any merchant and category although the list has names and a category is granted, judged by asking the checker and not limits.py",
+  "refused": 114,
+  "accepted": 398
+ },
+ "broken_checkers": [
+  {
+   "id": "L-B1",
+   "what": "the checker as it is today, without the rule",
+   "expect": "caught"
+  },
+  {
+   "id": "L-B2",
+   "what": "refuses a payee list beside any open category",
+   "expect": "caught by L02"
+  }
+ ]
+}

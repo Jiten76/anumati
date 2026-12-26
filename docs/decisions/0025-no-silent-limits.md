@@ -1,6 +1,6 @@
 # 0025: A signed limit is enforced or refused, never ignored
 
-Status: **DECIDED 2026-12-25.** Confirmed by the owner, including the split of the gateway contract's grant. The owner had rejected the first wording of rule 1 as a blocker; rule 1 below is the replacement. The expected results are frozen in `frozen/scenarios.json` revision 7 and `expectations/no-silent-limits.json`, sealed by the signed tag `freeze-instruments-2026-12-25-r7` on `c2638b2`.
+Status: **DECIDED 2026-12-25, built and signed off the same day** (`0402dc5`). Confirmed by the owner, including the split of the gateway contract's grant. The owner had rejected the first wording of rule 1 as a blocker; rule 1 below is the replacement. The expected results are frozen in `frozen/scenarios.json` revision 7 and `expectations/no-silent-limits.json`, sealed by the signed tag `freeze-instruments-2026-12-25-r7` on `c2638b2`.
 
 ## What is wrong
 
@@ -68,7 +68,7 @@ It failed 22 of the 118 steps, all of them new. In 20 it allowed what must be de
 
 Known, and not changed:
 
-- A card grant may list payees and also allow any merchant in every category it lists. The payee list then narrows nothing. [Decision 0020](0020-card-authorizations.md) allows that on purpose, so refusing it is a decision for the owner. The page says it.
+- A card grant may list payees and also allow any merchant in every category it lists. The payee list then narrows nothing. [Decision 0020](0020-card-authorizations.md) allows that on purpose, so refusing it was a decision for the owner, who decided to: [decision 0026](0026-card-payee-list.md).
 - The kind of instrument is the caller's word. An event contract sent as `us_equity` is not held to its market cap, so a caller must take the kind from the venue, as the Kalshi adapter does.
 - A log written under a grant that is now refused cannot be reopened ([durability](../durability.md)).
 - The receipts, their schemas and the reason codes did not change. The gateway contract did: its 17 cases keep their action id, decision and reason, and its grant is split by currency.
