@@ -30,7 +30,7 @@ Ctrl-C stops it. Each start is a new, empty desk.
 
 **Rules nobody enforces.** A grant can hold a limit that `check()` never reads. A person would see it and rely on it. The page does not offer such a request, and says which limit it is. Signing and loading refuse the same grants, by the same test, so nothing depends on the page being used ([decision 0025](decisions/0025-no-silent-limits.md)). The same goes for limits on single markets in a grant without event contracts, and for two currencies under one limit.
 
-**A card's payee list may not be the whole answer.** A category in `any_merchant_categories` allows every merchant in it, listed or not ([decision 0020](decisions/0020-card-authorizations.md)). The page then says "and any merchant" next to the list.
+**A card's payee list may not be the whole answer.** A category in `any_merchant_categories` allows every merchant in it, listed or not ([decision 0020](decisions/0020-card-authorizations.md)). The page then says "and any merchant" next to the list. If that is so for every category, the list has no effect and the grant is refused ([decision 0026](decisions/0026-card-payee-list.md)).
 
 ## How it works
 

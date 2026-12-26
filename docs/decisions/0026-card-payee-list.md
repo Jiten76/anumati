@@ -19,6 +19,12 @@ A grant whose card rules have a payee list with names in it, at least one mercha
 
 No receipt, reason code, frozen scenario or gateway contract case changes.
 
+## As built
+
+- The test is `list_narrows_nothing` in `src/anumati/limits.py`, so signing, loading, the approval page and `check()` share it.
+- `tests/test_card_payee_list.py` holds the cases, all 512 small grants judged by asking the checker, and both broken rules.
+- Frozen card case C17 (a subagent opens another category to any merchant) kept its parent's payee list, which signing now refuses. The test's subagent leaves the list out. The frozen outcome is unchanged.
+
 ## Known, and not changed
 
 A category in `any_merchant_categories` that is not in `merchant_categories` does nothing, because the category itself is not granted. It is a permission that has no effect, not a limit that is ignored, and every such payment is denied.

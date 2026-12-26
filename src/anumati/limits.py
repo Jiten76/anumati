@@ -102,7 +102,16 @@ def _scope(rail: str, rules: Any) -> list[Problem]:
     if not out and rules.get(CAPS) and "event_contract" not in rules.get("instrument_classes", []):
         out.append(Problem(rail, CAPS, f"It has {CAPS}, limits for single markets. The checker enforces them only for event contracts, which this grant does not cover. "
                                        "Take them out, or use instruments to name what may be traded."))
+    if not out and rail == "card" and list_narrows_nothing(rules):
+        out.append(Problem(rail, "payee_allowlist", "Its payee_allowlist for card has no effect: every one of its merchant_categories is also in any_merchant_categories, so any merchant could be paid. "
+                                                    "Take the payee_allowlist out, or take a category out of any_merchant_categories."))
     return out
+
+
+def list_narrows_nothing(card: Mapping[str, Any]) -> bool:
+    """Decision 0026: payees are named, but every granted category is open to any merchant."""
+    granted = set(card.get("merchant_categories", []))
+    return bool(card.get("payee_allowlist")) and bool(granted) and granted <= set(card.get("any_merchant_categories", []))
 
 
 def _money(limits: Any) -> list[Problem]:

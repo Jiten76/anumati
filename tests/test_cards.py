@@ -129,6 +129,8 @@ def _decide(what: str) -> tuple[str, str]:
         card = dict(main["scope"]["card"])
         key, value = ("merchant_categories", GAMBLING) if "adds" in what else ("any_merchant_categories", STATIONERY)
         card[key] = [*card[key], value]
+        if key == "any_merchant_categories":  # every category is now open, so keeping the payee list too would be refused at signing (decision 0026)
+            card["payee_allowlist"] = []
         grant, by = reg.add(sign_grant({**main, "grantor": AGENT, "grantee": SUB, "parent": g["main"], "nonce": "t", "scope": {"card": card}},
                                        harness_private_key(AGENT))), SUB
     elif what == "order grant used for a card":
