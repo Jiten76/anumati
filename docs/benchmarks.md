@@ -27,6 +27,37 @@ per worker by the end of a 20 s latency run).
 | Proof verification | One region-second of 50,000 receipts closed into a signed hour (32 path hashes per proof). 5,000 proofs each verified by the standalone verifier with its signature cache cleared first. | p99 <= 1 ms |
 | Tree build | One 50,000-leaf second tree; reported as the share of one core needed to build one every second. | Published (SPEC unit economics) |
 
+## Current results, 2026-12-26 (UTC)
+
+The figures in the README. One pass, planned before it started and published as it came
+out: `make bench`, then the latency part and the commit part on their own. The checker
+includes decisions 0024 to 0026. Same machine, awake and on mains power with no heat
+warning, but **still not quiet**: load average 3.4 to 5.6 at the start of the three parts
+(8 to 14 in the runs below), with a Docker stack from other work using about one core.
+
+| Measure | Measured | Target | Status |
+|---|---|---|---|
+| Decision latency at 8,000/s offered (no flush) | p50 0.65 ms, p99 27.8 ms, p99.9 52.8 ms (in the full run: 25.8 and 56.6 ms) | p99 <= 5, p99.9 <= 20 | **misses** |
+| Proof verification, cold | p50 0.22 ms, p99 0.28 ms | p99 <= 1 ms | meets |
+| Tree build, 50,000 leaves | 24.3 ms, 2.4% of one core at 50,000/s | published | |
+| Throughput, one process, batches of 32 | 2,686/s (3,423/s written but not flushed) | published | |
+| Throughput, one node (8 processes), batches of 32 | 7,622/s, 238 flushes/s | published | |
+
+Durable commit curve (every answer waits for its full flush):
+
+| Offered | Answer p50 | p99 | p99.9 | Mean batch |
+|---|---|---|---|---|
+| 200/s | 8.4 ms | 23 ms | 35 ms | 1.1 |
+| 400/s | 9.7 ms | 114 ms | 182 ms | 1.2 |
+| 1,000/s | 25.3 ms | 69 ms | 93 ms | 2.2 |
+| 2,000/s | 36.3 ms | 129 ms | 183 ms | 5.1 |
+
+The tail of the commit curve moves a lot from run to run: at 400/s the p99 was 32 ms in
+the full run and 114 ms in the separate one. The differences from the older figures below
+are mostly the machine being less busy, not the code getting faster. The decision
+targets are still not met, and this run does not show whether they would be with the
+Docker stack paused.
+
 ## Results with durable records, 2026-12-21
 
 Since `docs/durability.md`, a decision ends only when its receipt is flushed to the
