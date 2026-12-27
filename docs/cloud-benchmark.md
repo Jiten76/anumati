@@ -27,7 +27,7 @@ The result describes that machine under synthetic load. It is not a claim about 
 ## What leaves the laptop
 
 `PYTHONPATH=src python3 tools/cloud_bench.py` builds `build/cloud-bench/anumati-bench.tgz`:
-the modules the benchmark loads, two frozen files, the licence, the pinned package
+the modules the benchmark loads, two frozen files, the pinned package
 versions and the run script. No git history, tests, docs, keys or names of people.
 The owner uploads it. Deleting the machine deletes the copy on its disk.
 

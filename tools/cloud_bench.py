@@ -41,7 +41,7 @@ def modules() -> list[str]:
 def main() -> int:
     from importlib.metadata import version
 
-    wanted = modules() + FROZEN + ["LICENSE", "tools/cloud_bench.sh"]
+    wanted = modules() + FROZEN + ["tools/cloud_bench.sh"]
     if git("status", "--porcelain", "--", *wanted).strip():
         print("STOP: commit the files that go into the package first")
         return 1

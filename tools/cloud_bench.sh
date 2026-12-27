@@ -80,6 +80,6 @@ for name, r in rows:
 met = sum(r["p99_ms"] <= 5 and r["p999_ms"] <= 20 for _, r in rows)
 print(f"  both targets met in {met} of {len(rows)} runs; the plan counts them as met only if it is all of them")
 P
-kill $sampler 2>/dev/null
+kill $sampler 2>/dev/null; wait $sampler 2>/dev/null
 echo; echo "FINISHED. Download anumati-results.tgz, then delete this machine."
 tar -czf anumati-results.tgz "$OUT"
