@@ -1,0 +1,203 @@
+"""The revocation authority as a service: signed records, on disk before anyone can read them.
+
+Run: PYTHONPATH=src python3 -m anumati.authority --file DIR/revocations.jsonl [--port 8096]
+
+One process issues every revocation (SPEC B6 to B8, decision 0002) and a heartbeat every
+``HEARTBEAT_S``, so a region can tell "nothing was revoked" from "I hear nothing". Regions
+read ``GET /v1/records?after=N``. ``POST /v1/revoke`` ``{"grant": <hash>}`` needs an operator
+token (``ANUMATI_OPERATOR_TOKENS``, ``name=token`` pairs).
+
+A record is flushed before it is served. Were one served and then lost, the next start would
+give its sequence number to another record, and a region that holds the first would ignore the
+second, which could be a revocation.
+
+It signs with the synthetic harness key, which anyone can derive. Every heartbeat stays in the
+file and nothing compacts it: about 170,000 records a day.
+"""
+
+from __future__ import annotations
+
+import argparse
+import fcntl
+import hmac
+import json
+import os
+import re
+import threading
+import time
+import urllib.parse
+from collections.abc import Mapping
+from email.message import Message
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+from anumati.decisionlog import flush_fd
+from anumati.revocation import Issuer, record_ok
+
+HEARTBEAT_S = 0.5
+PAGE = 1000
+_GRANT = re.compile(r"[0-9a-f]{64}\Z")
+
+
+def now_us() -> int:
+    return time.time_ns() // 1000
+
+
+def tokens(value: str) -> dict[str, str]:
+    """``name=token`` pairs, comma separated. An empty token would admit a caller with none."""
+    out = {}
+    for pair in filter(None, (p.strip() for p in value.split(","))):
+        name, _, token = pair.partition("=")
+        if not name or not token:
+            raise SystemExit("credentials are name=token pairs, neither part empty")
+        out[name] = token
+    return out
+
+
+def caller(headers: Message, known: Mapping[str, str]) -> str | None:
+    auth = headers.get("Authorization") or ""
+    got = auth[7:].strip().encode() if auth.startswith("Bearer ") else b""
+    return next((n for n, t in known.items() if hmac.compare_digest(got, t.encode())), None)
+
+
+class JsonHandler(BaseHTTPRequestHandler):
+    """What both services share. Keep-alive, no per-request log, bounded bodies."""
+
+    protocol_version = "HTTP/1.1"
+    timeout = 15
+    disable_nagle_algorithm = True
+    MAX_BODY = 1 << 16
+
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
+
+    def answer(self, status: int, doc: Any) -> None:
+        body = json.dumps(doc).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def body(self) -> Any:
+        """The JSON body, or ``ValueError``. The caller answers 400 and closes: unread bytes would spoil the next request."""
+        n = int(self.headers.get("Content-Length") or 0)
+        if not 0 <= n <= self.MAX_BODY:
+            raise ValueError("body too large")
+        return json.loads(self.rfile.read(n))
+
+
+class Server(ThreadingHTTPServer):
+    request_queue_size = 1024
+    daemon_threads = True
+
+
+class Authority:
+    def __init__(self, path: Path, level: str = "full") -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.level = level
+        self.lock = threading.Lock()
+        self.issuer = Issuer()
+        self.records: list[dict[str, Any]] = []
+        self.revoked: dict[str, dict[str, Any]] = {}
+        self.failed = False
+        self.fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o644)
+        fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)  # two issuers would use one sequence number twice
+        data = path.read_bytes()
+        good = data.rfind(b"\n") + 1
+        for line in data[:good].splitlines():
+            rec = json.loads(line)
+            if not record_ok(rec, self.issuer.key.public_key()) or rec["body"]["seq"] != len(self.records) + 1:
+                raise SystemExit(f"{path}: record {len(self.records) + 1} is not one this authority issued")
+            self._keep(rec)
+        if good != len(data):  # cut off while being written, so never served
+            os.ftruncate(self.fd, good)
+            flush_fd(self.fd, level)
+
+    def _keep(self, rec: dict[str, Any]) -> None:
+        body = rec["body"]
+        self.records.append(rec)
+        self.issuer.seq, self.issuer.last_us = body["seq"], body["issued_at_us"]
+        if body["kind"] == "revoke":
+            self.revoked.setdefault(body["grant"], rec)
+
+    def issue(self, kind: str, grant: str | None = None) -> tuple[dict[str, Any], bool]:
+        """Issue and flush one record. A second revocation of a grant returns the first."""
+        with self.lock:
+            if self.failed:
+                raise OSError("the record file failed; restart the authority")
+            if grant is not None and grant in self.revoked:
+                return self.revoked[grant], False
+            rec = self.issuer.issue(now_us(), kind, grant)
+            line = json.dumps(rec, sort_keys=True, separators=(",", ":")).encode() + b"\n"
+            try:
+                if os.write(self.fd, line) != len(line):
+                    raise OSError("short write")
+                flush_fd(self.fd, self.level)
+            except OSError:
+                self.failed = True
+                raise
+            self._keep(rec)
+            return rec, True
+
+    def after(self, seq: int) -> list[dict[str, Any]]:
+        with self.lock:
+            return self.records[max(seq, 0):max(seq, 0) + PAGE]
+
+    def beat(self) -> None:
+        while True:
+            self.issue("heartbeat")
+            time.sleep(HEARTBEAT_S)
+
+
+def serve(authority: Authority, operators: Mapping[str, str], host: str, port: int) -> Server:
+    class Handler(JsonHandler):
+        def do_GET(self) -> None:
+            url = urllib.parse.urlsplit(self.path)
+            if url.path == "/healthz":
+                return self.answer(503 if authority.failed else 200, {"ok": not authority.failed, "seq": authority.issuer.seq})
+            if url.path != "/v1/records":
+                return self.answer(404, {"error": "not found"})
+            try:
+                after = int(urllib.parse.parse_qs(url.query).get("after", ["0"])[0])
+            except ValueError:
+                return self.answer(400, {"error": "after must be a sequence number"})
+            self.answer(200, {"records": authority.after(after)})
+
+        def do_POST(self) -> None:
+            try:
+                doc = self.body()
+            except ValueError:
+                self.close_connection = True
+                return self.answer(400, {"error": "invalid JSON body"})
+            if self.path != "/v1/revoke":
+                return self.answer(404, {"error": "not found"})
+            if caller(self.headers, operators) is None:
+                return self.answer(401, {"error": "an operator credential is needed"})
+            grant = doc.get("grant") if isinstance(doc, dict) else None
+            if not isinstance(grant, str) or not _GRANT.match(grant):
+                return self.answer(400, {"error": "grant must be 64 lowercase hex"})
+            try:
+                rec, new = authority.issue("revoke", grant)
+            except OSError as e:
+                return self.answer(503, {"error": str(e)})
+            self.answer(201 if new else 200, {"record": rec})
+
+    return Server((host, port), Handler)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Anumati revocation authority")
+    ap.add_argument("--file", type=Path, required=True)
+    ap.add_argument("--host", default="0.0.0.0")
+    ap.add_argument("--port", type=int, default=8096)
+    a = ap.parse_args()
+    authority = Authority(a.file)
+    server = serve(authority, tokens(os.environ.get("ANUMATI_OPERATOR_TOKENS", "")), a.host, a.port)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    authority.beat()  # raises if the file fails: the process ends and must be restarted
+
+
+if __name__ == "__main__":
+    main()

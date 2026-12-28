@@ -1,0 +1,226 @@
+"""One region's decider as a service: the ``check()`` a gateway calls before money moves.
+
+Run: PYTHONPATH=src python3 -m anumati.decider --region r01 --data DIR --grants DIR
+         --policy frozen/policy.json --authority http://host:8096 [--port 8095]
+
+``POST /v1/check`` ``{"region", "action"}`` with a gateway's credential
+(``ANUMATI_GATEWAY_TOKENS``, ``name=token`` pairs) answers ``{"receipt"}``. The receipt is on
+disk before the answer leaves. Every other status means no usable decision, and the gateway
+must block:
+
+* 400 the call is malformed; nothing was decided or recorded
+* 401 not a gateway
+* 409 another region's call. A retry must reach the region that saw the first attempt, or
+  it is decided twice (reference-stack ``docs/gateway-interface.md`` section 9)
+* 503 not ready, too many calls waiting, or the log failed
+
+**One thread decides.** Calls wait in a queue; the thread takes all that wait, decides them
+in order and flushes once. So two copies of one call cannot both be allowed, and two calls
+cannot both spend the last of a limit. The file lock of :mod:`anumati.decisionlog` keeps a
+second decider for the region out.
+
+**After any failure it stops.** A failed write or an unexpected error ends the process with
+no answer given. The next start recovers from the log.
+
+**Not ready until the revocations are current.** At start it reads every record of the
+authority (:mod:`anumati.authority`). Until then it answers 503, which uses up no action id.
+If the authority falls silent later, calls are denied ``stale_revocation_view`` after T.
+
+Grants are read once, at start, from every ``*.json`` file in the grants directory
+(``anumati.grants/1``). Keep old files: recovery needs each grant the log names. Whoever can
+write that directory decides who may spend.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import queue
+import sys
+import threading
+import time
+import urllib.request
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+from anumati.authority import JsonHandler, Server, caller, now_us, tokens
+from anumati.check import CheckResult, Policy, RegionState, refuse_malformed
+from anumati.decisionlog import DecisionLog, Recovery
+from anumati.grants import Grant, Registry
+from anumati.harness import _receipt_body
+from anumati.revocation import RegionView, authority_key
+
+MAX_BATCH = 256
+MAX_WAITING = 4096
+ANSWER_S = 10.0
+POLL_S = 0.25
+
+
+def load_grants(directory: Path) -> Registry:
+    """Every grant and public key in the directory. A grant that would not be enforced stops the start."""
+    reg = Registry()
+    for path in sorted(directory.glob("*.json")):
+        doc = json.loads(path.read_text())
+        if doc.get("schema") != "anumati.grants/1":
+            raise SystemExit(f"{path}: schema {doc.get('schema')!r} is not anumati.grants/1")
+        for principal, key in doc["public_keys"].items():
+            pub = Ed25519PublicKey.from_public_bytes(bytes.fromhex(key))
+            if principal in reg.keys and reg.keys[principal].public_bytes_raw() != pub.public_bytes_raw():
+                raise SystemExit(f"{path}: a second key for {principal}")
+            reg.add_key(principal, pub)
+        for g in doc["grants"]:
+            if reg.add(Grant(g["body"], bytes.fromhex(g["signature_hex"]))) != g["grant_hash"]:
+                raise SystemExit(f"{path}: a grant's hash is not the one the file names")
+    return reg
+
+
+@dataclass
+class Waiting:
+    action: Mapping[str, Any]
+    done: threading.Event = field(default_factory=threading.Event)
+    receipt: dict[str, Any] | None = None
+
+
+class Decider:
+    def __init__(self, region: str, log_path: Path, registry: Registry, policy_doc: Mapping[str, Any],
+                 stop: Callable[[str], None], level: str = "full", clock: Callable[[], int] = now_us) -> None:
+        self.region, self.registry, self.stop, self.clock = region, registry, stop, clock
+        self.policy_doc = {**policy_doc, "clock_source": "system-utc"}
+        self.policy = Policy.from_frozen(policy_doc)
+        self.state = RegionState(region=region, policy_versions={self.policy.version}, revocation_watermark_us=-1)
+        self.view = RegionView(pub=authority_key().public_key())
+        self.view_lock = threading.Lock()
+        self.current = False  # has the revocation feed been caught up once
+        self.queue: queue.Queue[Waiting] = queue.Queue(MAX_WAITING)
+        self.log: DecisionLog
+        self.recovery: Recovery
+        self.log, self.recovery = DecisionLog.open(log_path, self.state, registry, level=level)
+
+    def _receipt(self, action: Mapping[str, Any], result: CheckResult, at: int, state: RegionState) -> dict[str, Any]:
+        return _receipt_body(action, result, at, state, self.policy_doc)
+
+    # ---- revocations
+
+    def receive(self, records: list[Any]) -> None:
+        with self.view_lock:
+            for r in records:
+                self.view.receive(r)
+            if self.view.watermark_us >= self.clock() - self.policy.revocation_slo_us:
+                self.current = True
+
+    def follow(self, url: str) -> None:
+        while True:
+            try:
+                with urllib.request.urlopen(f"{url}/v1/records?after={self.view.next_seq - 1}", timeout=2) as r:
+                    records = json.load(r)["records"]
+                self.receive(records)
+                if len(records) > 1 and not self.current:
+                    continue  # more pages to read
+            except Exception as e:  # the watermark stops moving, and check() denies after T
+                print(f"revocation feed: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+            time.sleep(POLL_S)
+
+    # ---- decisions
+
+    def check(self, action: Mapping[str, Any]) -> dict[str, Any] | None:
+        """The receipt, once it is on disk. None: no answer, and the call may have been decided."""
+        w = Waiting(action)
+        self.queue.put_nowait(w)
+        w.done.wait(ANSWER_S)
+        return w.receipt
+
+    def decide_waiting(self) -> None:
+        batch = [self.queue.get()]
+        while len(batch) < MAX_BATCH:
+            try:
+                batch.append(self.queue.get_nowait())
+            except queue.Empty:
+                break
+        with self.view_lock:
+            self.state.revocation_watermark_us = self.view.watermark_us
+            self.state.revocations = dict(self.view.revocations)
+        receipts = self.log.decide([(w.action, self.clock()) for w in batch], self.state, self.registry, self.policy, self._receipt)
+        for w, receipt in zip(batch, receipts, strict=True):
+            w.receipt = receipt
+            w.done.set()
+
+    def loop(self) -> None:
+        while True:
+            try:
+                self.decide_waiting()
+            except BaseException as e:
+                self.stop(f"{type(e).__name__}: {e}")
+                return
+
+
+def serve(decider: Decider, gateways: Mapping[str, str], host: str, port: int) -> Server:
+    class Handler(JsonHandler):
+        def do_GET(self) -> None:
+            if self.path != "/healthz":
+                return self.answer(404, {"error": "not found"})
+            age = (now_us() - decider.view.watermark_us) // 1000 if decider.view.watermark_us >= 0 else None
+            self.answer(200 if decider.current else 503, {
+                "ok": decider.current, "region": decider.region, "decisions": decider.log.seq, "flushes": decider.log.flushes,
+                "grants": len(decider.registry.grants), "revocation_view_age_ms": age, "recovered": decider.recovery.records})
+
+        def do_POST(self) -> None:
+            try:
+                doc = self.body()
+            except ValueError:
+                self.close_connection = True
+                return self.answer(400, {"error": "invalid JSON body"})
+            if self.path != "/v1/check":
+                return self.answer(404, {"error": "not found"})
+            if caller(self.headers, gateways) is None:
+                return self.answer(401, {"error": "a gateway credential is needed"})
+            if not isinstance(doc, dict) or not isinstance(doc.get("action"), dict):
+                return self.answer(400, {"error": "region and action are needed"})
+            if doc.get("region") != decider.region:
+                return self.answer(409, {"error": f"this is the decider of {decider.region}"})
+            if not decider.current:
+                return self.answer(503, {"error": "revocations are not current yet"})
+            try:
+                refuse_malformed(doc["action"])
+                receipt = decider.check(doc["action"])
+            except ValueError as e:
+                return self.answer(400, {"error": str(e)})
+            except queue.Full:
+                return self.answer(503, {"error": "too many calls waiting"})
+            if receipt is None:
+                return self.answer(503, {"error": "no answer in time"})
+            self.answer(200, {"receipt": receipt})
+
+    return Server((host, port), Handler)
+
+
+def _exit(why: str) -> None:
+    print(f"decider stops: {why}", file=sys.stderr, flush=True)
+    os._exit(70)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Anumati region decider")
+    ap.add_argument("--region", required=True)
+    ap.add_argument("--data", type=Path, required=True)
+    ap.add_argument("--grants", type=Path, required=True)
+    ap.add_argument("--policy", type=Path, required=True)
+    ap.add_argument("--authority", required=True)
+    ap.add_argument("--host", default="0.0.0.0")
+    ap.add_argument("--port", type=int, default=8095)
+    a = ap.parse_args()
+    gateways = tokens(os.environ.get("ANUMATI_GATEWAY_TOKENS", ""))
+    if not gateways:
+        raise SystemExit("ANUMATI_GATEWAY_TOKENS is empty: no gateway could call")
+    decider = Decider(a.region, a.data / f"{a.region}.log", load_grants(a.grants), json.loads(a.policy.read_text()), _exit)
+    threading.Thread(target=decider.follow, args=(a.authority.rstrip("/"),), daemon=True).start()
+    threading.Thread(target=decider.loop, daemon=True).start()
+    serve(decider, gateways, a.host, a.port).serve_forever()
+
+
+if __name__ == "__main__":
+    main()
