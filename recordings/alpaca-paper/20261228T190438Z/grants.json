@@ -1,0 +1,333 @@
+{
+  "grants": [
+    {
+      "body": {
+        "expires_us": 1798488278403571,
+        "grantee": "agent:ap-sub1",
+        "grantor": "agent:ap-bot1",
+        "limits": {
+          "notional_cap_minor": 3689200,
+          "per_action_cap_minor": 73784,
+          "velocity": {
+            "max_actions": 4,
+            "per_seconds": 3600
+          }
+        },
+        "nonce": "ap-sub",
+        "not_before_us": 1798484618403571,
+        "parent": "2d004f95a31f9b5030ca281aa07ce0387d522f9c79d4399409723333ab4e23be",
+        "rails": [
+          "order"
+        ],
+        "region_shares_minor": {
+          "r01": 3689200
+        },
+        "scope": {
+          "order": {
+            "instrument_classes": [
+              "us_equity"
+            ],
+            "sides": [
+              "buy"
+            ],
+            "venues": [
+              "alpaca-paper"
+            ]
+          }
+        }
+      },
+      "grant_hash": "042215b6422c2fd1e34258abdfb8b57d1f98b0225f5326b2bd2b1a85af1e009e",
+      "signature_hex": "998046280b62a1cb5d92ed63a2fa7b05332b2c521e9dc1b3ed9c045aed1c9fa6aa1df75fa1908684f12da7121e5f9e158b3facbc53e137043cc85848b83c2b04"
+    },
+    {
+      "body": {
+        "expires_us": 1798488278403571,
+        "grantee": "agent:ap-bot1",
+        "grantor": "human:ap-alice",
+        "limits": {
+          "notional_cap_minor": 737840,
+          "per_action_cap_minor": 73784,
+          "velocity": {
+            "max_actions": 4,
+            "per_seconds": 3600
+          }
+        },
+        "nonce": "ap-main",
+        "not_before_us": 1798484618403571,
+        "parent": null,
+        "rails": [
+          "order"
+        ],
+        "region_shares_minor": {
+          "r01": 737840
+        },
+        "scope": {
+          "order": {
+            "instrument_classes": [
+              "us_equity"
+            ],
+            "sides": [
+              "buy"
+            ],
+            "venues": [
+              "alpaca-paper"
+            ]
+          }
+        }
+      },
+      "grant_hash": "2d004f95a31f9b5030ca281aa07ce0387d522f9c79d4399409723333ab4e23be",
+      "signature_hex": "ef3cd55fc7d58802568f174e584d5b7d9c4e70c47bf74ffa753bf7530ce3e0d03045e77fb4ddb9ce6180978f47e1adb8e0cbf9cf7341f0c0f97ae0152b32a10a"
+    },
+    {
+      "body": {
+        "expires_us": 1798488278403571,
+        "grantee": "agent:ap-sub1",
+        "grantor": "agent:ap-bot1",
+        "limits": {
+          "notional_cap_minor": 737840,
+          "per_action_cap_minor": 73784,
+          "velocity": {
+            "max_actions": 4,
+            "per_seconds": 3600
+          }
+        },
+        "nonce": "ap-orphan",
+        "not_before_us": 1798484618403571,
+        "parent": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "rails": [
+          "order"
+        ],
+        "region_shares_minor": {
+          "r01": 737840
+        },
+        "scope": {
+          "order": {
+            "instrument_classes": [
+              "us_equity"
+            ],
+            "sides": [
+              "buy"
+            ],
+            "venues": [
+              "alpaca-paper"
+            ]
+          }
+        }
+      },
+      "grant_hash": "361e1b6bf3094068d7cac9434f15580015870f227ed6cc8f5750e82ea94898ec",
+      "signature_hex": "99cac9690a129ca9ad465dea6e401919bb3209a8d4a8832c0089a25abd7c79fa77f7a64b5a996859ceb8bf61fc7304c4b453a65cb6a0aa0fb1cdd59a4f005c07"
+    },
+    {
+      "body": {
+        "expires_us": 1798484618403571,
+        "grantee": "agent:ap-bot1",
+        "grantor": "human:ap-alice",
+        "limits": {
+          "notional_cap_minor": 737840,
+          "per_action_cap_minor": 73784,
+          "velocity": {
+            "max_actions": 4,
+            "per_seconds": 3600
+          }
+        },
+        "nonce": "ap-expired",
+        "not_before_us": 1798477478403571,
+        "parent": null,
+        "rails": [
+          "order"
+        ],
+        "region_shares_minor": {
+          "r01": 737840
+        },
+        "scope": {
+          "order": {
+            "instrument_classes": [
+              "us_equity"
+            ],
+            "sides": [
+              "buy"
+            ],
+            "venues": [
+              "alpaca-paper"
+            ]
+          }
+        }
+      },
+      "grant_hash": "4b95651677a7cf6f516e9eaec4fd2c3c4470ecca696ef4997389e6e6d0f6dcfb",
+      "signature_hex": "559f4b32f4ba309f5496498f32bff18a2b113550ccadffb7ad956699246b0c974ecfcb99e9fc52982567b632d3a382fdb90d34ceda93c4877fcf2504b4a4b40b"
+    },
+    {
+      "body": {
+        "expires_us": 1798488278403571,
+        "grantee": "agent:ap-bot1",
+        "grantor": "human:ap-alice",
+        "limits": {
+          "notional_cap_minor": 737840,
+          "per_action_cap_minor": 73784,
+          "velocity": {
+            "max_actions": 4,
+            "per_seconds": 3600
+          }
+        },
+        "nonce": "ap-badsig",
+        "not_before_us": 1798484618403571,
+        "parent": null,
+        "rails": [
+          "order"
+        ],
+        "region_shares_minor": {
+          "r01": 737840
+        },
+        "scope": {
+          "order": {
+            "instrument_classes": [
+              "us_equity"
+            ],
+            "sides": [
+              "buy"
+            ],
+            "venues": [
+              "alpaca-paper"
+            ]
+          }
+        }
+      },
+      "grant_hash": "70ff0de94e094d8527ad0a3eca16bc5de06a97a2fe1ccef23e2f35b7e2924c3a",
+      "signature_hex": "7e1451263ecda9433e5ee343e074f2564529d406c1e9465274a035935ad2c088c91361b45b1a2be0a557abbcf3bb1ab0185d00cc9e3cadff6b4284bbce95560e"
+    },
+    {
+      "body": {
+        "expires_us": 1798574678403571,
+        "grantee": "agent:ap-bot1",
+        "grantor": "human:ap-alice",
+        "limits": {
+          "notional_cap_minor": 737840,
+          "per_action_cap_minor": 73784,
+          "velocity": {
+            "max_actions": 4,
+            "per_seconds": 3600
+          }
+        },
+        "nonce": "ap-future",
+        "not_before_us": 1798571078403571,
+        "parent": null,
+        "rails": [
+          "order"
+        ],
+        "region_shares_minor": {
+          "r01": 737840
+        },
+        "scope": {
+          "order": {
+            "instrument_classes": [
+              "us_equity"
+            ],
+            "sides": [
+              "buy"
+            ],
+            "venues": [
+              "alpaca-paper"
+            ]
+          }
+        }
+      },
+      "grant_hash": "a58a4843dbab2439a5ee3dd3c45a8ce11c1d6d68e756320bca0832bcca50b90e",
+      "signature_hex": "2ce2990c090f446d88ce1cb8900c6c835807f384ec3c3d54949d9a1a6b4b020b60e6e5eca6a01f12ada62d6a11c735bf601c06f410a8a566fb43c1a512d99b07"
+    },
+    {
+      "body": {
+        "expires_us": 1798488278403571,
+        "grantee": "agent:ap-bot1",
+        "grantor": "agent:ap-bot2",
+        "limits": {
+          "notional_cap_minor": 737840,
+          "per_action_cap_minor": 73784,
+          "velocity": {
+            "max_actions": 4,
+            "per_seconds": 3600
+          }
+        },
+        "nonce": "ap-agentroot",
+        "not_before_us": 1798484618403571,
+        "parent": null,
+        "rails": [
+          "order"
+        ],
+        "region_shares_minor": {
+          "r01": 737840
+        },
+        "scope": {
+          "order": {
+            "instrument_classes": [
+              "us_equity"
+            ],
+            "sides": [
+              "buy"
+            ],
+            "venues": [
+              "alpaca-paper"
+            ]
+          }
+        }
+      },
+      "grant_hash": "c3420ca11932ce51788d0ebd2b730657ca2e0b0342fa914eb368e93b23001cbb",
+      "signature_hex": "a357e481979bd7cfd3c9f0877665098427cc33880d06f4dd6a434d60a1182ecb9e0aa18a74bbb95f0486eedb77445246fdc9055ea2d7e9eaa2b686c33dace20b"
+    },
+    {
+      "body": {
+        "expires_us": 1798488278403571,
+        "grantee": "agent:ap-bot1",
+        "grantor": "human:ap-alice",
+        "limits": {
+          "notional_cap_minor": 737840,
+          "per_action_cap_minor": 73784,
+          "velocity": {
+            "max_actions": 4,
+            "per_seconds": 3600
+          }
+        },
+        "nonce": "ap-revoked",
+        "not_before_us": 1798484618403571,
+        "parent": null,
+        "rails": [
+          "order"
+        ],
+        "region_shares_minor": {
+          "r01": 737840
+        },
+        "scope": {
+          "order": {
+            "instrument_classes": [
+              "us_equity"
+            ],
+            "sides": [
+              "buy"
+            ],
+            "venues": [
+              "alpaca-paper"
+            ]
+          }
+        }
+      },
+      "grant_hash": "c8b1cd2efd11fda70ca3aff2674b605c6a9cd75e0a7d1ae4f56181114e472d22",
+      "signature_hex": "743ef24481fcb3f710737b3103d7862ab4c6b5bc72116d13aff3935067cdffafdf1a10b4aea5cfa4a2e2fbf9b53d23ecafeea70f88eff77ff17e6ae9d239c001"
+    }
+  ],
+  "names": {
+    "agentroot": "c3420ca11932ce51788d0ebd2b730657ca2e0b0342fa914eb368e93b23001cbb",
+    "badsig": "70ff0de94e094d8527ad0a3eca16bc5de06a97a2fe1ccef23e2f35b7e2924c3a",
+    "expired": "4b95651677a7cf6f516e9eaec4fd2c3c4470ecca696ef4997389e6e6d0f6dcfb",
+    "future": "a58a4843dbab2439a5ee3dd3c45a8ce11c1d6d68e756320bca0832bcca50b90e",
+    "main": "2d004f95a31f9b5030ca281aa07ce0387d522f9c79d4399409723333ab4e23be",
+    "orphan": "361e1b6bf3094068d7cac9434f15580015870f227ed6cc8f5750e82ea94898ec",
+    "revoked": "c8b1cd2efd11fda70ca3aff2674b605c6a9cd75e0a7d1ae4f56181114e472d22",
+    "sub": "042215b6422c2fd1e34258abdfb8b57d1f98b0225f5326b2bd2b1a85af1e009e"
+  },
+  "public_keys": {
+    "agent:ap-bot1": "ca2a7f18ce77dddbaaf877cd3d6be8150cd83236e50759227b0f3158410c6cea",
+    "agent:ap-bot2": "fa4c8ab42bf9a0899bec1321ec2b03171f71bcf8b601489eb48492dac3fcdabb",
+    "agent:ap-sub1": "e533dbfcc0fa9c1335325482c6df073620af2babead4e20b41ffb6fad9ae0e63",
+    "human:ap-alice": "52a7f188eb7eae50edc2b5dafb20b01dea7f2bfbdde150496409b87cd624d69c"
+  },
+  "schema": "anumati.grants/1"
+}

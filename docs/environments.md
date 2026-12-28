@@ -60,7 +60,7 @@ Checked 2026-12-22 from docs.alpaca.markets: `docs/options-trading`, `docs/optio
 | Records | Exercise `OPEXC`, assignment `OPASN`, expiry `OPEXP`, each beside `OPTRD` for the shares. On paper these appear the next day, while positions change at once. Asset class `us_option` | `reconcile` |
 | Fees on paper | **Not found** | not in the amount |
 
-**Terms of use: NOT CHECKED.** The docs link `https://s3.amazonaws.com/files.alpaca.markets/disclosures/library/TermsAndConditions.pdf`. Its text could not be read automatically; the file's metadata says 2021-08-31, which may not be the current version. The owner should read the current terms and record the URL, version and date here before the first live run.
+**Terms of use: NOT CHECKED.** The docs link `https://s3.amazonaws.com/files.alpaca.markets/disclosures/library/TermsAndConditions.pdf`. Its text could not be read automatically; the file's metadata says 2021-08-31, which may not be the current version. The owner should read the current terms and record the URL, version and date here. The first live run (2026-12-28) happened before this was recorded.
 
 **What a recorded run claims, and load:** the same as for Kalshi above. Control behaviour against the real interface only, never execution quality, and never a load test.
 

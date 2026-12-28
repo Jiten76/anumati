@@ -1,0 +1,14 @@
+{
+  "schema": "anumati.alpaca-run/0",
+  "label": "Alpaca paper trading: simulated account and fills",
+  "environment": "alpaca-paper",
+  "endpoint": "https://paper-api.alpaca.markets (market data: https://data.alpaca.markets)",
+  "client": "Python 3.13.5 standard library (urllib), no SDK",
+  "adapter": "anumati 0.0.1 adapters/alpaca.py",
+  "docs_checked": "2026-12-21 (docs/environments.md)",
+  "date_utc": "2026-12-28T19:04:38Z",
+  "clock_source": "system-utc",
+  "region": "r01",
+  "seed": 20261222,
+  "attempts": 100
+}

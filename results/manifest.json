@@ -14,7 +14,7 @@
       "build_report": "build/alpaca/report.json",
       "command": "make alpaca",
       "in_make_verify": true,
-      "produced_utc": "2026-12-26T00:59Z"
+      "produced_utc": "2026-12-28T19:05Z"
     },
     "attenuation": {
       "build_report": "build/attenuation/report.json",

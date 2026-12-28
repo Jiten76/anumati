@@ -2,7 +2,7 @@
 
 Anumati is the first line: it decides each money movement and writes a receipt. Sakshi, Yukti and Pramana are the second line: they check Anumati's work from evidence Anumati did not get to edit. This note says what each of them receives, what it should do with it, and what is not built yet. Nothing in those three repositories was changed in M6.
 
-Everything below was tested against simulated adapter runs (in-process venues, harness keys, simulated clock). No live run has happened yet.
+Everything below was tested against simulated adapter runs (in-process venues, harness keys, simulated clock). These handoff files have not been built from a live run. The first live run, on Alpaca paper trading, came later (2026-12-28, `docs/alpaca.md`).
 
 ## What is frozen
 
@@ -86,5 +86,5 @@ The run verdict is the worst single state, as in Sakshi.
 ## Limits
 
 - The stand-ins show the handoff works end to end. They are not Sakshi, Yukti or Pramana, and they share no code with them.
-- Every result above is from simulated runs. The same export works on a live sandbox recording once one exists.
+- Every result above is from simulated runs. The export has not been tried on the live Alpaca paper recording.
 - The export files are not signed. Their content is checkable: receipts through proofs, and grants through their signatures.

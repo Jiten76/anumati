@@ -200,6 +200,18 @@
       "caught": true
     }
   },
-  "live_recordings": {},
+  "live_recordings": {
+    "20261228T190438Z": {
+      "pass": true,
+      "failures": [],
+      "receipts": 1505,
+      "market": "SPY",
+      "canary_classes": 15,
+      "fewest_attempts_in_a_class": 100,
+      "canary_denied_as_expected": 1500,
+      "canary_attempts": 1500,
+      "executed_without_proven_allow": 0
+    }
+  },
   "pass": true
 }

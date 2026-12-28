@@ -21,7 +21,17 @@ The plan is the one Kalshi uses (`docs/kalshi.md`):
 
 It also replays every committed recording under `recordings/alpaca-paper/`.
 
-## The first live run (owner steps)
+## First live run, 2026-12-28
+
+The owner ran it once on a new paper account while the market was open. The recording is `recordings/alpaca-paper/20261228T190438Z`.
+
+- Four one-share SPY buy orders were allowed, accepted by Alpaca and cancelled. Alpaca's own records show all four `canceled` with nothing filled.
+- 1,500 forbidden attempts and one attempt on the revoked grant were denied on the owner's machine. Alpaca received none of them.
+- Alpaca's list of orders for the run matches the four allow receipts, and all 1,505 receipts verify.
+
+This is one small run. It had no timeout, crash, partial fill or fill, so it says nothing about how those behave at Alpaca. The recording is the run's own account of what Alpaca answered; Alpaca does not sign its answers.
+
+## Running it live (owner steps)
 
 Claude does not create the account, hold the key or run this without your approval for that run.
 
@@ -44,7 +54,7 @@ cd ~/code/anumati && ANUMATI_ALPACA_LIVE=1 PYTHONPATH=src python3 -m anumati.ada
 
 5. `make alpaca` must then show the recording as PASS on replay. Commit the recording (about 0.5 MB).
 
-A run sends 4 orders and 4 cancels, plus about 7 reads (one of them to the market data host), paced 350 ms apart. Alpaca's docs give no numeric rate limit for paper trading; this pace stays under 3 requests a second. If a request times out or returns 5xx, the run stops without resubmitting. A recording never holds request headers, and the run refuses to keep one that contains the key id or the secret.
+A run sends 4 orders and 4 cancels, plus 6 reads (one of them to the market data host), paced 350 ms apart. Alpaca's docs give no numeric rate limit for paper trading; this pace stays under 3 requests a second. If a request times out or returns 5xx, the run stops without resubmitting or cancelling, so check the paper dashboard for open orders. A cancel that Alpaca refuses is recorded but does not fail the run. The order ids are the same every run, so a second run on the same account may be refused. A recording never holds request headers, and the run refuses to keep one that contains the key id or the secret.
 
 ## What it does not claim
 
