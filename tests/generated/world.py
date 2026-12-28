@@ -15,7 +15,6 @@ from anumati.adapters import (
     gemini,
     gemini_run,
     gemini_sim,
-    kalshi,
     kalshi_run,
     kalshi_sim,
     options_run,
@@ -51,6 +50,8 @@ class Plan:
 def make(seed: int, kind: str | None = None, fault: str | None = None) -> Plan:
     rng = random.Random(seed)
     venue = rng.choice(sorted(DIALECTS))
+    if fault:
+        kind = next(k for k, faults in (("money", MONEY), ("records", RECORDS), ("lost", LOST), ("blind", BLIND)) if fault in faults)
     kind = kind or rng.choices(("honest", "money", "records", "lost", "blind"), (40, 30, 15, 14, 1))[0]
     pool = {"honest": (None,), "money": MONEY, "records": RECORDS, "lost": LOST, "blind": BLIND}[kind]
     fault = fault or rng.choice(pool)

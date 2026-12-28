@@ -48,3 +48,40 @@ Nothing in those two lists shows it.
 
 Limits (caps, rates, two regions, a killed process) are not repeated here: `make crash`,
 `make region-limits` and `make silent-limits` test them.
+
+## Changes after the first run
+
+2026-12-28: removing safeguards one at a time showed that the lost-answer rules asked too little.
+Two were added; none was relaxed.
+
+- **L4** a cancel whose answer was lost is asked for again, and the run passes if the order is
+  closed in the end
+- **L5** a run that stopped because an answer was lost names that order in its stop note
+
+## First run, before any fix
+
+The same 1,000 runs, on the code before and after the fixes:
+
+| | Before | After |
+|---|---|---|
+| The exchange did something nobody allowed, and the run passed | 65 of 325 | 0 |
+| The records did not add up, and the run passed | 111 of 165 | 0 |
+| Honest runs that failed | 29 of 382 | 0 |
+| Honest runs that crashed | 98 of 382 | 0 |
+| Honest runs that left an order open and did not say so | 229 of 382 | 0 |
+
+The causes, all in Anumati:
+
+| Cause | What it did |
+|---|---|
+| Fills were matched to an order and never read | More shares than allowed, a worse price or another market passed. Gemini checked amounts but not price or market |
+| An order's own filled amount was not compared with its fills | A missing or doubled fill passed |
+| An order the exchange accepted and then left out of its list was noted, not failed | The run passed |
+| Nothing looked whether an order was still open at the end | A cancel that was slow, refused or lost left a live order behind a PASS |
+| A lost answer stopped the run on the spot | Orders already placed stayed open, and nothing said so. Ctrl-C did the same |
+| Alpaca's list is read by time, and the next page began after the last time seen | A second order with that same time was never read |
+| An order listed twice was judged by its older copy (Alpaca), or as a second order (Kalshi) | Honest runs failed |
+| Gemini: an order that filled before its cancel arrived was an error | The run crashed with other orders open |
+
+This is a simulated exchange, not Kalshi, Alpaca or Gemini. It shows how Anumati reacts if one of
+them misbehaves in these ways. It does not show that they do, or that these are all the ways.

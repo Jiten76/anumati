@@ -49,6 +49,8 @@ jobs:
             steps: attenuation region-limits silent-limits
           - part: scenarios and adapters
             steps: freeze-check scenarios evidence revocation contract legit kalshi alpaca x402 increase options withdraw crypto cards watch review
+          - part: misbehaving exchange
+            steps: misbehaving
           - part: tests
             steps: test
     steps:

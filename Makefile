@@ -1,7 +1,7 @@
 # Anumati. Standard library plus pytest; no network needed.
 PY ?= python3
 
-.PHONY: silent-limits region-limits review review-page custody cards crypto withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
+.PHONY: misbehaving silent-limits region-limits review review-page custody cards crypto withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
 
 test:
 	@echo "== $@"
@@ -242,12 +242,19 @@ region-limits:
 # grant chains, each with one limit nobody has heard of: signing and loading must name
 # it, and past both it must stop the payments it is about and no others. Then the written
 # cases and eight checkers that are broken on purpose. Report: build/silent-limits/report.json
+# An exchange that misbehaves, behind the real runs; then each safeguard removed in turn (tests/generated/RULES.md).
+misbehaving:
+	@echo "== $@"
+	@mkdir -p build/misbehaving
+	@PYTHONPATH=src:tests $(PY) -m generated.drive --worlds 1500 > build/misbehaving/run.log; s=$$?; cat build/misbehaving/run.log; exit $$s
+	@PYTHONPATH=src:tests $(PY) -m generated.remove > build/misbehaving/remove.log; s=$$?; cat build/misbehaving/remove.log; exit $$s
+
 silent-limits:
 	@echo "== $@"
 	@mkdir -p build/silent-limits
 	@PYTHONPATH=src $(PY) -m anumati.silent_limits > build/silent-limits/run.log; s=$$?; cat build/silent-limits/run.log; exit $$s
 
-verify: freeze-check scenarios evidence tamper periods witness canaries attenuation region-limits silent-limits revocation crash contract legit kalshi alpaca x402 increase options withdraw crypto cards watch review numbers test
+verify: freeze-check scenarios evidence tamper periods witness canaries attenuation region-limits silent-limits revocation crash contract legit kalshi alpaca x402 increase options withdraw crypto cards watch review misbehaving numbers test
 
 # SPEC Part G, G12: lint and strict types (needs the dev extras: pip install -c constraints.txt -e '.[dev]').
 # CI runs this on every push; not part of verify, so a clean clone without the dev

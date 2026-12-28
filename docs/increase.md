@@ -46,7 +46,7 @@ cd ~/code/anumati && ANUMATI_INCREASE_LIVE=1 PYTHONPATH=src python3 -m anumati.a
 
 6. `make increase` must then show the recording as PASS on replay. Commit the recording.
 
-A run makes 3 reads, 4 creates, 8 simulation calls and a few list reads, paced 250 ms apart, well under the sandbox's 20 requests a second. If a request times out or returns 5xx, the run stops without resubmitting. A recording never holds request headers, drops every account and routing number from responses, and the run refuses to keep one that contains the key.
+A run makes 3 reads, 4 creates, 8 simulation calls and a few list reads, paced 250 ms apart, well under the sandbox's 20 requests a second. If a request times out or returns 5xx, the run stops without resubmitting, and `meta.json` (`orders_left_open`) names each transfer it could not find in the bank's list. A recording never holds request headers, drops every account and routing number from responses, and the run refuses to keep one that contains the key.
 
 ## What it does not claim
 

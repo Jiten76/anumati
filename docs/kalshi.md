@@ -44,7 +44,7 @@ cd ~/code/anumati && ANUMATI_KALSHI_LIVE=1 PYTHONPATH=src python3 -m anumati.ada
 
 5. `make kalshi` must then show the recording as PASS on replay. The recording (about 0.5 MB) is what gets committed: `meta.json`, `exchanges.jsonl`, `clock.json`, `receipts.jsonl.gz`, `proofs.jsonl.gz` and `report.json`.
 
-The run sends 4 creates, 4 cancels and about 6 reads, paced 250 ms apart. If any request times out or returns 5xx, the run stops without resubmitting, because Kalshi says the outcome is then unknown. A recording never holds request headers. Account identifiers in responses are redacted, and the run refuses to keep a recording that contains the key id.
+The run sends 4 creates, 4 cancels and about 6 reads, paced 250 ms apart. If any request times out or returns 5xx, the run does not resubmit, because Kalshi says the outcome is then unknown. A lost order stops the run: it reads the exchange's list, cancels the orders it opened, and names in `meta.json` (`orders_left_open`) any it could not close or find. A recording never holds request headers. Account identifiers in responses are redacted, and the run refuses to keep a recording that contains the key id.
 
 ## What it does not claim
 

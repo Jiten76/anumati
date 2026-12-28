@@ -17,7 +17,7 @@ Checked 2026-12-21 from docs.kalshi.com. These pages were read: `getting_started
 | Cancel | `DELETE /portfolio/events/orders/{order_id}` with `market_ticker` | the run cancels its resting orders |
 | Read records | `GET /portfolio/orders` and `GET /portfolio/fills`, with `min_ts` and cursor paging | `reconcile` |
 | Rate limits, Basic tier | Token buckets: 200 read tokens/s, 100 write tokens/s, 10 tokens per request by default (2 for cancel). Balance once per second | `LiveTransport` waits 250 ms between requests. One run makes 4 creates, 4 cancels and about 6 reads |
-| Retry after timeout | On 408, 5xx or a dropped connection the outcome is unknown; read orders before resubmitting | `OutcomeUnknown`: the run stops and never resubmits |
+| Retry after timeout | On 408, 5xx or a dropped connection the outcome is unknown; read orders before resubmitting | `OutcomeUnknown`: the run never resubmits; it looks for the order in the exchange's list, cancels what it opened, and stops |
 | Demo behaviour | Demo prices and behaviour may not reflect real markets; open-order limits can differ from production | the claims rule below |
 
 **Terms of use: NOT CHECKED.** The API docs pages listed above link no developer agreement or demo terms with a date or version. Before the first live run the owner should find Kalshi's current terms for demo and API use, read them, and record the URL and date here. The run does not start on the assumption that this is fine.

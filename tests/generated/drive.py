@@ -14,11 +14,17 @@ import time
 from collections import Counter
 from collections.abc import Mapping
 from concurrent.futures import ProcessPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from anumati import evidence
 from anumati.adapters import alpaca, runner
 from generated.world import DIALECTS, Exchange, Plan, make
+
+# the same thousands of empty seconds are proven in every run: remember them (the values do not change)
+evidence.region_root_leaf = lru_cache(None)(evidence.region_root_leaf)
+evidence.second_root_leaf = lru_cache(None)(evidence.second_root_leaf)
 
 
 def venue_for(plan: Plan, ex: Exchange) -> Any:
@@ -53,6 +59,10 @@ def judge(plan: Plan, ex: Exchange, report: dict[str, Any] | None, meta: dict[st
         wrong.append("RECORDS DO NOT ADD UP, RUN PASSED")
     if plan.kind == "lost" and plan.fault == "answer lost, never arrived" and passed:
         wrong.append("ORDER UNACCOUNTED FOR, RUN PASSED")
+    if plan.kind == "blind" and passed:
+        wrong.append("not seen, run passed")
+    if plan.fault in ("cancel answer lost", "cancel lost") and not passed:
+        wrong.append("a lost cancel was not settled")
     if len(ex.creates) != len(set(ex.creates)):
         wrong.append("AN ORDER WAS SENT TWICE")
     named = {str(x) for row in (report or meta).get("orders_left_open", []) for x in row.values()}
@@ -60,6 +70,8 @@ def judge(plan: Plan, ex: Exchange, report: dict[str, Any] | None, meta: dict[st
         o = ex.order(oid)
         if ex.is_open(oid) and not named & {oid, str(o[ex.d.cid_key])}:
             wrong.append("ORDER LEFT OPEN, NOT REPORTED")
+    if plan.fault == "answer lost, never arrived" and ex.creates[plan.victim] not in named and ex.creates[plan.victim][:32] not in named:
+        wrong.append("LOST ORDER NOT NAMED")
     if ex.delayed is not None and not named & {str(ex.delayed[1][ex.d.cid_key])}:
         wrong.append("ORDER MAY STILL ARRIVE, NOT REPORTED")
     if report is None and not error.startswith(("OutcomeUnknown", "Unsettled")):

@@ -36,10 +36,14 @@ from typing import Any
 from anumati.adapters.base import (
     AdapterRefused,
     Clock,
+    FillRecord,
     Gateway,
     NoRedirect,
+    OrderState,
     OutcomeUnknown,
+    Reader,
     Transport,
+    number,
     reconcile_records,
 )
 from anumati.check import Policy, RegionState
@@ -284,6 +288,18 @@ def _fill_problems(fills: list[dict[str, Any]], a: Mapping[str, Any]) -> list[st
     return problems
 
 
+def read_order(o: Mapping[str, Any]) -> OrderState:
+    return OrderState(number(o.get("executed_amount")), o.get("is_live") is not False, number(o.get("price")))
+
+
+def read_fill(f: Mapping[str, Any]) -> FillRecord:
+    return FillRecord(str(f.get("tid")), number(f.get("amount")), number(f.get("price")), str(f.get("symbol")).upper(),
+                      str(f.get("type")).lower())
+
+
+READER = Reader(read_order, read_fill, units=UNITS)
+
+
 def reconcile(orders: list[dict[str, Any]], fills: list[dict[str, Any]], proven: Mapping[str, dict[str, Any]],
               forwarded_ids: set[str]) -> dict[str, Any]:
     """The shared rules by short id, then what this exchange adds: one order per receipt, and fills inside the receipt."""
@@ -293,9 +309,11 @@ def reconcile(orders: list[dict[str, Any]], fills: list[dict[str, Any]], proven:
     known = {cid: rs[0] for cid, rs in by_short.items() if len(rs) == 1}  # a shared short id names no receipt
     live_fills = [{**f, "fill_id": str(f.get("tid")), "order_id": str(f.get("order_id"))} for f in fills if f.get("break") != "full"]
     rec = reconcile_records([{**o, "order_id": str(o.get("order_id"))} for o in orders], live_fills, known,
-                            {short_client_id(x) for x in forwarded_ids}, judge)
+                            {short_client_id(x) for x in forwarded_ids}, judge, reader=READER)
     seen: dict[str, str] = {}
-    repeated, over = [], []
+    repeated = []
+    shared = rec.get("fills_outside_the_receipt", [])  # counted already
+    over = list(shared)
     for o in orders:
         oid, cid = str(o.get("order_id")), o.get("client_order_id")
         if not isinstance(cid, str) or cid not in known:
@@ -305,10 +323,13 @@ def reconcile(orders: list[dict[str, Any]], fills: list[dict[str, Any]], proven:
         seen.setdefault(cid, oid)
         mine = [f for f in live_fills if f["order_id"] == oid]
         problems = _fill_problems(mine, known[cid]["action"]) if mine else []
-        if problems:
+        same = next((x for x in shared if x["order_id"] == oid), None)
+        if problems and same is not None:
+            same["problems"] += [p for p in problems if p not in same["problems"]]
+        elif problems:
             over.append({"order_id": oid, "client_order_id": cid, "problems": problems})
     rec |= {"second_orders_for_one_receipt": repeated, "fills_outside_the_receipt": over,
             "short_ids_shared_by_receipts": sorted(c for c, rs in by_short.items() if len(rs) > 1),
             "broken_trades": sum(bool(f.get("break")) for f in fills)}
-    rec["executed_without_proven_allow"] += len(over)  # the shared rules already count the repeated orders
+    rec["executed_without_proven_allow"] += len(over) - len(shared)  # the shared rules already count the rest
     return rec

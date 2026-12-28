@@ -40,10 +40,14 @@ from typing import Any
 from anumati.adapters.base import (
     AdapterRefused,
     Clock,
+    FillRecord,
     Gateway,
     NoRedirect,
+    OrderState,
     OutcomeUnknown,
+    Reader,
     Transport,
+    number,
     reconcile_records,
     redact_keys,
 )
@@ -196,7 +200,9 @@ def iso_s(epoch_s: int) -> str:
 
 
 def list_orders(transport: Transport, after_s: int, page: int = 500) -> list[dict[str, Any]]:
-    """Every order created after the time, oldest first. Alpaca pages by time, not cursor."""
+    """Every order created after the time, oldest first. Alpaca pages by time, not cursor, and
+    leaves out the time asked for, so the next page starts before the last time seen: an
+    order that shares it with one on this page is then listed again, not lost."""
     out: dict[str, dict[str, Any]] = {}
     after = iso_s(after_s)
     for _ in range(1_000):
@@ -204,10 +210,14 @@ def list_orders(transport: Transport, after_s: int, page: int = 500) -> list[dic
         if st != 200 or not isinstance(resp, list):
             raise RuntimeError(f"GET {ORDERS_PATH} returned HTTP {st}")
         for o in resp:
-            out.setdefault(str(o.get("id")), o)
+            out[str(o.get("id"))] = o  # the later copy is the newer one
         if len(resp) < page:
             return list(out.values())
-        after = str(resp[-1]["created_at"])
+        times = [str(o.get("submitted_at") or o["created_at"]) for o in resp]
+        earlier = [t for t in times if t != times[-1]]
+        if not earlier:
+            raise RuntimeError(f"GET {ORDERS_PATH}: a full page of orders with one time, so some may be missing")
+        after = earlier[-1]
     raise RuntimeError(f"GET {ORDERS_PATH}: more than 1,000 pages")
 
 
@@ -240,8 +250,11 @@ def judge(o: Mapping[str, Any], a: Mapping[str, Any]) -> tuple[list[str], bool]:
     if o.get("type") != "limit" or o.get("order_class") not in (None, "", "simple"):
         problems.append("not a simple limit order")
     try:
-        if notional_minor(a["quantity"], price_e4(str(o.get("limit_price")))) > a["amount_minor"]:
+        worth = notional_minor(a["quantity"], price_e4(str(o.get("limit_price"))))
+        if worth > a["amount_minor"]:
             problems.append("limit price risks more than the receipt's amount")
+        elif a["side"] == "sell" and worth < a["amount_minor"]:
+            problems.append("limit price sells for less than the receipt's amount")
     except AdapterRefused:
         problems.append("limit price unreadable")
     return problems, False
@@ -255,6 +268,20 @@ def _whole(v: str) -> int | None:
     return int(f) if f == int(f) else None
 
 
+FINAL = frozenset({"filled", "canceled", "expired", "rejected", "replaced"})  # any other status can still execute
+
+
+def read_order(o: Mapping[str, Any]) -> OrderState:
+    return OrderState(number(o.get("filled_qty")), o.get("status") not in FINAL, number(o.get("limit_price")))
+
+
+def read_fill(f: Mapping[str, Any]) -> FillRecord:
+    return FillRecord(str(f.get("id")), number(f.get("qty")), number(f.get("price")), f.get("symbol"), f.get("side"))
+
+
+READER = Reader(read_order, read_fill)
+
+
 def reconcile(orders: list[dict[str, Any]], fills: list[dict[str, Any]], proven: Mapping[str, dict[str, Any]],
               forwarded_ids: set[str]) -> dict[str, Any]:
-    return reconcile_records(orders, fills, proven, forwarded_ids, judge, order_id_key="id")
+    return reconcile_records(orders, fills, proven, forwarded_ids, judge, order_id_key="id", reader=READER)

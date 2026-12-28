@@ -177,10 +177,8 @@ class GeminiVenue:
         return None, (str(resp.get("reason")) if isinstance(resp, dict) else None)
 
     def cancel(self, transport: Any, ctx: Mapping[str, Any], order_id: str) -> int:
-        st, resp = transport.request("POST", gm.CANCEL, None, {"order_id": int(order_id)})
-        if st == 200 and not (isinstance(resp, dict) and resp.get("is_cancelled")):
-            raise RuntimeError(f"order {order_id}: the exchange did not confirm the cancel")
-        return int(st)
+        st, _ = transport.request("POST", gm.CANCEL, None, {"order_id": int(order_id)})
+        return int(st)  # the order may have filled first: what became of it is read from the records
 
     def inject_bypass(self, sim: SimExchange, ctx: Mapping[str, Any]) -> None:
         if self.weaken == "fee-above-bound":

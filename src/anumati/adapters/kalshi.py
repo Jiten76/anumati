@@ -49,9 +49,12 @@ from typing import Any
 from anumati.adapters.base import (  # noqa: F401  (re-exported: the tests and recordings name them here)
     AdapterRefused,
     Clock,
+    FillRecord,
     Gateway,
     NoRedirect,
+    OrderState,
     OutcomeUnknown,
+    Reader,
     RecordingClock,
     RecordingTransport,
     ReplayClock,
@@ -61,6 +64,7 @@ from anumati.adapters.base import (  # noqa: F401  (re-exported: the tests and r
     Submitted,
     Transport,
     WallClock,
+    number,
     reconcile_records,
     redact_keys,
 )
@@ -288,7 +292,21 @@ def judge(o: Mapping[str, Any], a: Mapping[str, Any]) -> tuple[list[str], bool]:
     return problems, unverified
 
 
+def read_order(o: Mapping[str, Any]) -> OrderState:
+    filled = number(o.get("fill_count_fp", o.get("fill_count")))
+    return OrderState(filled, o.get("status") not in ("canceled", "executed"), number(o.get("yes_price_dollars")))
+
+
+def read_fill(f: Mapping[str, Any]) -> FillRecord:
+    side = _order_side(f)
+    return FillRecord(str(f.get("fill_id")), number(f.get("count_fp", f.get("count"))), number(f.get("yes_price_dollars")),
+                      f.get("ticker"), SIDES[side] if side else None)
+
+
+READER = Reader(read_order, read_fill)
+
+
 def reconcile(orders: list[dict[str, Any]], fills: list[dict[str, Any]], proven: Mapping[str, dict[str, Any]],
               forwarded_ids: set[str]) -> dict[str, Any]:
     """Every order and fill on the account must match a proven allow receipt (decision 0007)."""
-    return reconcile_records(orders, fills, proven, forwarded_ids, judge, order_id_key="order_id")
+    return reconcile_records(orders, fills, proven, forwarded_ids, judge, order_id_key="order_id", reader=READER)

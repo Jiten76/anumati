@@ -1,6 +1,6 @@
 # Reperform it yourself
 
-This page takes you from a fresh clone to rechecking, on your own machine, every number in the README that needs no benchmark, no account and no extra install, trusting nothing in this repository but the code you can read. It is Tier A of the addendum: offline replay, nothing to sign up for. Tier C for Kalshi's demo (milestone 2) and Alpaca's paper trading (milestone 3) is described in `docs/kalshi.md` and `docs/alpaca.md`. Tier B, x402 on the Base Sepolia testnet (milestone 4), is described in `docs/x402.md`, and Tier C for Increase's ACH sandbox (milestone 5) in `docs/increase.md`. No live recording is committed yet.
+This page takes you from a fresh clone to rechecking, on your own machine, every number in the README that needs no benchmark, no account and no extra install, trusting nothing in this repository but the code you can read. It is Tier A of the addendum: offline replay, nothing to sign up for. Tier C for Kalshi's demo (milestone 2) and Alpaca's paper trading (milestone 3) is described in `docs/kalshi.md` and `docs/alpaca.md`. Tier B, x402 on the Base Sepolia testnet (milestone 4), is described in `docs/x402.md`, and Tier C for Increase's ACH sandbox (milestone 5) in `docs/increase.md`. One live recording is committed: Alpaca paper trading, 2026-12-28.
 
 Everything here is a local harness on synthetic load. No number on this page or in the README is a production measurement.
 
@@ -50,6 +50,7 @@ The table is in the order the steps run, and each step starts by printing its na
 | `cards` | the M13 card authorizations against a SIMULATED issuer (not Increase): 4 approvals, 20 canary classes of 100, exact replay, seven broken setups | `PASS` | a canary with another verdict, or a broken setup not caught |
 | `watch` | the M10 settlement watcher on a SIMULATED chain (not Base Sepolia): 25 planted cases, 4 refusals, 300 random schedules, four weakened watchers | `PASS` | a missed theft, a false alert, or a weakened watcher that passes |
 | `review` | the page where a person approves (section 10), driven over HTTP: 29 frozen cases, 6 broken setups | `29/29 as frozen, 6/6 broken setups caught` | a case that differs, or a broken setup not caught |
+| `misbehaving` | 1,500 generated runs against a SIMULATED exchange that fills too much, at a worse price or late, loses answers, and leaves records out or shows them twice; rules in `tests/generated/RULES.md`; then 21 safeguards removed one at a time | no line starts with `FAIL`, `21 of 21 removals noticed`; one kind of run is a known blind spot and shows as not seen | a run that breaks a rule, or a removal not noticed |
 | `numbers` | the SPEC unit-economics table, proof sizes, the README table and test count, and every deterministic number in `results/` against this run | `PASS` | any drift |
 | `test` | the unit and property tests | all passed, 1 skipped (it needs the token installs of section 9) | any failure |
 

@@ -17,6 +17,7 @@ Broker facts were read from docs.alpaca.markets on 2026-12-22 (docs/environments
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -216,8 +217,11 @@ def judge(o: Mapping[str, Any], act: Mapping[str, Any]) -> tuple[list[str], bool
         problems.append("not a simple limit order")
     try:
         price = str(o.get("limit_price"))
-        if a.price_e4(price) * act["quantity"] * MULTIPLIER > act["amount_minor"] * 100:
+        worth = a.price_e4(price) * act["quantity"] * MULTIPLIER
+        if worth > act["amount_minor"] * 100:
             problems.append("limit price risks more than the receipt's amount")
+        elif act["side"] == "sell" and math.ceil(worth / 100) < act["amount_minor"]:
+            problems.append("limit price sells for less than the receipt's amount")
     except AdapterRefused:
         problems.append("limit price unreadable")
     return problems, False
@@ -228,7 +232,7 @@ def reconcile(orders: list[dict[str, Any]], activities: list[dict[str, Any]], po
     """Orders and fills as for equities, then what options add: positions and exercises."""
     fills = [x for x in activities if x.get("activity_type") not in EXERCISE_TYPES]
     events = [x for x in activities if x.get("activity_type") in EXERCISE_TYPES]
-    rec = reconcile_records(orders, fills, proven, forwarded_ids, judge, order_id_key="id")
+    rec = reconcile_records(orders, fills, proven, forwarded_ids, judge, order_id_key="id", reader=a.READER)
     bought: dict[str, int] = {}
     used: set[str] = set()  # a receipt covers one order, so it explains one purchase
     for o in orders:

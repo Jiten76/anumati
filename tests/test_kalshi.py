@@ -226,6 +226,8 @@ def test_an_unknown_outcome_stops_the_run_and_keeps_an_incomplete_recording(tmp_
     meta = json.loads((tmp_path / "out" / "meta.json").read_text())
     assert meta["incomplete"].startswith("OutcomeUnknown")
     rows = [json.loads(line) for line in (tmp_path / "out" / "exchanges.jsonl").read_text().splitlines()]
-    assert rows[-1]["method"] == "POST" and rows[-1]["outcome_unknown"] == "POST timed out"
-    assert sum(r["method"] == "POST" for r in rows) == 1  # never resubmitted
+    posts = [r for r in rows if r["method"] == "POST"]
+    assert [r["outcome_unknown"] for r in posts] == ["POST timed out"]  # never resubmitted
+    assert rows[-1]["path"] == "/portfolio/fills"  # it looked for the order in the exchange's records
+    assert [o["problem"] for o in meta["orders_left_open"]] == ["sent, and not in the exchange's list"]
     assert not (tmp_path / "out" / "report.json").exists()

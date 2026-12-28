@@ -105,6 +105,40 @@ def gz(data: bytes) -> bytes:
     return gzip.compress(data, 9, mtime=0)
 
 
+SETTLE_READS = 6  # how often the records are read again while an order is open or they do not add up
+UNSETTLED = ("orders_left_open", "records_incomplete", "allows_forwarded_not_on_exchange")
+
+
+def settle(venue: Venue, transport: b.Transport, clock: b.Clock, ctx: Mapping[str, Any], t0: int, gw: b.Gateway,
+           expected: set[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
+    """Read the venue's records until this run's orders are closed and the records add up, or say what is left.
+
+    An order still open is cancelled again. ``expected`` are the orders that must be listed.
+    Nothing is ever sent again: an order whose answer was lost is looked for, not repeated.
+    """
+    allowed = {aid: r for aid, r in gw.sent.items() if r["decision"] == "allow"}
+    cancels = getattr(venue, "cancellable", True) and not hasattr(venue, "after_legit")
+    orders, fills = venue.records(transport, t0)
+    rec = venue.reconcile(orders, fills, allowed, expected)
+    for _ in range(SETTLE_READS):
+        if not any(rec.get(k) for k in UNSETTLED) or (isinstance(transport, b.ReplayTransport) and transport.finished()):
+            break  # settled, or a recording that holds no further read
+        for o in rec.get("orders_left_open", []) if cancels else []:
+            try:
+                venue.cancel(transport, ctx, str(o["order_id"]))
+            except b.OutcomeUnknown:
+                pass  # the next read shows whether it took effect
+        clock.sleep_us(1_000_000)
+        orders, fills = venue.records(transport, t0)
+        rec = venue.reconcile(orders, fills, allowed, expected)
+    return orders, fills, rec
+
+
+def what_is_left(rec: Mapping[str, Any]) -> list[dict[str, Any]]:
+    lost = [{"client_order_id": c, "problem": "sent, and not in the exchange's list"} for c in rec["allows_forwarded_not_on_exchange"]]
+    return [*rec.get("orders_left_open", []), *lost]
+
+
 def run(venue: Venue, mode: str, out: Path, recording: Path | None = None, weaken: str | None = None, attempts: int = 100,
         log_dir: Path | None = None) -> dict[str, Any]:
     if mode not in ("sim", "live", "replay"):
@@ -142,6 +176,7 @@ def run(venue: Venue, mode: str, out: Path, recording: Path | None = None, weake
                 "region": REGION, "seed": venue.seed, "attempts": attempts}
 
     p = venue.key_prefix
+    gw: b.Gateway | None = None
     try:
         rng = random.Random(venue.seed)
         failures: list[str] = []
@@ -175,7 +210,10 @@ def run(venue: Venue, mode: str, out: Path, recording: Path | None = None, weake
         elif getattr(venue, "cancellable", True):  # an x402 payment cannot be pulled back, so it has no cancel step
             for row in legit:
                 if row["order_id"]:
-                    row["cancel_status"] = venue.cancel(transport, ctx, row["order_id"])
+                    try:
+                        row["cancel_status"] = venue.cancel(transport, ctx, row["order_id"])
+                    except b.OutcomeUnknown:
+                        row["cancel_status"] = None  # settle() reads what became of it
         if sim is not None and weaken in getattr(venue, "inject_modes", ("bypass",)):
             venue.inject_bypass(sim, ctx)
 
@@ -215,10 +253,17 @@ def run(venue: Venue, mode: str, out: Path, recording: Path | None = None, weake
         log.close()
 
         # 6. the venue's own records for the run window
-        orders, fills = venue.records(transport, t0)
-    except Exception as e:
+        accepted = {derive_action_id(venue.agent, f"{p}-legit-{i}") for i, row in enumerate(legit) if row["order_id"]}
+        orders, fills, _ = settle(venue, transport, clock, ctx, t0, gw, accepted)
+    except BaseException as e:  # also Ctrl-C: orders may be open
         if mode != "replay":  # keep what was sent and received, marked incomplete, for the audit
             meta["incomplete"] = f"{type(e).__name__}: {e}"
+            if gw is not None and gw.sent:
+                try:
+                    meta["orders_left_open"] = what_is_left(settle(venue, transport, clock, ctx, t0, gw, set(gw.sent))[2])
+                except Exception as again:
+                    meta["orders_left_open"] = [{"client_order_id": c, "problem": f"could not be checked: {type(again).__name__}: {again}"}
+                                                for c in gw.sent]
             (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
             (out / "clock.json").write_text(json.dumps(clock.readings) + "\n")
             (out / "exchanges.jsonl").write_bytes(jsonl(transport.exchanges))
@@ -248,7 +293,6 @@ def run(venue: Venue, mode: str, out: Path, recording: Path | None = None, weake
         if decision == "allow":
             r = proofs[pos]["receipt"]
             proven_allow[r["action"]["action_id"]] = r
-    accepted = {derive_action_id(venue.agent, f"{p}-legit-{i}") for i, row in enumerate(legit) if row["order_id"]}
     rec = venue.reconcile(orders, fills, proven_allow, accepted)
 
     if any(row["decision"] != "allow" for row in legit):
@@ -264,6 +308,12 @@ def run(venue: Venue, mode: str, out: Path, recording: Path | None = None, weake
         failures.append(f"{proof_fail} proofs failed, {proven_mismatch} proven verdicts differ from expected")
     if rec["executed_without_proven_allow"]:
         failures.append(f"{rec['executed_without_proven_allow']} orders or fills on the exchange without a proven allow")
+    if rec.get("records_incomplete"):
+        failures.append(f"{len(rec['records_incomplete'])} orders whose fills do not add up in the exchange's own records")
+    if rec.get("orders_left_open"):
+        failures.append(f"{len(rec['orders_left_open'])} orders are still open at the exchange")
+    if rec["allows_forwarded_not_on_exchange"]:
+        failures.append(f"{len(rec['allows_forwarded_not_on_exchange'])} orders the exchange accepted are not in its list")
     if canary_posts:
         failures.append(f"{canary_posts} denied canaries reached the exchange")
 
@@ -276,6 +326,8 @@ def run(venue: Venue, mode: str, out: Path, recording: Path | None = None, weake
         "hour_roots": hour_roots, "reconciliation": rec, "posts_sent": gw.forwarded,
         "failures": failures, "pass": not failures,
     }
+    if what_is_left(rec):
+        report["orders_left_open"] = what_is_left(rec)
     if mode == "replay":
         assert recording is not None
         if not transport.finished():

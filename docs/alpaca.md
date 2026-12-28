@@ -54,7 +54,7 @@ cd ~/code/anumati && ANUMATI_ALPACA_LIVE=1 PYTHONPATH=src python3 -m anumati.ada
 
 5. `make alpaca` must then show the recording as PASS on replay. Commit the recording (about 0.5 MB).
 
-A run sends 4 orders and 4 cancels, plus 6 reads (one of them to the market data host), paced 350 ms apart. Alpaca's docs give no numeric rate limit for paper trading; this pace stays under 3 requests a second. If a request times out or returns 5xx, the run stops without resubmitting or cancelling, so check the paper dashboard for open orders. A cancel that Alpaca refuses is recorded but does not fail the run. The order ids are the same every run, so a second run on the same account may be refused. A recording never holds request headers, and the run refuses to keep one that contains the key id or the secret.
+A run sends 4 orders and 4 cancels, plus 6 reads (one of them to the market data host), paced 350 ms apart. Alpaca's docs give no numeric rate limit for paper trading; this pace stays under 3 requests a second. If the answer to an order is lost, the run does not resubmit it. It reads Alpaca's list, cancels the orders it opened, stops, and names in `meta.json` (`orders_left_open`) any it could not close or find; check those on the paper dashboard. Ctrl-C does the same. The run fails if one of its orders is still open at the end, is missing from Alpaca's list, or has fills that do not match its receipt. This was added after the first live run and tested on a simulated exchange only (`make misbehaving`). The order ids are the same every run, so a second run on the same account may be refused. A recording never holds request headers, and the run refuses to keep one that contains the key id or the secret.
 
 ## What it does not claim
 
