@@ -179,4 +179,7 @@ catch a missing flush, as the next section says.
 - **Replication.** One region writes one log on one disk. Losing the disk loses the
   region's history. The Merkle evidence (SPEC Part C) is the cross-check, not a
   replica.
+- **A second machine.** The lock on the log stops a second process on the same machine.
+  It does not stop another machine that starts the region from its own copy of the log,
+  and nothing here detects a log restored from an older backup.
 - **Log growth.** Recovery replays the whole log. Snapshots and compaction are not built.

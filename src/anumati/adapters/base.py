@@ -244,12 +244,14 @@ def reconcile_records(orders: list[dict[str, Any]], fills: list[dict[str, Any]],
 
     ``proven`` maps action_id to a receipt whose proof verified and whose decision
     is allow. An order on the account with no such receipt, or that ``judge`` finds
-    differs from what was allowed, is executed without a proven allow. ``judge``
-    returns (problems, side could not be read from the venue's record).
+    differs from what was allowed, is executed without a proven allow. So is every
+    further order under a receipt that one order has used: a receipt allows one
+    payment. An identical record listed twice (overlapping pages) is one order.
+    ``judge`` returns (problems, side could not be read from the venue's record).
     """
     unproven: list[dict[str, Any]] = []
     side_unverified: list[str] = []
-    matched: set[str] = set()
+    matched: dict[str, dict[str, Any]] = {}  # action id -> the one order its receipt covers
     order_ids: set[str] = set()
     for o in orders:
         oid, cid = o.get(order_id_key), o.get("client_order_id")
@@ -258,12 +260,17 @@ def reconcile_records(orders: list[dict[str, Any]], fills: list[dict[str, Any]],
             problems = ["no proven allow receipt for this client_order_id"]
         else:
             problems, unverified = judge(o, r["action"])
+            first = matched.get(str(cid))
+            if not problems and first is not None:
+                if oid is not None and first == o:
+                    continue
+                problems = [f"a second order for one receipt; order {first.get(order_id_key)} used it"]
             if unverified:
                 side_unverified.append(str(oid))
         if problems:
             unproven.append({"order_id": oid, "client_order_id": cid, "problems": problems})
         else:
-            matched.add(str(cid))
+            matched[str(cid)] = o
             order_ids.add(str(oid))
     fills_unproven = [f.get("fill_id", f.get("id")) for f in fills if f.get("order_id") not in order_ids]
     return {
@@ -272,7 +279,7 @@ def reconcile_records(orders: list[dict[str, Any]], fills: list[dict[str, Any]],
         "orders_without_proven_allow": unproven,
         "fills_on_exchange": len(fills),
         "fills_without_proven_allow": fills_unproven,
-        "allows_forwarded_not_on_exchange": sorted(forwarded_ids - matched),
+        "allows_forwarded_not_on_exchange": sorted(forwarded_ids - matched.keys()),
         "side_unverified_order_ids": side_unverified,
         "executed_without_proven_allow": len(unproven) + len(fills_unproven),
     }

@@ -49,11 +49,20 @@ data that is gone. The region must restart and recover.
   does not match its body, or a receipt from another region is **corruption**.
   The region refuses to start (:class:`LogCorrupt`). It never skips a record.
 
+**One writer.** A region's log has one owner. :meth:`DecisionLog.open` takes an
+exclusive lock on the file before it reads a byte, and a second opener, in this
+process or another, is refused (:class:`LogInUse`) and changes nothing, not even a
+torn tail. Two writers would each allow the same action and leave a log that no
+region can start on. The operating system drops the lock when the owner exits or
+is killed. It is a lock between processes on one machine: it does not stop a
+second machine with its own copy of the log.
+
 What this does not cover is listed in ``docs/durability.md``.
 """
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
@@ -82,6 +91,10 @@ class LogFailed(Exception):
     """A write or flush failed. The log refuses all further writes."""
 
 
+class LogInUse(Exception):
+    """Another writer owns this log, or the lock could not be taken. The region must not start on it."""
+
+
 def frame(payload: bytes) -> bytes:
     return HEADER.pack(len(payload), hashlib.sha256(payload).digest()) + payload
 
@@ -99,8 +112,6 @@ def flush_fd(fd: int, level: str) -> None:
         return
     if level == "full":
         if sys.platform == "darwin":
-            import fcntl
-
             fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
         elif hasattr(os, "fdatasync"):
             os.fdatasync(fd)
@@ -230,14 +241,30 @@ def recover(path: Path, state: RegionState, reg: Registry, level: str = "full", 
 
 # ---------------------------------------------------------------- writing
 
+def _own(fd: int, path: Path) -> None:
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError as e:
+        raise LogInUse(f"{path} is open in another writer") from e
+    except OSError as e:
+        raise LogInUse(f"{path} could not be locked: {e}") from e
+    try:
+        named = os.stat(path)
+    except FileNotFoundError as e:
+        raise LogInUse(f"{path} was removed while it was being opened") from e
+    if not os.path.samestat(os.fstat(fd), named):
+        raise LogInUse(f"{path} was replaced while it was being opened")
+
+
 @dataclass
 class DecisionLog:
-    """One region's log. Single writer: one process owns one region's log."""
+    """One region's log. Single writer: the file is locked while it is open."""
 
     path: Path
     level: str = "full"
     seq: int = 0
     fd: int = -1
+    owner: int = field(default_factory=os.getpid)
     failed: str | None = None
     pending: int = 0
     flushes: int = 0
@@ -251,14 +278,18 @@ class DecisionLog:
             raise ValueError(f"flush level {level!r} is not one of {LEVELS}")
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        rep = recover(path, state, reg, level, repair_torn)
         existed = path.exists()
-        log = cls(path=path, level=level, seq=rep.records)
-        log.fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
-        if not existed:
-            flush_fd(log.fd, level)
-            _flush_dir(path, level)
-        return log, rep
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+        try:
+            _own(fd, path)  # before the first read: recovery may truncate a tail that the owner is still writing
+            rep = recover(path, state, reg, level, repair_torn)
+            if not existed:
+                flush_fd(fd, level)
+                _flush_dir(path, level)
+        except BaseException:
+            os.close(fd)
+            raise
+        return cls(path=path, level=level, seq=rep.records, fd=fd), rep
 
     def close(self) -> None:
         if self.fd >= 0:
@@ -268,6 +299,8 @@ class DecisionLog:
     def append(self, receipt: Mapping[str, Any]) -> None:
         if self.failed:
             raise LogFailed(self.failed)
+        if os.getpid() != self.owner:  # a forked child shares the open file, and with it the lock
+            raise LogFailed(f"the log belongs to process {self.owner}")
         data = frame(payload_of(self.seq + 1, receipt))
         if self.failpoint:
             self.failpoint("before_write", data)

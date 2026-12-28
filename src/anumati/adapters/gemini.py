@@ -310,5 +310,5 @@ def reconcile(orders: list[dict[str, Any]], fills: list[dict[str, Any]], proven:
     rec |= {"second_orders_for_one_receipt": repeated, "fills_outside_the_receipt": over,
             "short_ids_shared_by_receipts": sorted(c for c, rs in by_short.items() if len(rs) > 1),
             "broken_trades": sum(bool(f.get("break")) for f in fills)}
-    rec["executed_without_proven_allow"] += len(repeated) + len(over)
+    rec["executed_without_proven_allow"] += len(over)  # the shared rules already count the repeated orders
     return rec

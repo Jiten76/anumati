@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import random
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -12,7 +14,7 @@ from anumati import decisionlog
 from anumati.check import Policy, RegionState, check, record
 from anumati.crash import BASE_US, REGION, STEP_US, build_workload, make_action
 from anumati.crash import main as crash_main
-from anumati.decisionlog import HEADER, DecisionLog, LogCorrupt, LogFailed, frame, payload_of, read_frames, recover
+from anumati.decisionlog import HEADER, DecisionLog, LogCorrupt, LogFailed, LogInUse, frame, payload_of, read_frames, recover
 from anumati.harness import _receipt_body, load_frozen
 from anumati.ids import synthetic_action_id
 from anumati.receipt import seal
@@ -199,3 +201,70 @@ def test_crash_harness_short_run_loses_and_doubles_nothing(tmp_path):
     assert not rep["limits_exceeded"]
     assert [p for p in rep["problems"] if not p.startswith("workload never produced")] == []
     assert os.path.exists(rep["log"])
+
+
+# ------------------------------------------------------------ one writer (outside review, 2026-12-27)
+
+def test_a_second_writer_is_refused_and_changes_nothing(tmp_path):
+    path = tmp_path / "r01.log"
+    reg, _ = build_workload(40, 7)
+    first, _ = DecisionLog.open(path, _state(), reg, level="os")
+    path.write_bytes(b"\x00" * 7)  # a frame the first writer has half written: only its owner may repair the log
+    second = _state()
+    with pytest.raises(LogInUse):
+        DecisionLog.open(path, second, reg, level="os")
+    assert path.read_bytes() == b"\x00" * 7 and not list(tmp_path.glob("*.torn-*")) and not second.decided_action_ids
+    first.close()
+    DecisionLog.open(path, _state(), reg, level="os")[0].close()  # free again once the owner is gone
+
+
+def _other_process(path: Path, body: str) -> subprocess.CompletedProcess[str]:
+    code = ("import sys; from pathlib import Path; from anumati.decisionlog import DecisionLog, LogInUse\n"
+            "from anumati.check import RegionState; from anumati.grants import Registry\n"
+            "def open_log(): return DecisionLog.open(Path(sys.argv[1]), RegionState(region=sys.argv[2], policy_versions=set(), "
+            "revocation_watermark_us=-1), Registry(), level='os')\n" + body)
+    env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parent.parent / "src")}
+    return subprocess.run([sys.executable, "-c", code, str(path), REGION], capture_output=True, text=True, timeout=60, env=env)
+
+
+def test_another_process_is_refused_while_the_log_is_open(tmp_path):
+    path = tmp_path / "r01.log"
+    reg, _ = build_workload(40, 7)
+    log, _ = DecisionLog.open(path, _state(), reg, level="os")
+    body = "try: open_log(); print('opened')\nexcept LogInUse: print('refused')"
+    assert _other_process(path, body).stdout.strip() == "refused"
+    log.close()
+    assert _other_process(path, body).stdout.strip() == "opened"
+
+
+def test_a_killed_process_leaves_no_lock_behind(tmp_path):
+    path = tmp_path / "r01.log"
+    done = _other_process(path, "import os, signal; log = open_log(); os.kill(os.getpid(), signal.SIGKILL)")
+    assert done.returncode == -9
+    reg, _ = build_workload(40, 7)
+    DecisionLog.open(path, _state(), reg, level="os")[0].close()
+
+
+def test_a_refused_log_is_not_left_locked(tmp_path):
+    path = tmp_path / "r01.log"
+    _, _, reg, _ = _run(path, n=50)
+    good = path.read_bytes()
+    path.write_bytes(good[:60] + bytes([good[60] ^ 1]) + good[61:])
+    with pytest.raises(LogCorrupt):
+        DecisionLog.open(path, _state(), reg, level="os")
+    path.write_bytes(good)
+    log, rep = DecisionLog.open(path, _state(), reg, level="os")
+    log.close()
+    assert rep.records == 50
+
+
+def test_a_forked_copy_cannot_write(tmp_path):
+    path = tmp_path / "r01.log"
+    _, receipts, reg, _ = _run(path, n=50)
+    log, _ = DecisionLog.open(path, _state(), reg, level="os")
+    before = path.read_bytes()
+    log.owner = os.getpid() + 1  # what a forked child sees: the log it holds was opened by another process
+    with pytest.raises(LogFailed):
+        log.append(receipts[0])
+    log.close()
+    assert path.read_bytes() == before

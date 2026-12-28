@@ -230,9 +230,12 @@ def reconcile(orders: list[dict[str, Any]], activities: list[dict[str, Any]], po
     events = [x for x in activities if x.get("activity_type") in EXERCISE_TYPES]
     rec = reconcile_records(orders, fills, proven, forwarded_ids, judge, order_id_key="id")
     bought: dict[str, int] = {}
+    used: set[str] = set()  # a receipt covers one order, so it explains one purchase
     for o in orders:
-        r = proven.get(str(o.get("client_order_id")))
-        if r is not None and r["action"]["side"] == "buy" and not judge(o, r["action"])[0]:
+        cid = str(o.get("client_order_id"))
+        r = proven.get(cid)
+        if cid not in used and r is not None and r["action"]["side"] == "buy" and not judge(o, r["action"])[0]:
+            used.add(cid)
             bought[str(o["symbol"])] = bought.get(str(o["symbol"]), 0) + int(r["action"]["quantity"])
     bad_positions = []
     for p in positions:
