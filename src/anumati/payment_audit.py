@@ -10,8 +10,8 @@ Run: PYTHONPATH=src python3 -m anumati.payment_audit --log r01.log --grants DIR
 
 It fails on an order with no proven allow, a second order for one receipt, an order that
 differs from what was allowed, more spent than a grant's cap, and an order the gateway did
-not log or logged under another receipt. A gateway killed between sending an order and
-writing its line leaves such a gap: the receipt still names the order. ``--explained-gaps N``
+not log, logged under another receipt or sent more than once. A gateway killed between
+sending an order and writing its line leaves such a gap: the receipt still names the order. ``--explained-gaps N``
 accepts up to N of them, for a run that counted the calls the kill cut off.
 
 An allow with no order is listed, not failed: the call was lost after the decision, so the
@@ -39,9 +39,15 @@ from anumati.grants import Registry
 def _judge(order: Mapping[str, Any], action: Mapping[str, Any]) -> tuple[list[str], bool]:
     want = {"market": action.get("market"), "side": action.get("side"), "qty": action.get("quantity")}
     problems = [f"{k} is {order.get(k)!r}, allowed {v!r}" for k, v in want.items() if order.get(k) != v]
-    if order.get("cost_minor") != action["amount_minor"]:
+    if not isinstance(order.get("cost_minor"), int) or order["cost_minor"] != action["amount_minor"]:
         problems.append(f"cost is {order.get('cost_minor')!r}, allowed {action['amount_minor']}")
     return problems, False
+
+
+def _own_id(order: Mapping[str, Any]) -> str:
+    """The id the gateway gave an order; empty when it carries none that could be ours."""
+    cid = order.get("client_order_id")
+    return cid if isinstance(cid, str) else ""
 
 
 def audit(log_bytes: bytes, reg: Registry, orders: list[dict[str, Any]], gateway: Iterable[Mapping[str, Any]] | None = None,
@@ -69,9 +75,10 @@ def audit(log_bytes: bytes, reg: Registry, orders: list[dict[str, Any]], gateway
 
     spent: Counter[str] = Counter()
     for o in orders:
-        r = proven.get(str(o.get("client_order_id")))
+        r, cost = proven.get(_own_id(o)), o.get("cost_minor")
         for h in r["delegation_chain"] if r else ():
-            spent[h] += o["cost_minor"]
+            # a cost that cannot be read is reported above
+            spent[h] += cost if isinstance(cost, int) else 0
     for h, total in spent.items():
         cap = reg.grants[h].body["limits"]["notional_cap_minor"]
         if total > cap:
@@ -85,13 +92,21 @@ def audit(log_bytes: bytes, reg: Registry, orders: list[dict[str, Any]], gateway
         "spent_minor": {h: {"spent": t, "cap": reg.grants[h].body["limits"]["notional_cap_minor"]} for h, t in spent.items()},
     }
     if gateway is not None:
-        lines = {(x["anumati"] or {}).get("action_id"): x for x in gateway if x["outcome"] == "forwarded" and x.get("anumati")}
-        unlogged = [o["client_order_id"] for o in orders if o.get("client_order_id") not in lines]
-        differ = [a for a, x in lines.items() if a not in proven or proven[a]["receipt_id"] != x["anumati"]["receipt_id"]]
+        sent = [x["anumati"] for x in gateway if x["outcome"] == "forwarded" and x.get("anumati")]
+        times = Counter(str(x.get("action_id")) for x in sent)
+        # by the venue's own id when it carries none of ours: such an order went around everything
+        unlogged = [_own_id(o) or f"venue order {o.get('order_id')}" for o in orders if _own_id(o) not in times]
+        # every line, not one for each payment: a wrong one must not hide behind a right one
+        differ = sorted({a for x in sent if (a := str(x.get("action_id"))) not in proven
+                         or proven[a]["receipt_id"] != x.get("receipt_id")})
+        twice = sorted(a for a, n in times.items() if n > 1)
+        report["sent_more_than_once"] = twice
         report["orders_the_gateway_did_not_log"] = unlogged
         report["gateway_lines_without_that_receipt"] = differ
         if len(unlogged) > explained_gaps:
             failures.append(f"{len(unlogged)} orders the gateway did not log")
+        if twice:
+            failures.append(f"{len(twice)} payments the gateway sent more than once")
         if differ:
             failures.append(f"{len(differ)} forwarded calls whose receipt the decision log does not hold")
     return {**report, "failures": failures, "pass": not failures}
