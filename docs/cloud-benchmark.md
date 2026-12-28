@@ -26,6 +26,14 @@ The result describes that machine under synthetic load. It is not a claim about 
 
 ## The backup, written on 2026-12-28 before any run
 
+**In use since 2026-12-28:** the owner's Google trial had ended and the budget is $0, so no
+Google machine was created and the laptop pass is the one that counts. In Terminal, after
+the restart:
+
+```bash
+bash ~/code/anumati/build/laptop-bench/anumati-bench/run.sh
+```
+
 If the Google trial cannot create the machine, the same pass runs on the laptop straight
 after a restart, with Claude, browsers, Docker and Zoom closed (the script does not start
 while any of them is open). The load, the order, the single pass and the rule are
