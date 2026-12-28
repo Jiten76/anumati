@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Runs the benchmark plan in docs/cloud-benchmark.md on a rented Linux machine.
-# The owner runs it there, from the unpacked package: bash run.sh
-# It installs Python packages on that machine and writes anumati-results.tgz.
-# It collects no host name, account, project or address.
+# Runs the benchmark plan in docs/cloud-benchmark.md, from the unpacked package: bash run.sh
+# On a rented Linux machine it installs Python packages there first. On the laptop it
+# uses the repo's own Python, installs nothing, and starts only with the big apps closed.
+# It writes anumati-results.tgz and collects no host name, account, project or address.
 set -u
 cd "$(dirname "$0")" || exit 2
 WORKERS=8
@@ -10,6 +10,8 @@ RUNS=${RUNS:-5}
 SECONDS_EACH=${SECONDS_EACH:-20}
 SETTLE_TRIES=${SETTLE_TRIES:-60}
 OUT=results
+MAC=; [ "$(uname -s)" = Darwin ] && MAC=1
+[ -n "$MAC" ] && [ -z "${PY:-}" ] && PY=../../../.venv/bin/python  # build/laptop-bench/anumati-bench is inside the repo
 
 if [ "${1:-}" != "--inside" ]; then
   if [ -e "$OUT" ]; then
@@ -17,6 +19,17 @@ if [ "${1:-}" != "--inside" ]; then
   fi
   if [ "$(uname -s)" = Linux ] && [ "$(nproc)" -lt "$WORKERS" ]; then
     echo "STOP: this machine has $(nproc) cores and the plan needs $WORKERS. Nothing was started."; exit 2
+  fi
+  if [ -n "$MAC" ]; then
+    [ -x "$PY" ] || { echo "STOP: no Python at $PY. Nothing was started."; exit 2; }
+    pmset -g batt | head -1 | grep -q "AC Power" || { echo "STOP: plug the laptop in first. Nothing was started."; exit 2; }
+    open=
+    for app in Claude "Google Chrome" Safari Docker zoom.us; do
+      pgrep -f "^/.*/$app\.app/Contents/MacOS/" >/dev/null && open="$open  $app"
+    done
+    if [ -n "$open" ] && [ -z "${ALLOW_APPS:-}" ]; then
+      echo "STOP: still open:$open. Quit these, then run the same command again. Nothing was started."; exit 2
+    fi
   fi
   mkdir "$OUT"
   # Keeps going if the browser window closes; the window only watches the log.
@@ -40,15 +53,36 @@ if [ -z "${PY:-}" ]; then
 fi
 export PYTHONPATH=src
 
+[ -n "$MAC" ] && { caffeinate -ims -w $$ & }  # no sleep until this script ends
+
 { echo "package: $(cat COMMIT)"; date -u +"started %Y-%m-%dT%H:%MZ"; uname -srm; "$PY" -V
+  [ -n "$MAC" ] && { sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; pmset -g therm; sysctl -n kern.boottime; }
   grep PRETTY_NAME /etc/os-release; lscpu; grep MemTotal /proc/meminfo; lsblk -d -o NAME,SIZE,MODEL,ROTA; } > "$OUT/machine.txt" 2>/dev/null
 
-# Time the host gave to other customers ("steal") and load, every 5 s.
+busiest(){ ps -Ao %cpu,comm -r | awk 'NR>1 && NR<8 {n=split($0,a,"/"); printf "%s %s; ", $1, a[n]}'; }
+others(){ ps -Ao %cpu,comm | awk '!/[Pp]ython/ {s+=$1} END {print int(s)}'; }  # percent of one core
+
+# On Linux: time the host gave to other customers ("steal") and load, every 5 s.
+# On the laptop: load and the busiest programs, every 15 s.
+if [ -n "$MAC" ]; then
+( while :; do echo "$(date -u +%T) $(sysctl -n vm.loadavg) | $(busiest)"; sleep 15; done ) > "$OUT/load.log" 2>/dev/null &
+else
 ( while :; do echo "$(date -u +%T) $(cat /proc/loadavg) | $(head -1 /proc/stat)"; sleep 5; done ) > "$OUT/load.log" 2>/dev/null &
+fi
 sampler=$!
 trap 'kill $sampler 2>/dev/null' EXIT
 
-settle(){ # wait for the machine's own start-up work to end, 5 minutes at most
+settle(){ # wait for the machine's own work to end, 5 minutes at most
+  if [ -n "$MAC" ]; then # a Mac's load average never falls to a server's, so look at the programs
+    local quiet=0
+    for _ in $(seq "$SETTLE_TRIES"); do
+      [ "$(others)" -lt 30 ] && quiet=$((quiet + 1)) || quiet=0
+      [ "$quiet" -ge 3 ] && break
+      sleep 5
+    done
+    echo "other programs before this part: $(others)% of one core"
+    return
+  fi
   for _ in $(seq "$SETTLE_TRIES"); do
     "$PY" -c 'import os,sys; sys.exit(os.getloadavg()[0] >= 1.0)' && break
     sleep 5
@@ -64,6 +98,7 @@ part(){ # name, then the benchmark's arguments
   [ -s "$OUT/$name.json" ] || fail "$name did not finish (exit $code)"
 }
 
+[ -n "$MAC" ] && echo "Waiting for the laptop to go quiet (up to 5 minutes). Please leave it alone until FINISHED."
 part full
 for i in $(seq "$RUNS"); do part "latency-$i" --only latency; done
 part commit --only commit
@@ -81,5 +116,6 @@ met = sum(r["p99_ms"] <= 5 and r["p999_ms"] <= 20 for _, r in rows)
 print(f"  both targets met in {met} of {len(rows)} runs; the plan counts them as met only if it is all of them")
 P
 kill $sampler 2>/dev/null; wait $sampler 2>/dev/null
-echo; echo "FINISHED. Download anumati-results.tgz, then delete this machine."
 tar -czf anumati-results.tgz "$OUT"
+if [ -n "$MAC" ]; then echo; echo "FINISHED. You can open Claude again."
+else echo; echo "FINISHED. Download anumati-results.tgz, then delete this machine."; fi
