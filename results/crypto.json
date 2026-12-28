@@ -209,7 +209,7 @@
   "weakened": {
     "forward-denies": {
       "pass": false,
-      "executed_without_proven_allow": 1776,
+      "executed_without_proven_allow": 1701,
       "caught": true
     },
     "bypass": {

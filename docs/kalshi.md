@@ -16,7 +16,7 @@ For one demo account and one run window:
 
 `make kalshi` runs the same plan against a **simulated exchange** (`kalshi_sim.py`). It is not Kalshi and proves nothing about Kalshi. It also replays that run exactly, and shows that two broken setups are caught by reconciliation alone:
 
-- a gateway that forwards denies: 1,408 orders on the exchange without a proven allow;
+- a gateway that forwards denies: 1,410 orders on the exchange without a proven allow;
 - an order placed on the account around the gateway: 1 without a proven allow.
 
 It also replays every committed live recording under `recordings/kalshi-demo/`. Replay is strict: every request must come out byte for byte as recorded, every receipt must be regenerated identically, every proof must verify, and reconciliation is recomputed from the recorded exchange records.
