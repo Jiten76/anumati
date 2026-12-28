@@ -24,24 +24,18 @@ customers; `load.log` records the time taken from this machine ("steal").
 
 The result describes that machine under synthetic load. It is not a claim about production.
 
-## Changed on 2026-12-28, before any run: the laptop, freshly restarted
+## The backup, written on 2026-12-28 before any run
 
-The owner was not offered Google's trial credit, and the budget is $0. So the same pass
-runs on the laptop straight after a restart, with Claude, browsers, Docker and Zoom closed
-(the script does not start while any of them is open). The load, the order, the single
-pass and the rule are unchanged: the targets count as met only if **all six** latency
-measurements meet both. The script waits up to 5 minutes before each part for other
-programs to use under 30% of one core, starts anyway after that, and records the busiest
-programs every 15 s. macOS background work cannot be ruled out, only recorded.
+If the Google trial cannot create the machine, the same pass runs on the laptop straight
+after a restart, with Claude, browsers, Docker and Zoom closed (the script does not start
+while any of them is open). The load, the order, the single pass and the rule are
+unchanged. **Only one of the two is run:** if the Google pass finishes, met or missed, the
+laptop pass is not used to try again.
 
-If the targets are missed again they stay marked as missed, and there is no further
-laptop run. After the restart, in Terminal:
-
-```bash
-bash ~/code/anumati/build/laptop-bench/anumati-bench/run.sh
-```
-
-The Google plan below was not used. It is kept for a machine that becomes available.
+On the laptop the script waits up to 5 minutes before each part for other programs to use
+under 30% of one core, starts anyway after that, and records the busiest programs every
+15 s. macOS background work cannot be ruled out, only recorded. If the targets are missed
+there, they stay marked as missed and there is no further laptop run.
 
 ## What leaves the laptop
 

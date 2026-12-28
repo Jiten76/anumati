@@ -25,7 +25,7 @@ if [ "${1:-}" != "--inside" ]; then
     pmset -g batt | head -1 | grep -q "AC Power" || { echo "STOP: plug the laptop in first. Nothing was started."; exit 2; }
     open=
     for app in Claude "Google Chrome" Safari Docker zoom.us; do
-      pgrep -f "^/.*/$app\.app/Contents/MacOS/" >/dev/null && open="$open  $app"
+      ps -Ao comm | grep -q "/$app\.app/Contents/MacOS/" && open="$open  $app"
     done
     if [ -n "$open" ] && [ -z "${ALLOW_APPS:-}" ]; then
       echo "STOP: still open:$open. Quit these, then run the same command again. Nothing was started."; exit 2
