@@ -19,7 +19,7 @@ SAFEGUARDS = [
     ("a bill that looks like another waits", "bills.py", "if alike is not None and not another:", "if False:", "one_grant or two_accounts"),
     ("only a person says it is another", "bills.py", "if another and person is None:", "if False:", "who_may"),
     ("only the books enter bills", "bills.py", "if person is None and caller(self.headers, clerks) is None:", "if False:", "who_may"),
-    ("the person's grant covers the bill", "bills.py", "            if wide:\n", "            if False:\n", "did_not_sign"),
+    ("the person's grant covers the bill", "bills.py", "        if wide:\n", "        if False:\n", "did_not_sign"),
     ("a withdrawn bill is revoked", "bills.py", 'out.post("/v1/revoke", {"grant": standing.grant_hash})', "pass", "corrected"),
     ("a bill is on disk", "bills.py", "        if self.fd is not None:\n            line", "        if False:\n            line", "remembers"),
     ("a bill stays in its region", "bills.py", '!= {self.region}:\n            raise SystemExit(f"bill', '!= {self.region} and False:\n            raise SystemExit(f"bill', "another_region"),
