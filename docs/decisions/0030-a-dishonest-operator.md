@@ -89,6 +89,7 @@ the number of excused records. An auditor who sees more than a few runs it again
 - The gateway's own log and the desk's list of bills are not shown to the notaries.
 - After a change of decider, the last records of the old one that never got an answer are shown only
   once the new one has secured them.
-- The reference stack starts no notaries and uses the lab keys.
+- The reference stack starts three notaries, and each service that signs has a key of its own (since
+  29 December 2026). All of it runs on one computer, so its notaries are not independent either.
 - The keys are files on a disk. Keys in a token exist for the harness ([custody](../custody.md)), not
   for these services.
