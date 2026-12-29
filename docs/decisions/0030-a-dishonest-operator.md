@@ -1,6 +1,6 @@
 # 0030: the person who runs Anumati can be caught
 
-Status: proposed, 28 December 2026. Waiting for the owner's sign-off.
+Status: approved by the owner, 28 December 2026.
 
 ## The hole
 
