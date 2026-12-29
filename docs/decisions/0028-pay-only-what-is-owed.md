@@ -1,6 +1,6 @@
 # 0028: an agent pays only what is owed
 
-Status: proposed, 28 December 2026. Waiting for the owner's sign-off.
+Status: approved by the owner, 28 December 2026.
 
 ## The hole
 
