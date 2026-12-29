@@ -27,6 +27,14 @@ and does not start again until the log holds it.
 one this decider does not hold (decision 0028). An agent's grant for bank transfers or wallet
 payments must be for one payment to one payee, else it is refused, unless ``--allow-open-grants``.
 
+**A payment asked for again** (decision 0029). The verdict is ``replayed``. If the first was allowed, for
+exactly this payment, the answer also carries ``"earlier": {"receipt", "stands"}``: the first receipt, and
+whether its permission still holds now. A gateway that does not know whether the payment left may then
+send the same one again, if the bank takes two with one id as one.
+
+``GET /v1/used?grant=HASH``, for the bills desk (``ANUMATI_DESK_TOKENS``): what was allowed under a bill's
+grant, and whether it can still be used. Only a decider that is still in charge answers.
+
 **One thread decides.** Calls wait in a queue; the thread takes all that wait, decides them
 in order and flushes once. So two copies of one call cannot both be allowed, and two calls
 cannot both spend the last of a limit. The file lock of :mod:`anumati.decisionlog` keeps a
@@ -55,6 +63,7 @@ import re
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -65,7 +74,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from anumati.authority import JsonHandler, Server, caller, now_us, tokens
 from anumati.bills import one_payment
-from anumati.check import CheckResult, Policy, RegionState, refuse_malformed
+from anumati.check import ENVELOPE, CheckResult, Policy, RegionState, not_in_force, refuse_malformed
 from anumati.decisionlog import DecisionLog, LogCorrupt, Recovery
 from anumati.grants import Grant, Registry, signature_ok
 from anumati.harness import _receipt_body
@@ -147,6 +156,9 @@ class Waiting:
     done: threading.Event = field(default_factory=threading.Event)
     receipt: dict[str, Any] | None = None
     log: dict[str, Any] | None = None  # the log the answer is based on
+    earlier: dict[str, Any] | None = None
+    about: str | None = None  # no payment, a question: was this grant used
+    used: dict[str, Any] | None = None
 
 
 class Decider:
@@ -206,11 +218,42 @@ class Decider:
         w.done.wait(ANSWER_S)
         return w
 
+    def used(self, grant: str) -> Waiting:
+        w = Waiting({}, about=grant)
+        self.queue.put_nowait(w)
+        w.done.wait(ANSWER_S)
+        return w
+
+    def _stands(self, chain: list[str], now_us: int) -> bool:
+        """Could a payment under this chain still leave now?"""
+        grants = [self.registry.grants[h] for h in chain if h in self.registry.grants]
+        return len(grants) == len(chain) and not_in_force(grants, now_us, self.state, self.policy) is None
+
+    def _earlier(self, action: Mapping[str, Any]) -> dict[str, Any] | None:
+        first = self.log.allowed(str(action["action_id"]))
+        if first is None or first["delegation_chain"][-1] != action["grant"] or any(action.get(k) != v for k, v in first["action"].items()):
+            return None
+        if {k for k, v in action.items() if v is not None} - set(ENVELOPE) != {k for k, v in first["action"].items() if v is not None}:
+            return None
+        return {"receipt": first, "stands": self._stands(first["delegation_chain"], self.clock())}
+
+    def _used(self, grant: str) -> dict[str, Any]:
+        """After this answer no payment can be allowed under a grant that is ``over`` and does not show it here."""
+        now, (chain, whole) = self.clock(), self.registry.chain(grant)
+        over = whole and any(now >= g.body["expires_us"] or self.state.revocations.get(g.grant_hash, now) + self.policy.revocation_slo_us <= now for g in chain)
+        paid = [self.log.allowed(a) for a in self.log.paid_by.get(grant, [])]
+        return {"grant": grant, "known": whole, "over": over, "allowed": [{"action": r["action"], "at_us": r["decided_at"]["t_us"]} for r in paid if r]}
+
     def decide_waiting(self) -> None:
-        batch = [self.queue.get()]
-        while len(batch) < MAX_BATCH:
+        batch: list[Waiting] = []
+        questions: list[Waiting] = []
+        first = self.queue.get()
+        while True:
+            (batch if first.about is None else questions).append(first)
+            if len(batch) + len(questions) >= MAX_BATCH:
+                break
             try:
-                batch.append(self.queue.get_nowait())
+                first = self.queue.get_nowait()
             except queue.Empty:
                 break
         for w in batch:
@@ -224,9 +267,16 @@ class Decider:
         with self.view_lock:
             self.state.revocation_watermark_us = self.view.watermark_us
             self.state.revocations = dict(self.view.revocations)
+        for w in questions:
+            w.used = self._used(str(w.about))
+            w.done.set()
+        if not batch:
+            return
         receipts = self.log.decide([(w.action, self.clock()) for w in batch], self.state, self.registry, self.policy, self._receipt)
         log = {"length": self.log.seq, "mark": self.log.marks[-1]}
         for w, receipt in zip(batch, receipts, strict=True):
+            if receipt["reason_code"] == "replayed":
+                w.earlier = self._earlier(w.action)
             w.receipt, w.log = receipt, log
             w.done.set()
 
@@ -253,11 +303,32 @@ class DeciderServer(Server):
     decider: Decider | None = None  # None: standing by
 
 
-def serve(decider: Decider | None, gateways: Mapping[str, str], host: str, port: int) -> DeciderServer:
+def serve(decider: Decider | None, gateways: Mapping[str, str], host: str, port: int, desks: Mapping[str, str] | None = None) -> DeciderServer:
     class Handler(JsonHandler):
         server: DeciderServer
 
+        def used(self, decider: Decider | None, query: str) -> None:
+            if caller(self.headers, desks or {}) is None:
+                return self.answer(401, {"error": "a desk's credential is needed"})
+            grant = urllib.parse.parse_qs(query).get("grant", [""])[0]
+            if decider is None:
+                return self.answer(503, {"error": "standing by", "standby": True})
+            try:
+                if decider.feed:
+                    decider.feed.find(grant)
+                done = decider.used(grant)
+                if done.used is None or not decider.current:
+                    return self.answer(503, {"error": "no answer in time"})
+                if decider.log.quorum:
+                    decider.log.quorum.confirm()
+            except Exception as e:
+                return self.answer(503, {"error": f"{type(e).__name__}: {e}"})
+            self.answer(200, done.used)
+
         def do_GET(self) -> None:
+            url = urllib.parse.urlsplit(self.path)
+            if url.path == "/v1/used":
+                return self.used(self.server.decider, url.query)
             if self.path != "/healthz":
                 return self.answer(404, {"error": "not found"})
             decider = self.server.decider
@@ -301,7 +372,7 @@ def serve(decider: Decider | None, gateways: Mapping[str, str], host: str, port:
                 return self.answer(503, {"error": "too many calls waiting"})
             if done.receipt is None:
                 return self.answer(503, {"error": "no answer in time"})
-            self.answer(200, {"receipt": done.receipt, "log": done.log})
+            self.answer(200, {"receipt": done.receipt, "log": done.log, **({"earlier": done.earlier} if done.earlier else {})})
 
     server = DeciderServer((host, port), Handler)
     server.decider = decider
@@ -347,6 +418,7 @@ def main() -> None:
     gateways = tokens(os.environ.get("ANUMATI_GATEWAY_TOKENS", ""))
     if not gateways:
         raise SystemExit("ANUMATI_GATEWAY_TOKENS is empty: no gateway could call")
+    desks = tokens(os.environ.get("ANUMATI_DESK_TOKENS", ""))
     quorum = None
     if a.keepers:
         token = os.environ.get("ANUMATI_KEEPER_TOKEN", "")
@@ -368,10 +440,10 @@ def main() -> None:
 
     if quorum is None:
         decider = start()  # before the port is open: until then a gateway knows its call did not arrive
-        server = serve(decider, gateways, a.host, a.port)
+        server = serve(decider, gateways, a.host, a.port, desks)
         threading.Thread(target=server.serve_forever, daemon=True).start()
     else:
-        server = serve(None, gateways, a.host, a.port)
+        server = serve(None, gateways, a.host, a.port, desks)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         decider = stand_by(quorum, start)
         threading.Thread(target=watch, args=(quorum,), daemon=True).start()

@@ -27,7 +27,8 @@ from here: its session wires the file into its tests.
   no version assigned, owner approval pending):
   - `action_id` is derived from the authenticated principal and the agent's
     idempotency key (64 lowercase hex, with vectors);
-  - the same id after an allow, or after a deny, is `replayed`;
+  - the same id after an allow, or after a deny, is `replayed`; since decision 0029 the answer
+    also carries `earlier` if the first was a yes to exactly this payment (additive, not in the vectors);
   - a new id for the same intent is a new decision, and Anumati cannot tell the
     difference;
   - an answer lost to a restart comes back `replayed`;

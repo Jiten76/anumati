@@ -1,7 +1,7 @@
 # Anumati. Standard library plus pytest; no network needed.
 PY ?= python3
 
-.PHONY: misbehaving one-decider tricked-agent silent-limits region-limits review review-page custody cards crypto withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
+.PHONY: misbehaving one-decider tricked-agent payment-life silent-limits region-limits review review-page custody cards crypto withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
 
 test:
 	@echo "== $@"
@@ -267,12 +267,19 @@ tricked-agent:
 	@PYTHONPATH=src:tests $(PY) tests/generated/tricked_agent.py --worlds 1000 > build/tricked-agent/desk.json; s=$$?; cat build/tricked-agent/desk.json; exit $$s
 	@$(PY) tests/generated/remove_bills.py > build/tricked-agent/remove.log; s=$$?; cat build/tricked-agent/remove.log; exit $$s
 
+# What became of a payment after the yes (decision 0029): as it was before, then followed, then without each safeguard.
+payment-life:
+	@mkdir -p build/payment-life
+	@! PYTHONPATH=src:tests $(PY) tests/generated/payment_life.py --way today --worlds 200 > build/payment-life/before.json; s=$$?; cat build/payment-life/before.json; exit $$s
+	@PYTHONPATH=src:tests $(PY) tests/generated/payment_life.py --worlds 200 > build/payment-life/followed.json; s=$$?; cat build/payment-life/followed.json; exit $$s
+	@$(PY) tests/generated/remove_life.py > build/payment-life/remove.log; s=$$?; cat build/payment-life/remove.log; exit $$s
+
 silent-limits:
 	@echo "== $@"
 	@mkdir -p build/silent-limits
 	@PYTHONPATH=src $(PY) -m anumati.silent_limits > build/silent-limits/run.log; s=$$?; cat build/silent-limits/run.log; exit $$s
 
-verify: freeze-check scenarios evidence tamper periods witness canaries attenuation region-limits silent-limits revocation crash contract legit kalshi alpaca x402 increase options withdraw crypto cards watch review misbehaving one-decider tricked-agent numbers test
+verify: freeze-check scenarios evidence tamper periods witness canaries attenuation region-limits silent-limits revocation crash contract legit kalshi alpaca x402 increase options withdraw crypto cards watch review misbehaving one-decider tricked-agent payment-life numbers test
 
 # SPEC Part G, G12: lint and strict types (needs the dev extras: pip install -c constraints.txt -e '.[dev]').
 # CI runs this on every push; not part of verify, so a clean clone without the dev

@@ -21,6 +21,11 @@ enforces the rest: the chain starts with the person and only narrows.
 A bill is on disk before it is published, and published before it is answered. Entering the same
 bill again gives the same grant, so whoever got no answer asks again.
 
+**Paying again** (decision 0029). A payment can fail, be cancelled, come back, or be too small. A person
+then asks for the rest (:meth:`Desk.again`). The desk asks the decider what was allowed for the bill, and
+the bank what became of it. It signs a grant for what is missing, and only if each earlier payment is
+final in the bank's own record. A payment that the bank does not know counts as paid.
+
 What it cannot see: whether a bill is true. If the books are fooled, a payee the person named is
 paid for nothing. An account the person did not name never is.
 """
@@ -35,18 +40,18 @@ import os
 import re
 import threading
 import unicodedata
-import urllib.error
 import urllib.request
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from anumati.authority import JsonHandler, Server, caller, tokens
+from anumati.authority import JsonHandler, Server, caller, now_us, tokens
 from anumati.canonical import leaf_hash
 from anumati.decisionlog import flush_fd
 from anumati.grants import Grant, harness_private_key, sign_grant
+from anumati.life import FINAL, NOT_THERE, life_of
 from anumati.limits import whole
 from anumati.scope import widenings
 
@@ -54,6 +59,13 @@ S = 1_000_000
 ALIKE_US = 20 * 86_400 * S
 RAILS = {"ach": "currencies", "wallet_spend": "assets"}  # where a payee is an account, and where its currency stands
 FIELDS = ("payee", "number", "amount_minor", "currency", "from_us", "until_us")
+
+
+NEVER_AFTER_US = 10 * 86_400 * S  # longer than any gateway sends a payment again, and than a request can be on its way
+
+
+def identity(e: Mapping[str, Any]) -> tuple[str, str]:
+    return e["payee"], same_number(e["number"])
 
 
 class BillRefused(ValueError):
@@ -119,7 +131,7 @@ class Desk:
         if set(e["grant"]["region_shares_minor"]) != {self.region}:
             raise SystemExit(f"bill {e['number']} belongs to another region, and only that one knows whether it was paid")
         self.entries.append(e)
-        self.bills[e["payee"], same_number(e["number"])] = e
+        self.bills[identity(e)] = e
 
     def _write(self, e: dict[str, Any]) -> None:
         if self.fd is not None:
@@ -149,21 +161,63 @@ class Desk:
                           and (p, n) != (payee, loose) and (n == loose or p == payee and abs(e["from_us"] - from_us) < ALIKE_US)), None)
             if alike is not None and not another:
                 raise BillRefused(f"it looks like bill {alike['number']} of {alike['payee']}, for the same amount", person=True)
-            root = self.root.body
-            scope = {**root["scope"][self.rail], "payee_allowlist": [payee], RAILS[self.rail]: [currency]}
-            body = {
-                "grantor": root["grantee"], "grantee": self.agent, "parent": self.root.grant_hash, "rails": [self.rail], "scope": {self.rail: scope},
-                "limits": {"notional_cap_minor": amount_minor, "per_action_cap_minor": amount_minor,
-                           "velocity": {"max_actions": 1, "per_seconds": max(root["limits"]["velocity"]["per_seconds"], (until_us - from_us) // S + 1)}},
-                "region_shares_minor": {self.region: amount_minor},
-                "not_before_us": max(from_us, root["not_before_us"]), "expires_us": until_us,
-                "nonce": "bill-" + leaf_hash({"payee": payee, "number": loose})}
-            wide = widenings(body, root)
-            if wide:
-                raise BillRefused(f"the person's grant does not cover it: {', '.join(wide)}")
-            grant = sign_grant(body, self.key)
-            self._write({**bill, "withdrawn": False, "grant": body, "signature_hex": grant.signature.hex()})
-            return grant
+            return self._sign(bill, amount_minor, from_us, "bill-" + leaf_hash({"payee": payee, "number": loose}))
+
+    def _sign(self, bill: dict[str, Any], amount_minor: int, from_us: int, nonce: str, **why: Any) -> Grant:
+        payee, currency, until_us = bill["payee"], bill["currency"], bill["until_us"]
+        root = self.root.body
+        scope = {**root["scope"][self.rail], "payee_allowlist": [payee], RAILS[self.rail]: [currency]}
+        body = {
+            "grantor": root["grantee"], "grantee": self.agent, "parent": self.root.grant_hash, "rails": [self.rail], "scope": {self.rail: scope},
+            "limits": {"notional_cap_minor": amount_minor, "per_action_cap_minor": amount_minor,
+                       "velocity": {"max_actions": 1, "per_seconds": max(root["limits"]["velocity"]["per_seconds"], (until_us - from_us) // S + 1)}},
+            "region_shares_minor": {self.region: amount_minor},
+            "not_before_us": max(from_us, root["not_before_us"]), "expires_us": until_us,
+            "nonce": nonce}
+        wide = widenings(body, root)
+        if wide:
+            raise BillRefused(f"the person's grant does not cover it: {', '.join(wide)}")
+        grant = sign_grant(body, self.key)
+        self._write({**bill, "withdrawn": False, "grant": body, "signature_hex": grant.signature.hex(), **why})
+        return grant
+
+    def again(self, payee: str, number: str, until_us: int, now_us: int, used: Callable[[str], Mapping[str, Any]],
+              transfers: Callable[[str], list[Mapping[str, Any]]], never_came: Mapping[str, str] | None = None) -> Grant:
+        """A grant for what is missing of a bill. ``used`` asks the decider about a grant, ``transfers`` the bank about an action id.
+
+        ``never_came``: action id -> the bank's own statement that this payment did not come and will not.
+        A person brings it. It counts only for a payment that the bank still does not list, whose permission
+        is over, and that was allowed at least ``NEVER_AFTER_US`` ago. It is kept with the bill."""
+        with self.lock:
+            bill = self.bills.get((payee, same_number(number)))
+            if bill is None:
+                raise BillRefused("no such bill was entered")
+            tried: dict[str, Mapping[str, Any]] = {leaf_hash(e["grant"]): e for e in self.entries if identity(e) == identity(bill)}
+            held, seen = 0, []
+            for grant in tried:
+                got = used(grant)
+                if got.get("grant") != grant or not got.get("known"):
+                    raise BillRefused("the decider does not know the bill's grant")
+                if not got["allowed"] and not got["over"]:
+                    raise BillRefused("it can still be paid with the grant it has")
+                for p in got["allowed"]:
+                    listed = transfers(p["action"]["action_id"])
+                    life = life_of(p["action"], listed)
+                    word = (never_came or {}).get(p["action"]["action_id"])
+                    if word and life.state == NOT_THERE and got["over"] and now_us - p["at_us"] >= NEVER_AFTER_US:
+                        seen.append({"action_id": p["action"]["action_id"], "never_came": word})
+                        continue
+                    if life.state != FINAL or life.problems:
+                        raise BillRefused(f"payment {p['action']['action_id'][:16]} is {life.state}" + "".join(f"; {x}" for x in life.problems))
+                    held += life.held_minor
+                    seen.append({"action_id": p["action"]["action_id"], "transfers": listed})
+            missing = bill["amount_minor"] - held
+            if missing <= 0:
+                raise BillRefused("it is paid in full")
+            fields = {**{f: bill[f] for f in FIELDS}, "until_us": until_us}
+            if not whole(until_us) or until_us <= now_us:
+                raise BillRefused("the new date must be in the future")
+            return self._sign(fields, missing, now_us, "bill-" + leaf_hash({"payee": payee, "number": same_number(number), "again": len(tried)}), because=seen)
 
     @staticmethod
     def grant_of(e: Mapping[str, Any]) -> Grant:
@@ -177,6 +231,33 @@ class Desk:
         """To be called once the revocation of its grant was issued, never before."""
         with self.lock:
             self._write({**self.bills[payee, same_number(number)], "withdrawn": True})
+
+
+class Sources:
+    """Where the desk reads what became of a payment: the deciders of its region, and the bank."""
+
+    def __init__(self, deciders: list[str], token: str, bank: str, bank_token: str) -> None:
+        self.deciders, self.token, self.bank, self.bank_token = [d.rstrip("/") for d in deciders], token, bank.rstrip("/"), bank_token
+
+    @staticmethod
+    def _get(url: str, token: str) -> Any:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"}), timeout=10) as r:
+            return json.load(r)
+
+    def used(self, grant: str) -> Mapping[str, Any]:
+        for d in self.deciders:
+            try:
+                got: Mapping[str, Any] = self._get(f"{d}/v1/used?grant={grant}", self.token)
+                return got
+            except OSError:  # standing by, or away
+                continue
+        raise OSError("no decider in charge answers")
+
+    def transfers(self, action_id: str) -> list[Mapping[str, Any]]:
+        got = self._get(f"{self.bank}/transfers?client_order_id={action_id}", self.bank_token)["transfers"]
+        if not isinstance(got, list) or any(not isinstance(t, dict) or t.get("client_order_id") != action_id for t in got):
+            raise OSError("the bank answered about something else")
+        return got
 
 
 class Publisher:
@@ -194,7 +275,8 @@ class Publisher:
         self.post("/v1/grants", {"body": g.body, "signature_hex": g.signature.hex()})
 
 
-def serve(desk: Desk, out: Publisher, clerks: Mapping[str, str], people: Mapping[str, str], host: str, port: int) -> Server:
+def serve(desk: Desk, out: Publisher, clerks: Mapping[str, str], people: Mapping[str, str], host: str, port: int,
+          sources: Sources | None = None) -> Server:
     class Handler(JsonHandler):
         def do_GET(self) -> None:
             self.answer(200 if self.path == "/healthz" else 404, {"ok": self.path == "/healthz"})
@@ -220,6 +302,18 @@ def serve(desk: Desk, out: Publisher, clerks: Mapping[str, str], people: Mapping
                     g = desk.enter(**doc, another=another)
                     out.grant(g)
                     return self.answer(201, {"grant": g.grant_hash})
+                if self.path == "/v1/again":
+                    if person is None:
+                        return self.answer(403, {"error": "only a person can have a bill paid again"})
+                    if sources is None:
+                        return self.answer(404, {"error": "start the desk with --deciders and --bank"})
+                    never = doc.setdefault("never_came", {})
+                    if (set(doc) != {"payee", "number", "until_us", "never_came"} or not isinstance(doc["payee"], str) or not isinstance(doc["number"], str)
+                            or not isinstance(never, dict) or not all(isinstance(v, str) and v.strip() for v in never.values())):
+                        return self.answer(400, {"error": "payee, number and until_us are needed; never_came is action id: the bank's statement"})
+                    g = desk.again(**doc, now_us=now_us(), used=sources.used, transfers=sources.transfers)
+                    out.grant(g)
+                    return self.answer(201, {"grant": g.grant_hash, "amount_minor": g.body["limits"]["notional_cap_minor"]})
                 if self.path == "/v1/withdraw":
                     payee, number = doc.get("payee"), doc.get("number")
                     standing = desk.standing(payee, number) if isinstance(payee, str) and isinstance(number, str) else None
@@ -230,8 +324,8 @@ def serve(desk: Desk, out: Publisher, clerks: Mapping[str, str], people: Mapping
                     return self.answer(200, {"withdrawn": standing.grant_hash})
             except BillRefused as e:
                 return self.answer(409, {"error": str(e), "a_person_can_allow_it": e.person})
-            except (OSError, urllib.error.URLError) as e:
-                return self.answer(503, {"error": f"not published, ask again: {type(e).__name__}"})
+            except (OSError, ValueError, KeyError) as e:
+                return self.answer(503, {"error": f"not done, ask again: {type(e).__name__}: {e}"})
             self.answer(404, {"error": "not found"})
 
     return Server((host, port), Handler)
@@ -244,6 +338,8 @@ def main() -> None:
     ap.add_argument("--region", required=True)
     ap.add_argument("--file", type=Path, required=True)
     ap.add_argument("--authority", required=True)
+    ap.add_argument("--deciders", default="", help="the region's deciders, comma separated; with --bank, a person can have a failed payment made again")
+    ap.add_argument("--bank", default="", help="where the bank's own transfers are read: GET /transfers?client_order_id=")
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=8098)
     a = ap.parse_args()
@@ -255,7 +351,8 @@ def main() -> None:
     desk = Desk(roots[0], harness_private_key(roots[0].grantee), a.agent, a.region, a.file)  # a lab key, as everywhere here
     out = Publisher(a.authority, os.environ.get("ANUMATI_DESK_TOKEN", ""))
     print(f"{len(desk.bills)} bills, the person's grant runs out {datetime.datetime.fromtimestamp(roots[0].body['expires_us'] / S, datetime.UTC):%Y-%m-%d}", flush=True)
-    serve(desk, out, clerks, people, a.host, a.port).serve_forever()
+    sources = Sources(a.deciders.split(","), out.token, a.bank, os.environ.get("ANUMATI_BANK_TOKEN", "")) if a.deciders and a.bank else None
+    serve(desk, out, clerks, people, a.host, a.port, sources).serve_forever()
 
 
 if __name__ == "__main__":

@@ -55,7 +55,7 @@ def _own_id(order: Mapping[str, Any]) -> str:
 
 
 def audit(log_bytes: bytes, reg: Registry, orders: list[dict[str, Any]], gateway: Iterable[Mapping[str, Any]] | None = None,
-          explained_gaps: int = 0) -> dict[str, Any]:
+          explained_gaps: int = 0, may_send_again: bool = False) -> dict[str, Any]:
     docs, _, _ = read_frames(log_bytes)
     receipts = [d["receipt"] for d in docs]
     proofs = [p for hour in build_evidence(receipts) for p in hour.proofs]
@@ -113,7 +113,7 @@ def audit(log_bytes: bytes, reg: Registry, orders: list[dict[str, Any]], gateway
         report["gateway_lines_without_that_receipt"] = differ
         if len(unlogged) > explained_gaps:
             failures.append(f"{len(unlogged)} orders the gateway did not log")
-        if twice:
+        if twice and not may_send_again:
             failures.append(f"{len(twice)} payments the gateway sent more than once")
         if differ:
             failures.append(f"{len(differ)} forwarded calls whose receipt the decision log does not hold")
@@ -137,12 +137,14 @@ def main() -> int:
     ap.add_argument("--orders", type=Path, required=True)
     ap.add_argument("--gateway", type=Path)
     ap.add_argument("--explained-gaps", type=int, default=0)
+    ap.add_argument("--may-send-again", action="store_true", help="the venue takes two payments with one id as one (decision 0029): "
+                    "list what the gateway sent twice, and fail only if the venue shows it twice")
     a = ap.parse_args()
     lines = [json.loads(x) for x in a.gateway.read_text().splitlines() if x.strip()] if a.gateway else None
     reg = load_grants(a.grants)
     if a.handed_out:
         add_handed_out(reg, a.handed_out.read_text().splitlines())
-    report = audit(a.log.read_bytes(), reg, json.loads(a.orders.read_text()), lines, a.explained_gaps)
+    report = audit(a.log.read_bytes(), reg, json.loads(a.orders.read_text()), lines, a.explained_gaps, a.may_send_again)
     print(json.dumps(report, indent=2))
     return 0 if report["pass"] else 1
 

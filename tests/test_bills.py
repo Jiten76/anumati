@@ -161,14 +161,15 @@ class Office(Switched):
             "--authority", f"http://127.0.0.1:{self.ports['authority']}", "--host", "127.0.0.1", "--port", str(self.ports[name])], env=env, stderr=open(self.d / "bills.err", "ab"))
         self.answers(name)
 
-    def answers(self, name: str) -> None:
+    def answers(self, name: str, wanted: int = 200) -> None:
         end = time.time() + 15
         while time.time() < end:
             try:
-                if _http(self.url(name, "/healthz"))[0] == 200:
+                if _http(self.url(name, "/healthz"))[0] == wanted:
                     return
             except OSError:
-                time.sleep(0.05)
+                pass
+            time.sleep(0.05)
         raise AssertionError((self.d / f"{name}.err").read_text())
 
     def bill(self, number: str = "INV-1", amount: int = 5_000, payee: str = "acct-1", token: str = "c-test", **more: object) -> tuple[int, dict]:

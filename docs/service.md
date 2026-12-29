@@ -31,6 +31,18 @@ the desk's `--root` file and into the deciders' grants. The desk's token is in
 - `POST /v1/withdraw` with `payee` and `number` revokes a bill. It works within 2 seconds.
 - Never give an agent one of these tokens. Give it the grant's hash.
 
+**When a payment failed, came back or was too small.** Start the desk with `--deciders` and `--bank`
+(token in `ANUMATI_BANK_TOKEN`), and give the deciders `ANUMATI_DESK_TOKENS`.
+
+- `python -m anumati.life --log ... --bills ... --transfers ...` names what is not in order. Run it on a schedule.
+- `POST /v1/again` with `payee`, `number` and `until_us`, with a person's token, returns a grant for
+  what is missing. It is refused while an earlier payment is not final at the bank.
+- If the bank states that a payment never came and never will, add
+  `"never_came": {"<action id>": "<the bank's statement>"}`. It counts ten days after the yes, once the
+  permission is over.
+
+The rules and what stays open are in [decision 0029](decisions/0029-the-life-of-a-payment.md).
+
 What this does not stop is in [decision 0028](decisions/0028-pay-only-what-is-owed.md).
 
 ## More than one machine

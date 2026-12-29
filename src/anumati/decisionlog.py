@@ -184,6 +184,8 @@ class Recovery:
     torn_file: str | None = None
     good_length: int = 0
     marks: list[str] = field(default_factory=list, repr=False)
+    where: dict[str, int] = field(default_factory=dict, repr=False)  # allowed action id -> its place in the file
+    paid_by: dict[str, list[str]] = field(default_factory=dict, repr=False)  # the grant that paid -> its allowed action ids
     behind: str | None = None  # the file beside the log with records the keepers do not have
 
 
@@ -226,6 +228,12 @@ def read_frames(data: bytes) -> tuple[list[dict[str, Any]], int, bool]:
     return docs, off, False
 
 
+def _find(into: Recovery | DecisionLog, receipt: Mapping[str, Any], at: int) -> None:
+    if receipt["decision"] == "allow":
+        into.where[receipt["action"]["action_id"]] = at
+        into.paid_by.setdefault(receipt["delegation_chain"][-1], []).append(receipt["action"]["action_id"])
+
+
 def recover(path: Path, state: RegionState, reg: Registry, level: str = "full", repair_torn: bool = True) -> Recovery:
     """Rebuild ``state`` from the log at ``path``; repair a torn tail; refuse corruption.
 
@@ -237,6 +245,7 @@ def recover(path: Path, state: RegionState, reg: Registry, level: str = "full", 
         return rep
     data = path.read_bytes()
     docs, good, torn = read_frames(data)
+    at = 0
     for i, doc in enumerate(docs, start=1):
         if doc.get("schema") != SCHEMA or doc.get("seq") != i:
             raise LogCorrupt(f"record {i} has schema {doc.get('schema')!r} and seq {doc.get('seq')!r}")
@@ -250,6 +259,8 @@ def recover(path: Path, state: RegionState, reg: Registry, level: str = "full", 
         rep.marks.append(next_mark(rep.marks[-1] if rep.marks else "", payload_of(i, receipt)))
         rep.records += 1
         rep.allows += receipt["decision"] == "allow"
+        _find(rep, receipt, at)
+        at += HEADER.size + int(HEADER.unpack_from(data, at)[0])
     rep.good_length = good
     if torn and repair_torn:
         rep.torn_bytes = len(data) - good
@@ -335,6 +346,9 @@ class DecisionLog:
     flushes: int = 0
     marks: list[str] = field(default_factory=list, repr=False)
     quorum: Quorum | None = field(default=None, repr=False)
+    where: dict[str, int] = field(default_factory=dict, repr=False)
+    paid_by: dict[str, list[str]] = field(default_factory=dict, repr=False)
+    size: int = 0
     # Test hook: called with a point name and the frame about to be written.
     # The crash harness uses it to kill the process at exact points.
     failpoint: Callable[[str, bytes], None] | None = field(default=None, repr=False)
@@ -362,7 +376,8 @@ class DecisionLog:
             raise
         if quorum:
             quorum.begin()
-        return cls(path=path, level=level, seq=rep.records, fd=fd, marks=rep.marks, quorum=quorum), rep
+        return cls(path=path, level=level, seq=rep.records, fd=fd, marks=rep.marks, quorum=quorum,
+                   where=rep.where, paid_by=rep.paid_by, size=os.path.getsize(path)), rep
 
     def close(self) -> None:
         if self.fd >= 0:
@@ -388,11 +403,27 @@ class DecisionLog:
             raise LogFailed(self.failed)
         self.seq += 1
         self.pending += 1
+        _find(self, receipt, self.size)
+        self.size += len(data)
         self.marks.append(next_mark(self.marks[-1] if self.marks else "", text))
         if self.quorum:
             self.quorum.add(text)
         if self.failpoint:
             self.failpoint("after_write", data)
+
+    def allowed(self, action_id: str) -> dict[str, Any] | None:
+        """The receipt of an earlier allow, read back from the file."""
+        at = self.where.get(action_id)
+        if at is None:
+            return None
+        with open(self.path, "rb") as f:
+            f.seek(at)
+            length, digest = HEADER.unpack(f.read(HEADER.size))
+            text = f.read(length)
+        if hashlib.sha256(text).digest() != digest:
+            raise LogCorrupt(f"the record at byte {at} changed since it was written")
+        receipt: dict[str, Any] = json.loads(text)["receipt"]
+        return receipt
 
     def commit(self) -> None:
         if self.failed:

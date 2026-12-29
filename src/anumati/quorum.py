@@ -92,6 +92,7 @@ class Quorum:
         self.change = threading.Condition()
         self.sending = 0  # keepers may be sent this many
         self.replaced: str | None = None
+        self.heard = [0.0] * len(urls)  # when the last request began that each keeper took from this decider
 
     # ---- before
 
@@ -169,6 +170,16 @@ class Quorum:
             if self.replaced is not None:
                 raise Replaced(self.replaced)
 
+    def confirm(self) -> None:
+        """Return once a majority took a request that began after this call: nobody had replaced this
+        decider when it was made. For answers that write nothing. Raises :class:`Replaced`."""
+        asked = time.monotonic()
+        with self.change:
+            while self.replaced is None and sum(h > asked for h in self.heard) < majority(len(self.links)):
+                self.change.wait(1.0)
+            if self.replaced is not None:
+                raise Replaced(self.replaced)
+
     def _follow(self, k: int) -> None:
         link, at, back = self.links[k], self.start, 1
         down, met = False, False
@@ -179,6 +190,7 @@ class Quorum:
                 if met and self.held[k] >= self.sending:
                     self.change.wait(ALIVE_S)
                 upto = min(self.sending, at + BATCH)
+            began = time.monotonic()
             try:
                 said = link.ask("POST", "/v1/records", {
                     "region": self.region, "term": self.term, "at": at, "before": self.tips[at - 1] if at else None,
@@ -207,4 +219,5 @@ class Quorum:
                 else:
                     self.held[k], back = max(self.held[k], upto), 1
                     at, met = upto, True
+                    self.heard[k] = began
                 self.change.notify_all()

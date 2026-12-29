@@ -52,7 +52,7 @@ jobs:
           - part: misbehaving exchange
             steps: misbehaving
           - part: one decider
-            steps: one-decider tricked-agent
+            steps: one-decider tricked-agent payment-life
           - part: tests
             steps: test
     steps:

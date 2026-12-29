@@ -258,6 +258,27 @@ def refuse_malformed(action: Mapping[str, Any]) -> None:
             raise ValueError("; ".join(problems))
 
 
+def not_in_force(chain: list[Grant], now_us: int, state: RegionState, policy: Policy) -> CheckResult | None:
+    """The deny if a hop is outside its time or revoked, or if that cannot be known. Also asked about
+    a payment that was allowed earlier and may not have left (decision 0029)."""
+    for g in chain:
+        if now_us < g.body["not_before_us"]:
+            return _deny(ReasonCode.NOT_YET_VALID, chain, f"grant to {g.grantee} not yet valid")
+        if now_us >= g.body["expires_us"]:
+            return _deny(ReasonCode.EXPIRED, chain, f"grant to {g.grantee} expired")
+
+    # Decision 0002: a revocation takes effect at issued_at + T. Any revocation in
+    # effect at now was issued at or before now - T, so the view is complete only
+    # if the watermark has reached that point.
+    if state.revocation_watermark_us < now_us - policy.revocation_slo_us:
+        return _deny(ReasonCode.STALE_REVOCATION_VIEW, chain, "revocation view cannot cover now - T")
+    for g in chain:
+        issued = state.revocations.get(g.grant_hash)
+        if issued is not None and issued + policy.revocation_slo_us <= now_us:
+            return _deny(ReasonCode.REVOKED, chain, f"grant to {g.grantee} revoked")
+    return None
+
+
 def check(action: Mapping[str, Any], now_us: int, state: RegionState, registry: Registry, policy: Policy) -> CheckResult:
     """Decide one action. Pure: reads ``state`` and ``registry``, changes neither.
 
@@ -311,21 +332,9 @@ def check(action: Mapping[str, Any], now_us: int, state: RegionState, registry: 
         if bound is not None and bound != g.grant_hash:
             return _deny(ReasonCode.REPLAYED, chain, f"nonce {g.body['nonce']!r} already bound to another grant")
 
-    for g in chain:
-        if now_us < g.body["not_before_us"]:
-            return _deny(ReasonCode.NOT_YET_VALID, chain, f"grant to {g.grantee} not yet valid")
-        if now_us >= g.body["expires_us"]:
-            return _deny(ReasonCode.EXPIRED, chain, f"grant to {g.grantee} expired")
-
-    # Decision 0002: a revocation takes effect at issued_at + T. Any revocation in
-    # effect at now was issued at or before now - T, so the view is complete only
-    # if the watermark has reached that point.
-    if state.revocation_watermark_us < now_us - policy.revocation_slo_us:
-        return _deny(ReasonCode.STALE_REVOCATION_VIEW, chain, "revocation view cannot cover now - T")
-    for g in chain:
-        issued = state.revocations.get(g.grant_hash)
-        if issued is not None and issued + policy.revocation_slo_us <= now_us:
-            return _deny(ReasonCode.REVOKED, chain, f"grant to {g.grantee} revoked")
+    out = not_in_force(chain, now_us, state, policy)
+    if out is not None:
+        return out
 
     leaf_g = chain[-1]
     if rail not in leaf_g.body["rails"]:
