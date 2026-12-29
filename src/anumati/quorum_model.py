@@ -25,9 +25,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from collections.abc import Iterator
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -171,11 +173,34 @@ def explore(c: Case) -> dict[str, Any]:
     return {**asdict(c), "states": len(came), "holds": True, "states_that_release": releases, "seconds": round(time.monotonic() - began, 1)}
 
 
-if __name__ == "__main__":
-    ap = argparse.ArgumentParser()
+QUICK = (Case(3, 2, 1), Case(3, 2, 2), Case(3, 3, 1), Case(5, 2, 1), Case(3, 2, 1, forget=True))
+FULL = (Case(3, 2, 3), Case(5, 3, 1), Case(3, 3, 1, forget=True))  # minutes
+# the smallest size at which leaving out each rule shows
+WEAKENED = tuple({"longest-log": Case(3, 3, 1, weaken=w), "unmatched": Case(3, 2, 2, weaken=w),
+                  "gateway-memory": Case(3, 2, 1, True, w)}.get(w, Case(3, 2, 1, weaken=w)) for w in WEAKER)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    ap.add_argument("--quick", action="store_true", help="leave out the three sizes that take minutes")
     ap.add_argument("--report", type=Path)
-    ap.add_argument("case", nargs="*")
     a = ap.parse_args()
-    k, t, r, *rest = a.case
-    print(json.dumps(explore(Case(int(k), int(t), int(r), "forget" in rest, next((x for x in rest if x in WEAKER), ""))), indent=1))
-    sys.exit(0)
+    ok, out = True, []
+    cases = (*QUICK, *WEAKENED, *(() if a.quick else FULL))
+    with ProcessPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
+        for c, got in zip(cases, pool.map(explore, cases), strict=True):
+            good = got["holds"] == (not c.weaken)
+            ok &= good
+            out.append(got)
+            size = f"{c.keepers} keepers, {c.terms} takeovers, {c.records} decision{'s' * (c.records > 1)} each{', one keeper put back' * c.forget}"
+            said = f"every order of events holds, {got['states']} states" if got["holds"] else f"broken after {len(got['path'])} steps"
+            print(f"{'ok  ' if good else 'FAIL'} {f'without {c.weaken}: ' * bool(c.weaken)}{size}: {said}", flush=True)
+            if not good:
+                print(json.dumps(got, indent=1), flush=True)
+    if a.report:
+        a.report.write_text(json.dumps(out, indent=1) + "\n")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

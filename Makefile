@@ -1,7 +1,7 @@
 # Anumati. Standard library plus pytest; no network needed.
 PY ?= python3
 
-.PHONY: misbehaving silent-limits region-limits review review-page custody cards crypto withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
+.PHONY: misbehaving one-decider silent-limits region-limits review review-page custody cards crypto withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
 
 test:
 	@echo "== $@"
@@ -249,12 +249,21 @@ misbehaving:
 	@PYTHONPATH=src:tests $(PY) -m generated.drive --worlds 1500 > build/misbehaving/run.log; s=$$?; cat build/misbehaving/run.log; exit $$s
 	@PYTHONPATH=src:tests $(PY) -m generated.remove > build/misbehaving/remove.log; s=$$?; cat build/misbehaving/remove.log; exit $$s
 
+# One decider at a time across machines and backups (decision 0027): every order of events up to a
+# stated size, then real processes under failure, then each safeguard removed in turn.
+one-decider:
+	@echo "== $@"
+	@mkdir -p build/one-decider
+	@PYTHONPATH=src $(PY) -m anumati.quorum_model --quick --report build/one-decider/orders.json
+	@PYTHONPATH=src:tests $(PY) tests/generated/one_decider.py > build/one-decider/attack.json; s=$$?; cat build/one-decider/attack.json; exit $$s
+	@$(PY) tests/generated/remove_deciders.py > build/one-decider/remove.log; s=$$?; cat build/one-decider/remove.log; exit $$s
+
 silent-limits:
 	@echo "== $@"
 	@mkdir -p build/silent-limits
 	@PYTHONPATH=src $(PY) -m anumati.silent_limits > build/silent-limits/run.log; s=$$?; cat build/silent-limits/run.log; exit $$s
 
-verify: freeze-check scenarios evidence tamper periods witness canaries attenuation region-limits silent-limits revocation crash contract legit kalshi alpaca x402 increase options withdraw crypto cards watch review misbehaving numbers test
+verify: freeze-check scenarios evidence tamper periods witness canaries attenuation region-limits silent-limits revocation crash contract legit kalshi alpaca x402 increase options withdraw crypto cards watch review misbehaving one-decider numbers test
 
 # SPEC Part G, G12: lint and strict types (needs the dev extras: pip install -c constraints.txt -e '.[dev]').
 # CI runs this on every push; not part of verify, so a clean clone without the dev

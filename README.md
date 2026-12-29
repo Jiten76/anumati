@@ -14,6 +14,7 @@ Status: **milestones 1 to 15 signed off.** Milestone 1 runs on one machine on sy
 - **Limits as running totals.** Per-action caps, notional caps shared by every subagent under a parent, per-market caps for event contracts, and velocity windows. A grant can be split over regions: each gets its part of every limit, so it can decide on its own, even when cut off from the others, and the total still holds.
 - **Revocation that fails closed.** A revocation takes effect 2 seconds after it is issued in every region. A region that cannot prove its view is that fresh denies instead of guessing.
 - **No answer before it is on disk.** A region releases an answer only after the receipt is flushed to its log. Killing a node 200 times at random and exact points loses nothing and allows nothing twice.
+- **One decider at a time, on two machines.** With three keepers of its log, a region goes on when one machine is lost, and the replaced decider can release nothing. A decider whose log was put back from an older backup stops when a gateway shows it a decision it has forgotten. Tested with real processes and cut links on one computer ([docs/service.md](docs/service.md)).
 - **The venue's own records agree.** In front of a real venue interface (Kalshi's demo and Alpaca's paper trading, from milestones 2 and 3), Anumati forwards only allowed orders and tags each with its receipt's id. Afterwards it reads the exchange's own order and fill lists, which the agent did not write, and every entry must match an allow receipt whose proof verifies. A gateway that forwards denies, or an order placed around the gateway, is caught this way ([docs/kalshi.md](docs/kalshi.md), [docs/alpaca.md](docs/alpaca.md)).
 - **An option cannot turn into something nobody approved.** A bought option can lose only its premium, but if held to expiry in the money the broker exercises it and spends far more. Anumati refuses contracts too close to expiry, and counts any exercise, short option or unexplained share position in the broker's records as money moved without an allow ([docs/options.md](docs/options.md)).
 - **A stolen wallet key does not go unnoticed.** A separate watcher follows the wallet's USDC on the chain and alerts on anything without a proven allow, including permission given to someone else to spend it. It notices replaced blocks and answers that leave a transfer out ([docs/watch.md](docs/watch.md)). It detects; it cannot bring money back.
@@ -31,7 +32,7 @@ Status: **milestones 1 to 15 signed off.** Milestone 1 runs on one machine on sy
 
 <!-- results:begin (tools/numbers.py --refresh writes this block) -->
 
-Reference run: commit `677cc6a`, 2026-12-26. Every number below is from a local harness on synthetic load, not production; the raw output for each row is committed under `results/`. Tests: **1165 tests**.
+Reference run: commit `677cc6a`, 2026-12-26. Every number below is from a local harness on synthetic load, not production; the raw output for each row is committed under `results/`. Tests: **1194 tests**.
 
 | Measure | Target | Measured | Hardware | Command | Raw output |
 |---|---|---|---|---|---|

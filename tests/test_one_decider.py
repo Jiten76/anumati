@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import json
 import os
+import select
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -20,8 +22,9 @@ from test_decider_service import CAP, REGION, ROOT, Service, _free_port, _http
 from anumati.decisionlog import HEADER, LogCorrupt, read_frames
 from anumati.harness import FROZEN
 from anumati.keeper import TERM, Keeper
-from anumati.quorum_model import WEAKER, Case, explore
+from anumati.quorum_model import QUICK, WEAKENED, explore
 
+DECIDERS, KEEPERS = ("a", "b"), ("k0", "k1", "k2")
 ALLOW = 10_000  # ten of these are the whole limit
 
 
@@ -92,9 +95,59 @@ class Region(Service):
         return out
 
 
+class Switch:
+    """One link. open: passes bytes. cut: refuses. mute: takes what is sent and passes nothing."""
+
+    def __init__(self, port: int) -> None:
+        self.to, self.how = port, "open"
+        self.sock = socket.create_server(("127.0.0.1", 0), backlog=64)
+        self.port = self.sock.getsockname()[1]
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self) -> None:
+        while True:
+            c, _ = self.sock.accept()
+            threading.Thread(target=self._pass, args=(c,), daemon=True).start()
+
+    def _pass(self, c: socket.socket) -> None:
+        try:
+            if self.how == "cut":
+                return
+            with socket.create_connection(("127.0.0.1", self.to), timeout=2) as k:
+                while self.how != "cut":
+                    ready = select.select([c, k], [], [], 0.1)[0]
+                    for s in ready:
+                        data = s.recv(1 << 16)
+                        if not data:
+                            return
+                        if self.how == "open":
+                            (k if s is c else c).sendall(data)
+        except OSError:
+            pass
+        finally:
+            c.close()
+
+
+class Switched(Region):
+    def __init__(self, d: Path) -> None:
+        super().__init__(d)
+        self.switch = {(x, k): Switch(self.ports[k]) for x in DECIDERS for k in KEEPERS}
+
+    def run(self, name: str, *more: str) -> None:
+        if name in DECIDERS:  # the test's own class writes the keepers' real ports; put the switches there
+            real = dict(self.ports)
+            self.ports |= {k: self.switch[name, k].port for k in KEEPERS}
+            try:
+                super().run(name, *more)
+            finally:
+                self.ports = real
+        else:
+            super().run(name, *more)
+
+
 @pytest.fixture
-def region(tmp_path: Path) -> Iterator[Region]:
-    r = Region(tmp_path)
+def region(tmp_path: Path) -> Iterator[Switched]:
+    r = Switched(tmp_path)
     yield r
     for p in r.procs.values():
         if p.poll() is None:
@@ -135,6 +188,38 @@ def test_one_that_was_frozen_and_replaced_answers_nothing(region):
     assert late == [""] * 4
     time.sleep(1)
     assert len(set(region.spent("k0"))) == 10
+
+
+@pytest.mark.parametrize("how", ["cut", "mute"])
+def test_when_the_network_splits_only_the_side_with_two_keepers_answers(region, how):
+    region.up()
+    assert region.pay("a", "k0")[0] == "ok"
+    for link in (("a", "k1"), ("a", "k2"), ("b", "k0")):
+        region.switch[link].how = how
+    late: list[str] = []
+    t = threading.Thread(target=lambda: late.append(region.pay("a", "k1")[0]))
+    t.start()
+    region.in_charge("b", 20)
+    assert region.pay("b", "k0")[0] == "replayed"
+    assert [region.pay("b", f"m{i}")[0] for i in range(9)] == ["ok"] * 9
+    assert region.pay("b", "one too many")[0] == "over_market_cap"
+    t.join()
+    assert late == [""], "the side with one keeper answered"
+    for link in region.switch.values():
+        link.how = "open"
+    assert "eplaced" in region.stopped("a")
+
+
+def test_a_keeper_that_missed_the_last_payments_is_not_followed(region):
+    region.up()
+    region.pay("a", "k0")
+    region.kill("k2")
+    for i in range(1, 4):
+        assert region.pay("a", f"k{i}")[0] == "ok"
+    region.kill("a")
+    region.run("k2")
+    region.in_charge("b", 20)
+    assert [region.pay("b", f"k{i}")[0] for i in range(4)] == ["replayed"] * 4
 
 
 def test_without_a_majority_no_answer_and_with_it_again_no_payment_twice(region):
@@ -321,19 +406,17 @@ def test_a_keeper_keeps_its_word_after_a_restart(tmp_path):
     assert asides == [b"[]", b"lf"], "a half write and a record that lost its place are both kept"
 
 
-@pytest.mark.parametrize("case", [Case(3, 2, 1), Case(3, 2, 2), Case(3, 3, 1), Case(5, 2, 1), Case(3, 2, 1, forget=True)], ids=str)
+@pytest.mark.parametrize("case", QUICK, ids=str)
 def test_every_order_of_events(case):
     got = explore(case)
     assert got["holds"], got
     assert got["states_that_release"] > 50
 
 
-@pytest.mark.parametrize("rule", WEAKER)
-def test_leaving_out_a_rule_is_noticed(rule):
+@pytest.mark.parametrize("case", WEAKENED, ids=lambda c: c.weaken)
+def test_leaving_out_a_rule_is_noticed(case):
     """The same walk with one rule left out must find a way to break the region."""
-    size = {"longest-log": Case(3, 3, 1), "unmatched": Case(3, 2, 2)}.get(rule, Case(3, 2, 1))
-    got = explore(Case(size.keepers, size.terms, size.records, rule == "gateway-memory", rule))
-    assert not got["holds"], rule
+    assert not explore(case)["holds"]
 
 
 def test_the_limit_is_what_these_tests_think():

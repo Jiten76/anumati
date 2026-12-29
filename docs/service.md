@@ -1,11 +1,12 @@
 # Running Anumati as a service
 
-Two processes and one check afterwards. The reference-stack repository runs them behind its gateway.
+Two processes, three keepers if one machine is not enough, and one check afterwards. The reference-stack repository runs them behind its gateway.
 
 | Command | What it does |
 |---|---|
 | `python -m anumati.authority` | issues signed revocations and a heartbeat every half second; an operator revokes with `POST /v1/revoke` |
 | `python -m anumati.decider` | decides one region's payments: `POST /v1/check` returns the receipt |
+| `python -m anumati.keeper` | keeps a copy of a region's decision log, for one decider at a time |
 | `python -m anumati.payment_audit` | matches a venue's own list of orders to the proven receipts, the caps and the gateway's log |
 
 The rules each one keeps are at the top of its source file. In short:
@@ -15,10 +16,40 @@ The rules each one keeps are at the top of its source file. In short:
 - Any answer other than a receipt means: block. The caller retries with the same action id.
 - The decider answers 503 until it has read every revocation. If the revocation service falls silent later, payments are denied after 2 seconds.
 
+## More than one machine
+
+Run three keepers on three machines, and the decider on two, each decider with
+`--keepers http://k1:8097,http://k2:8097,http://k3:8097`. Give the gateway both decider
+addresses. The rules and how they were checked are in
+[decision 0027](decisions/0027-one-decider-at-a-time.md).
+
+- One decider is in charge. The other says `"standby": true` and takes over when a majority of
+  the keepers have heard nothing for 2 seconds. Taking over too early is safe, only wasteful.
+- An answer leaves once two of the three keepers have its record on disk. With one keeper lost
+  payments go on; with two lost there are no answers, and none are lost.
+- A decider that was replaced stops with exit code 70. Let a supervisor start it again: it
+  then stands by and takes the keepers' log. Records it had that the keepers do not have
+  are moved to a file `<log>.aside-...`, never deleted.
+- `KEEPER FORGOT` in the output means a keeper came back with fewer records than it had
+  confirmed. It is filled again. Find out why: two such keepers at once lose decisions.
+- To move an existing region to new keepers, start one decider once with `--first-start`.
+  Without it a decider that has a log refuses empty keepers.
+
+## A log put back from a backup
+
+Each answer names the log it is based on (`"log": {"length", "mark"}`), and the gateway sends the
+last one back as `"seen"`. A decider whose log does not hold that decision writes
+`<log>.behind`, stops, and refuses to start until the log holds it. This works with one
+machine too. Find the newer log; do not delete the `.behind` file to get going, because the
+decider would then forget what was spent. A fresh region needs fresh gateway state as well.
+
 ## What it does not do
 
-- No fail-over. One decider per region, on one machine; while it is down, its region pays for nothing.
+- Without keepers there is no fail-over: while the decider is down, its region pays for nothing.
+- Keepers trust a token, and what a decider with that token writes. A stolen token can stop a region or write false records.
+- The set of keepers is fixed. Replacing a lost one means starting an empty one at the same address.
+- If every gateway lost its state at the same time as the log was put back, nothing notices.
 - Grants are read at start. A new grant needs a restart.
 - The keys are the synthetic harness keys: anyone can derive them. They show the mechanism and protect nothing.
 - Plain HTTP with a token per caller. It belongs on a private network.
-- The revocation file and the decision log only grow, and a restart reads all of both.
+- The revocation file and the decision log only grow, and a restart reads all of both. The decider keeps the name of every decision in memory.

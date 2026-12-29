@@ -51,6 +51,8 @@ jobs:
             steps: freeze-check scenarios evidence revocation contract legit kalshi alpaca x402 increase options withdraw crypto cards watch review
           - part: misbehaving exchange
             steps: misbehaving
+          - part: one decider
+            steps: one-decider
           - part: tests
             steps: test
     steps:

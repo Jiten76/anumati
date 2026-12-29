@@ -31,3 +31,36 @@ started from an old backup forgets what was spent since. `docs/durability.md` sa
 3. **Each safeguard is removed once.** The check must then fail.
 
 A rule that fails is written down here with its cause before it is fixed.
+
+## What was built
+
+- `src/anumati/quorum_rules.py`: the rules. A keeper promises each term once and refuses lower
+  ones; a decider continues from the fullest log among a majority; a record is secured when a
+  majority confirmed it in the decider's own term.
+- `src/anumati/keeper.py`, `quorum.py`, and the decider's `--keepers`.
+- The gateway sends the last decision it saw with each payment. That is the only thing outside
+  the region's own machines that can tell an older copy from the newest one.
+
+## What the checks cover
+
+`make one-decider`. Every order of events was walked for these sizes: 3 keepers with 2
+takeovers of 1, 2 and 3 decisions each, 3 keepers with 3 takeovers of 1 decision each, 5
+keepers with 2 and 3 takeovers of 1; and with one keeper put back to any earlier state, 3 keepers
+with 2 and 3 takeovers. The sizes that take minutes need `python -m anumati.quorum_model`
+without `--quick`. Larger sizes are not covered: this is a bound, not a proof.
+
+The real processes run on one computer, with cut links between them, not on separate machines.
+
+## Found on the way
+
+- **Damage in the middle of a log could pass for a cut-off write.** If the damaged bytes were a
+  record's length, so that it pointed past the end, recovery put aside that record and every
+  whole one after it, and forgot what they had spent. Recovery now looks for a whole record
+  behind the damage and refuses to start if there is one.
+- **Failures at random are a weak check of the rules.** Four safeguards could be removed, one at a
+  time, and the random attack still passed: the majority, the wait for it, the choice of the
+  fullest log, and the repair of the decider's own file. The order of events that needs each
+  is rare, or a second safeguard hides the loss. Each now has a test that forces its moment
+  with real processes. The walk through every order of events had found the first three.
+- **After an outage two keepers restored from the same old backup look like a majority.** No
+  rule among the servers can see that. It is why the gateway's memory is needed (Q6).

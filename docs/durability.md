@@ -176,10 +176,11 @@ catch a missing flush, as the next section says.
   platform's documented flush semantics, not on a test.
 - **Disk full and I/O errors on a real device.** The unit tests check that a failed
   flush poisons the log. They inject the error rather than producing it on a disk.
-- **Replication.** One region writes one log on one disk. Losing the disk loses the
-  region's history. The Merkle evidence (SPEC Part C) is the cross-check, not a
-  replica.
-- **A second machine.** The lock on the log stops a second process on the same machine.
-  It does not stop another machine that starts the region from its own copy of the log,
-  and nothing here detects a log restored from an older backup.
+- **A region without keepers.** One log on one disk: losing the disk loses the region's
+  history, and the lock stops only a second process on the same machine. With three
+  keepers (decision 0027, [service.md](service.md)) the log survives the loss of one, and
+  a second machine cannot answer beside the first.
+- **An older log no gateway can tell apart.** A decider that was put back from an older copy
+  is found when a gateway sends the last decision it saw. If every gateway lost its memory
+  too, nothing finds it.
 - **Log growth.** Recovery replays the whole log. Snapshots and compaction are not built.
