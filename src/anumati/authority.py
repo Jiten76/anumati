@@ -119,15 +119,15 @@ class Authority:
         if good != len(data):  # cut off while being written, so never served
             os.ftruncate(self.fd, good)
             flush_fd(self.fd, level)
-        self.grants: list[dict[str, Any]] = []
+        self.handed: list[dict[str, Any]] = []
         self.known: set[str] = set()
         grants = path.with_name(path.name + ".grants")
         self.grants_fd = os.open(grants, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o644)
         data = grants.read_bytes()
         good = data.rfind(b"\n") + 1
         for line in data[:good].splitlines():
-            self.grants.append(json.loads(line))
-            self.known.add(self.grants[-1]["grant_hash"])
+            self.handed.append(json.loads(line))
+            self.known.add(self.handed[-1]["grant_hash"])
         if good != len(data):
             os.ftruncate(self.grants_fd, good)
             flush_fd(self.grants_fd, level)
@@ -152,7 +152,7 @@ class Authority:
                 except OSError:
                     self.failed = True
                     raise
-                self.grants.append(rec)
+                self.handed.append(rec)
                 self.known.add(g.grant_hash)
         return g.grant_hash
 
@@ -188,7 +188,7 @@ class Authority:
 
     def grants_after(self, n: int) -> dict[str, Any]:
         with self.lock:
-            return {"grants": self.grants[max(n, 0):max(n, 0) + PAGE], "total": len(self.grants)}
+            return {"grants": self.handed[max(n, 0):max(n, 0) + PAGE], "total": len(self.handed)}
 
     def beat(self) -> None:
         while True:
