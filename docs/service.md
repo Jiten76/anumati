@@ -55,7 +55,9 @@ token for each log: `r01=...,withdrawals=...`.
   `ANUMATI_HERALD_TOKEN`. Only hashes are sent. Payments do not wait for it.
 - `SAW ANOTHER` on standard error means that this log is not the one a notary saw. Find out who changed it.
 - An auditor who is not the operator runs `python -m anumati.outside_audit` and `python -m
-  anumati.payment_audit`, with the person's keys and grants from the person.
+  anumati.payment_audit`, with the person's keys and grants from the person. It can run while payments
+  go on. If the files come from another machine, run it with `--ask-first FILE`, have the files copied
+  only then, and give it `--answers FILE`.
 - Whoever withdraws a permission keeps the record in the answer and gives it to the auditor (`--held`).
 - Start the revocation service with `--key` on a new file, and the decider with its public half in `--authority-key`.
 

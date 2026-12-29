@@ -67,6 +67,13 @@ Real servers with a killed notary, a killed decider, a change of decider and a r
 service pass. A log with one payment taken out is named by all three notaries. Twenty parts of this
 were removed one at a time, and each was noticed.
 
+## Corrected on 29 December 2026
+
+The audit read the files first and asked the notaries after. On a running region they had seen newer
+records by then, and the audit accused an honest operator. The tests had not shown it, because their
+logs were short. It now asks first. When the files are copied from another machine the auditor keeps
+that order with `--ask-first` and `--answers`.
+
 ## What stays open
 
 - **Independence.** All three notaries ran on one Mac. They prove something about an operator only

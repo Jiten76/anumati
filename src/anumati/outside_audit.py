@@ -6,6 +6,11 @@ Run by somebody other than the operator, with the person's keys and grants as th
         --policy policy.json --grants DIR [--handed-out revocations.jsonl.grants] [--held held.jsonl] \\
         --authority-key HEX --notary n1=http://a:8099=HEX --notary ... --need 2
 
+It may run while payments go on: the notaries are asked first and the files are read after, so an
+honest file holds at least what the notaries saw. If the files are copied to the auditor's machine,
+keep that order: ``--ask-first FILE`` stores the notaries' answers, then have the files copied, then
+run it with ``--answers FILE``.
+
 The log and the withdrawals come from the operator and are not believed:
 
 * **The notaries.** Asked directly, never through the operator. The marks of the files must be the
@@ -28,6 +33,7 @@ import hashlib
 import json
 import secrets
 import sys
+import time
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable, Mapping
@@ -71,7 +77,10 @@ def over_http(url: str) -> Callable[[str, int, str], Mapping[str, Any]]:
     return ask
 
 
-def statements(n: Outside, log: str) -> tuple[list[dict[str, Any]], str | None]:
+Said = tuple[list[dict[str, Any]], str | None]
+
+
+def statements(n: Outside, log: str) -> Said:
     """Everything this notary says about a log, or why it cannot be used."""
     nonce = secrets.token_hex(16)
     said: list[dict[str, Any]] = []
@@ -94,7 +103,8 @@ def statements(n: Outside, log: str) -> tuple[list[dict[str, Any]], str | None]:
         return [], f"no answer: {type(e).__name__}: {e}"
 
 
-def seen_outside(log: str, digests: list[bytes], dates_us: list[int], notaries: list[Outside], need: int, late_s: int, now_us: int | None = None) -> list[str]:
+def seen_outside(log: str, digests: list[bytes], dates_us: list[int], notaries: list[Outside], need: int, late_s: int, now_us: int | None = None,
+                 asked: Callable[[Outside, str], Said] = statements) -> list[str]:
     """Compare a file with what the notaries saw. ``dates_us`` is each record's own date."""
     out: list[str] = []
     marks = [""]
@@ -102,7 +112,7 @@ def seen_outside(log: str, digests: list[bytes], dates_us: list[int], notaries: 
         marks.append(mark_after(marks[-1], d))
     times = [0] * len(digests)  # how many notaries saw each record in time
     for n in notaries:
-        said, why = statements(n, log)
+        said, why = asked(n, log)
         if why:
             out.append(f"{log}: notary {n.name} cannot be used: {why}")
             continue
@@ -185,7 +195,9 @@ def judged_again(receipts: list[dict[str, Any]], region: str, reg: Registry, rev
 
 
 def outside_audit(region: str, log: bytes, withdrawal_lines: list[bytes], reg: Registry, policy_doc: Mapping[str, Any], authority_key: Ed25519PublicKey, notaries: list[Outside],
-                  need: int = 2, late_s: int = LATE_S, held: Iterable[Mapping[str, Any]] = (), lab: bool = False, now_us: int | None = None) -> dict[str, Any]:
+                  need: int = 2, late_s: int = LATE_S, held: Iterable[Mapping[str, Any]] = (), lab: bool = False, now_us: int | None = None,
+                  asked: Callable[[Outside, str], Said] = statements) -> dict[str, Any]:
+    """``asked`` gives what a notary said of a log. If the log still grows, it must have been asked before the log was read."""
     if need < 1 or len({n.key.public_bytes_raw() for n in notaries}) != len(notaries) or need <= len(notaries) / 2:
         raise ValueError("more than half of the notaries are needed, each with a key of its own")
     out: list[str] = []
@@ -202,43 +214,74 @@ def outside_audit(region: str, log: bytes, withdrawal_lines: list[bytes], reg: R
     if torn:
         out.append(f"{region}: {len(log) - good} bytes at the end are no whole record")
     out += seen_outside(region, [hashlib.sha256(payload_of(d["seq"], d["receipt"])).digest() for d in docs], [r["decided_at"]["t_us"] for r in receipts],
-                        notaries, need, late_s, now_us)
+                        notaries, need, late_s, now_us, asked)
     records, wrong = withdrawals(withdrawal_lines, authority_key, held)
     out += wrong
-    out += seen_outside("withdrawals", [hashlib.sha256(x).digest() for x in withdrawal_lines[:len(records)]], [r["issued_at_us"] for r in records], notaries, need, late_s, now_us)
+    out += seen_outside("withdrawals", [hashlib.sha256(x).digest() for x in withdrawal_lines[:len(records)]], [r["issued_at_us"] for r in records], notaries, need, late_s, now_us, asked)
     out += judged_again(receipts, region, reg, records, policy_doc)
     return {"decisions": len(receipts), "allowed": sum(r["decision"] == "allow" for r in receipts), "withdrawal_records": len(records),
             "notaries": [n.name for n in notaries], "failures": out, "pass": not out}
 
 
-def main() -> int:
+def settled(path: Path) -> bytes:
+    """The log as it is. One that ends in half a record is read again: it may just be growing."""
+    for _ in range(20):
+        data = path.read_bytes()
+        try:
+            if not read_frames(data)[2]:
+                break
+        except LogCorrupt:
+            break  # for the audit to name
+        time.sleep(0.1)
+    return data
+
+
+def main(argv: list[str] | None = None) -> int:
     from anumati.authority import now_us
     ap = argparse.ArgumentParser(description="Was the history changed, and was every yes allowed?")
     ap.add_argument("--region", required=True)
     for name in ("log", "withdrawals", "policy", "grants"):
-        ap.add_argument(f"--{name}", type=Path, required=True)
+        ap.add_argument(f"--{name}", type=Path)
     ap.add_argument("--handed-out", type=Path)
     ap.add_argument("--held", type=Path)
-    ap.add_argument("--authority-key", required=True)
+    ap.add_argument("--authority-key")
     ap.add_argument("--notary", action="append", required=True, help="name=URL=public key")
     ap.add_argument("--need", type=int, default=2)
     ap.add_argument("--late-s", type=int, default=LATE_S)
     ap.add_argument("--lab", action="store_true", help="accept the lab keys that anyone can derive")
-    a = ap.parse_args()
-    reg = load_grants(a.grants)
-    if a.handed_out:
-        add_handed_out(reg, a.handed_out.read_text().splitlines())
+    ap.add_argument("--ask-first", type=Path, metavar="FILE", help="only store what the notaries say; have the files copied after that")
+    ap.add_argument("--answers", type=Path, metavar="FILE", help="what --ask-first stored, instead of asking now")
+    a = ap.parse_args(argv)
+    if not a.ask_first and None in (a.log, a.withdrawals, a.policy, a.grants, a.authority_key):
+        ap.error("--log, --withdrawals, --policy, --grants and --authority-key are needed")
     known = []
     for text in a.notary:
         name, _, rest = text.partition("=")
         url, _, key = rest.rpartition("=")
         known.append(Outside(name, public(key), over_http(url)))
+    if a.answers:
+        said = json.loads(a.answers.read_text())
+    else:  # before any file is read: they may go on growing
+        said = {n.name: {log: statements(n, log) for log in (a.region, "withdrawals")} for n in known}
+    if a.ask_first:
+        with open(a.ask_first, "x") as f:
+            json.dump(said, f)
+        return 0
+
+    def asked(n: Outside, log: str) -> Said:
+        bodies, why = said.get(n.name, {}).get(log, ([], "it was not asked"))
+        return bodies, why
+
     held = [json.loads(x) for x in a.held.read_text().splitlines()] if a.held else []
     # the log first: a withdrawal that a decision had heard of is on disk before the decision
-    log = a.log.read_bytes()
+    now, log = now_us(), settled(a.log)
     raw = a.withdrawals.read_bytes()
     lines = raw[:raw.rfind(b"\n") + 1].splitlines()
-    got = outside_audit(a.region, log, lines, reg, json.loads(a.policy.read_text()), public(a.authority_key), known, a.need, a.late_s, held, a.lab, now_us())
+    # and the grants handed out last: one that a decision used is on disk before the decision
+    reg = load_grants(a.grants)
+    if a.handed_out:
+        add_handed_out(reg, a.handed_out.read_text().splitlines())
+    got = outside_audit(a.region, log, lines, reg, json.loads(a.policy.read_text()), public(a.authority_key), known, a.need, a.late_s, held, a.lab, now, asked)
     print(json.dumps(got, indent=2))
     return 0 if got["pass"] else 1
 

@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -19,11 +20,13 @@ from test_decider_service import FROZEN, REGION, ROOT, _free_port, _http
 from test_one_decider import Region
 
 from anumati import keys
+from anumati.adapters.runner import grants_doc
 from anumati.decisionlog import frame, payload_of, read_frames
 from anumati.grants import harness_private_key
 from anumati.notary import Notary, Refused, genuine
 from anumati.outside_audit import Outside as Known
-from anumati.outside_audit import outside_audit, withdrawals
+from anumati.outside_audit import main as audit_main
+from anumati.outside_audit import outside_audit, settled, withdrawals
 from anumati.receipt import seal
 from anumati.revocation import Issuer, authority_key
 
@@ -125,6 +128,79 @@ def test_an_old_answer_of_a_notary_is_not_taken_for_a_new_one(lived):
                 lambda log, after, nonce: known[0].ask("withdrawals" if log == REGIONS[0] else REGIONS[0], after, nonce)):
         found = out.audit(h, known=[Known("n0", known[0].key, lie), *known[1:]])
         assert found and all("n0 cannot be used" in f for f in found)
+
+
+def test_it_can_run_while_records_are_written(tmp_path, monkeypatch, capsys):
+    """The files and what the notaries saw both grow right after each question, as they do on a running region."""
+    h = History(2, tmp_path, lambda log, texts, now: None)
+    h.live(12)
+    h.withdraw()
+    h.live(12)
+    h.decider.log.close()
+    rs, lines = h.receipts(), [json.dumps(r, sort_keys=True, separators=(",", ":")).encode() for r in h.withdrawals]
+    whole = {REGIONS[0]: [frame(payload_of(i, r)) for i, r in enumerate(rs, 1)], "withdrawals": [x + b"\n" for x in lines]}
+    shown = {REGIONS[0]: [(payload_of(i, r), r["decided_at"]["t_us"]) for i, r in enumerate(rs, 1)],
+             "withdrawals": [(x, r["body"]["issued_at_us"]) for x, r in zip(lines, h.withdrawals, strict=True)]}
+    files = {REGIONS[0]: tmp_path / "live.log", "withdrawals": tmp_path / "live.jsonl"}
+    clock = [0]
+    region = {"notaries": {f"n{i}": Notary(f"n{i}", harness_private_key(f"notary-{i}"), tmp_path / f"live{i}", level="none", clock=lambda: clock[0]) for i in range(3)}}
+    left = {log: 14 for log in whole}  # more than all the questions of one audit, and those of a second
+    assert min(map(len, whole.values())) > 14
+
+    def grow() -> None:
+        for log in whole:
+            left[log] = max(left[log] - 1, 0)
+            n = len(whole[log]) - left[log]
+            files[log].write_bytes(b"".join(whole[log][:n]))
+            for x in region["notaries"].values():
+                have, mark = x.last(log)
+                for text, at in shown[log][have:n]:
+                    clock[0] = at
+                    x.seen(log, have, mark, [hashlib.sha256(text).hexdigest()])
+                    have, mark = x.last(log)
+
+    def over(url):
+        n = region["notaries"][url]
+
+        def ask(log, after, nonce):
+            said = {"statements": n.said.get(log, [])[after:][:1000], "now": n.fresh(log, nonce)}
+            grow()
+            return said
+        return ask
+
+    grow()
+    monkeypatch.setattr("anumati.outside_audit.over_http", over)
+    grants = tmp_path / "grants"
+    grants.mkdir()
+    (grants / "g.json").write_text(json.dumps(grants_doc(h.reg, {})))
+    (tmp_path / "policy.json").write_text(json.dumps(POLICY))
+    known = [x for n in region["notaries"].values() for x in ("--notary", f"{n.name}={n.name}={n.key.public_key().public_bytes_raw().hex()}")]
+    rest = ["--log", str(files[REGIONS[0]]), "--withdrawals", str(files["withdrawals"]), "--policy", str(tmp_path / "policy.json"), "--grants", str(grants),
+            "--authority-key", authority_key().public_key().public_bytes_raw().hex(), "--lab"]
+    # their answers are stored first, and the files copied when both have grown
+    assert audit_main(["--region", REGIONS[0], *known, "--ask-first", str(tmp_path / "answers")]) == 0
+    assert audit_main(["--region", REGIONS[0], *known, *rest, "--answers", str(tmp_path / "answers")]) == 0, capsys.readouterr().out
+    left.update({log: 14 for log in whole})
+    region["notaries"] = {n: Notary(n, x.key, tmp_path / f"again{n}", level="none", clock=lambda: clock[0]) for n, x in region["notaries"].items()}
+    grow()
+    assert audit_main(["--region", REGIONS[0], *known, *rest]) == 0, capsys.readouterr().out
+    # the end cut off after they were asked is still found
+    files[REGIONS[0]].write_bytes(b"".join(whole[REGIONS[0]][:4]))
+    capsys.readouterr()
+    assert audit_main(["--region", REGIONS[0], *known, *rest, "--answers", str(tmp_path / "answers")]) == 1
+    assert "were handed over" in capsys.readouterr().out
+
+
+def test_a_record_that_is_still_being_written_is_waited_for(lived, tmp_path):
+    h, _ = lived
+    whole, path = h.path.read_bytes(), tmp_path / "half"
+    path.write_bytes(whole[:-5])
+    done = threading.Timer(0.3, path.write_bytes, [whole])
+    done.start()
+    assert settled(path) == whole
+    done.join()
+    path.write_bytes(whole[:-5])
+    assert settled(path) == whole[:-5], "and not for ever: then the audit names it"
 
 
 def test_a_receipt_that_says_something_else_than_the_rules_is_named(lived):

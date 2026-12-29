@@ -26,6 +26,8 @@ SAFEGUARDS = [
     ("more than half of the notaries", A, "need <= len(notaries) / 2", "False", "works_with"),
     ("each notary has its own key", A, "len({n.key.public_bytes_raw() for n in notaries}) != len(notaries)", "False", "works_with"),
     ("lab keys are named", A, "    if not lab:", "    if False:", "lab_keys"),
+    ("the notaries are asked before the files are read", A, '        bodies, why = said.get(n.name, {}).get(log, ([], "it was not asked"))', "        bodies, why = statements(n, log)", "can_run_while"),
+    ("half a record at the end is read again", A, "            if not read_frames(data)[2]:", "            if True:", "still_being_written"),
     ("a notary continues only what it saw", N, "            if after != length:", "            if False:", "signs_only"),
     ("a notary compares the mark", N, "            if mark != now:", "            if False:", "signs_only"),
     ("a notary checks its own file", N, "if not genuine(doc, self.key.public_key()) or", "if", "remembers"),
