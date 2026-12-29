@@ -1,6 +1,6 @@
 # 0029: a payment is followed until it is finished
 
-Status: proposed, 28 December 2026. Waiting for the owner's sign-off.
+Status: approved by the owner, 28 December 2026.
 
 ## The hole
 
