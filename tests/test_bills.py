@@ -161,11 +161,11 @@ class Office(Switched):
             "--authority", f"http://127.0.0.1:{self.ports['authority']}", "--host", "127.0.0.1", "--port", str(self.ports[name])], env=env, stderr=open(self.d / "bills.err", "ab"))
         self.answers(name)
 
-    def answers(self, name: str, wanted: int = 200) -> None:
+    def answers(self, name: str) -> None:
         end = time.time() + 15
         while time.time() < end:
             try:
-                if _http(self.url(name, "/healthz"))[0] == wanted:
+                if _http(self.url(name, "/healthz"))[0] == 200:
                     return
             except OSError:
                 pass

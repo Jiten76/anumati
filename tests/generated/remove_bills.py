@@ -10,6 +10,7 @@ import sys
 from remove_deciders import main
 
 SAFEGUARDS = [
+    ("nothing removed", "bills.py", "", "", "not small_size or small_size"),
     ("one payment for a bill", "bills.py", '"velocity": {"max_actions": 1,', '"velocity": {"max_actions": 9,', "paid_once"),
     ("the bill's own payee", "bills.py", '"payee_allowlist": [payee], RAILS', '"payee_allowlist": root["scope"][self.rail]["payee_allowlist"], RAILS', "paid_once"),
     ("the bill's own amount", "bills.py", '"per_action_cap_minor": amount_minor,', '"per_action_cap_minor": 2 * amount_minor,', "paid_once or small_size"),

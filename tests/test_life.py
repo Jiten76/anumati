@@ -260,7 +260,7 @@ def test_one_that_was_frozen_and_replaced_does_not_say_what_was_paid(paying):
     paying.up()
     g = paying.bill()[1]["grant"]
     assert paying.used(g, at="a") == (200, {"grant": g, "known": True, "over": False, "allowed": []})
-    paying.answers("b", 503)
+    paying.answers("b")
     assert paying.used(g, at="b")[0] == 503
     paying.procs["a"].send_signal(signal.SIGSTOP)
     late: list[object] = []

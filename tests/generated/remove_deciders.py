@@ -49,7 +49,7 @@ def one(entry: tuple[str, str, str, str, str], tests: str = TESTS) -> tuple[bool
         env = {**os.environ, "PYTHONPATH": f"{copy / 'src'}:{copy / 'tests'}"}
         if test:
             done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", tests, "-k", test], cwd=copy, env=env, capture_output=True, text=True)
-            return done.returncode == 1, f"{name}: {done.stdout.strip().splitlines()[-1]}"
+            return done.returncode == bool(old), f"{name}: {done.stdout.strip().splitlines()[-1]}"
         for seed in (1, 2, 3, 4):
             done = subprocess.run([sys.executable, "tests/generated/one_decider.py", "--seed", str(seed), "--seconds", "20"],
                                   cwd=copy, env=env, capture_output=True, text=True)

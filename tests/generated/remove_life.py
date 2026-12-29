@@ -10,6 +10,7 @@ import sys
 from remove_deciders import main
 
 SAFEGUARDS = [
+    ("nothing removed", "life.py", "", "", "not small_size or small_size"),
     ("a payment that the bank does not know counts as paid", "life.py", "return Life(NOT_THERE, amount, 0, ())", "return Life(FINAL, 0, 0, ())", "bank_says"),
     ("one that is not final counts in full", "life.py", "net if final else max(net, amount)", "net", "bank_says"),
     ("only the bank's word final", "bills.py", "if life.state != FINAL or life.problems:", "if life.problems:", "may_be_paid_again"),
