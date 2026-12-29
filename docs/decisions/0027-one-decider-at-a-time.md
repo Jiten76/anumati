@@ -1,6 +1,6 @@
 # 0027: one decider at a time, across machines and backups
 
-Status: proposed, 28 December 2026. Waiting for the owner's sign-off.
+Status: approved by the owner, 28 December 2026.
 
 ## The hole
 
