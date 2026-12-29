@@ -1,0 +1,340 @@
+"""One decider at a time, across machines and backups (decision 0027). Real processes: each
+"machine" has its own folder, and they share nothing but the network."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from test_decider_service import CAP, REGION, ROOT, Service, _free_port, _http
+
+from anumati.decisionlog import HEADER, LogCorrupt, read_frames
+from anumati.harness import FROZEN
+from anumati.keeper import TERM, Keeper
+from anumati.quorum_model import WEAKER, Case, explore
+
+ALLOW = 10_000  # ten of these are the whole limit
+
+
+class Region(Service):
+    """Three keepers and two deciders, each on its own disk."""
+
+    def __init__(self, d: Path) -> None:
+        super().__init__(d)
+        self.ports |= {n: _free_port() for n in ("k0", "k1", "k2", "a", "b")}
+        self.start("authority")
+
+    def disk(self, name: str) -> Path:
+        (self.d / name).mkdir(exist_ok=True)
+        return self.d / name
+
+    def run(self, name: str, *more: str) -> None:
+        keepers = ",".join(f"http://127.0.0.1:{self.ports[k]}" for k in ("k0", "k1", "k2"))
+        args = ["-m", "anumati.keeper"] if name[0] == "k" else [
+            "-m", "anumati.decider", "--grants", str(self.d / "grants"), "--policy", str(FROZEN / "policy.json"),
+            "--authority", f"http://127.0.0.1:{self.ports['authority']}", *(["--keepers", keepers] if "alone" not in more else [])]
+        env = {**os.environ, "PYTHONPATH": str(ROOT / "src"), "ANUMATI_GATEWAY_TOKENS": "gw=gw-test",
+               "ANUMATI_KEEPER_TOKENS": "d=k-test", "ANUMATI_KEEPER_TOKEN": "k-test"}
+        with open(self.d / f"{name}.err", "ab") as err:
+            self.procs[name] = subprocess.Popen(
+                [sys.executable, *args, "--region", REGION, "--data", str(self.disk(name)), "--host", "127.0.0.1",
+                 "--port", str(self.ports[name]), *(m for m in more if m != "alone")], env=env, stderr=err)
+
+    def up(self) -> None:
+        for k in ("k0", "k1", "k2"):
+            self.run(k)
+        self.run("a")
+        self.in_charge("a")
+        self.run("b")
+
+    def in_charge(self, name: str, within: float = 25) -> None:
+        end = time.time() + within
+        while time.time() < end:
+            try:
+                status, doc = _http(self.url(name, "/healthz"))
+                if status == 200 and not doc.get("standby"):
+                    return
+            except OSError:
+                pass
+            time.sleep(0.05)
+        raise AssertionError((self.d / f"{name}.err").read_text())
+
+    def pay(self, name: str, key: str, amount: int = ALLOW, seen: dict | None = None) -> tuple[str, dict | None]:
+        """The reason, or "" if there was no decision; and the log the answer is based on."""
+        try:
+            status, doc = _http(self.url(name, "/v1/check"), {"region": REGION, "action": self.action(key, amount), "seen": seen}, "gw-test")
+        except OSError:
+            return "", None
+        return (str(doc["receipt"]["reason_code"]), doc["log"]) if status == 200 else ("", None)
+
+    def stopped(self, name: str, within: float = 15) -> str:
+        self.procs[name].wait(within)
+        return (self.d / f"{name}.err").read_text()
+
+    def spent(self, keeper: str) -> list[str]:
+        """The payments allowed in a keeper's own file."""
+        data, off, out = (self.d / keeper / f"{REGION}.kept").read_bytes(), 0, []
+        while off < len(data):
+            length, _ = HEADER.unpack_from(data, off)
+            receipt = json.loads(data[off + HEADER.size + TERM:off + HEADER.size + length])["receipt"]
+            off += HEADER.size + length
+            if receipt["decision"] == "allow":
+                out.append(receipt["action"]["action_id"])
+        return out
+
+
+@pytest.fixture
+def region(tmp_path: Path) -> Iterator[Region]:
+    r = Region(tmp_path)
+    yield r
+    for p in r.procs.values():
+        if p.poll() is None:
+            p.send_signal(signal.SIGKILL)
+            p.wait()
+
+
+def test_the_next_machine_takes_over_and_forgets_nothing(region):
+    region.up()
+    assert [region.pay("a", f"k{i}")[0] for i in range(6)] == ["ok"] * 6
+    assert region.pay("b", "k0") == ("", None), "the one standing by decided a payment"
+    region.kill("a")
+    region.in_charge("b", 15)
+    assert region.pay("b", "k3")[0] == "replayed"
+    assert [region.pay("b", f"m{i}")[0] for i in range(5)] == ["ok"] * 4 + ["over_market_cap"]
+    region.run("a")  # back with its old disk: stands by
+    time.sleep(1.5)
+    assert region.pay("a", "x") == ("", None)
+    region.kill("b")
+    region.in_charge("a", 15)
+    assert region.pay("a", "m1")[0] == "replayed"
+
+
+def test_one_that_was_frozen_and_replaced_answers_nothing(region):
+    region.up()
+    assert region.pay("a", "k0")[0] == "ok"
+    region.procs["a"].send_signal(signal.SIGSTOP)
+    late: list[str] = []
+    calls = [threading.Thread(target=lambda n=n: late.append(region.pay("a", f"late{n}")[0])) for n in range(4)]
+    for t in calls:
+        t.start()
+    region.in_charge("b", 15)
+    assert [region.pay("b", f"m{i}")[0] for i in range(9)] == ["ok"] * 9
+    region.procs["a"].send_signal(signal.SIGCONT)  # it does not know that time has passed
+    assert "Replaced" in region.stopped("a") or "replaced" in (region.d / "a.err").read_text()
+    for t in calls:
+        t.join()
+    assert late == [""] * 4
+    time.sleep(1)
+    assert len(set(region.spent("k0"))) == 10
+
+
+def test_without_a_majority_no_answer_and_with_it_again_no_payment_twice(region):
+    region.up()
+    assert region.pay("a", "k0")[0] == "ok"
+    region.kill("k1")
+    assert region.pay("a", "k1")[0] == "ok", "one keeper lost must not matter"
+    region.kill("k2")
+    assert region.pay("a", "k2") == ("", None)
+    region.run("k2")
+    end = time.time() + 15
+    while (why := region.pay("a", "k2")[0]) == "" and time.time() < end:
+        time.sleep(0.1)
+    assert why == "replayed"
+    assert region.pay("a", "k3")[0] == "ok"
+    region.run("k1")
+    time.sleep(1.5)
+    assert region.spent("k1") == region.spent("k0") == region.spent("k2")
+
+
+@pytest.mark.parametrize("copy", ["older", "longer", "another"])
+def test_a_machine_with_another_copy_of_the_log(region, copy):
+    region.up()
+    for i in range(3):
+        region.pay("a", f"k{i}")
+    mine = region.d / "a" / f"{REGION}.log"
+    older = mine.read_bytes()
+    for i in range(3, 6):
+        region.pay("a", f"k{i}")
+    newest = mine.read_bytes()
+    region.kill("a")
+    region.in_charge("b", 15)
+    region.pay("b", "k6")
+    region.kill("b")
+    if copy == "older":
+        mine.write_bytes(older)
+    elif copy == "longer":  # decided and written here, and never secured: it still counts
+        only = region.d / "b" / f"{REGION}.log"
+        mine.write_bytes(only.read_bytes())
+        for k in ("k0", "k1", "k2"):
+            region.kill(k)
+            kept = region.d / k / f"{REGION}.kept"
+            data, ends, off = kept.read_bytes(), [], 0
+            while off < len(data):
+                off += HEADER.size + HEADER.unpack_from(data, off)[0]
+                ends.append(off)
+            kept.write_bytes(data[:ends[5]])
+            region.run(k)
+        time.sleep(0.5)
+    else:
+        first = HEADER.size + HEADER.unpack_from(newest, 0)[0]
+        mine.write_bytes(newest[first:])  # a log that begins with another decision
+    region.run("a")
+    region.in_charge("a", 20)
+    assert [region.pay("a", f"k{i}")[0] for i in range(7)] == ["replayed"] * 7
+    assert [region.pay("a", f"m{i}")[0] for i in range(4)] == ["ok"] * 3 + ["over_market_cap"]
+    assert bool(list(mine.parent.glob("*.aside-*"))) == (copy == "another"), "what is put aside is kept, nothing else is"
+
+
+def test_an_old_backup_on_a_single_machine_is_found_at_the_next_payment(region):
+    region.run("a", "alone")
+    region.in_charge("a")
+    region.pay("a", "k0")
+    log = region.d / "a" / f"{REGION}.log"
+    backup = log.read_bytes()
+    seen = region.pay("a", "k1")[1]
+    region.kill("a")
+    newest = log.read_bytes()
+    log.write_bytes(backup)
+    region.run("a", "alone")
+    region.in_charge("a")
+    assert region.pay("a", "k2", seen=seen) == ("", None)
+    assert "older copy" in region.stopped("a")
+    region.run("a", "alone")
+    assert "find the newer log" in region.stopped("a"), "it must not start again on the old copy"
+    log.write_bytes(newest)
+    region.run("a", "alone")
+    region.in_charge("a")
+    assert region.pay("a", "k2", seen=seen)[0] == "ok"
+
+
+def test_keepers_put_back_do_not_get_a_payment_past_a_gateway(region):
+    region.up()
+    region.pay("a", "k0")
+    old = {k: (region.d / k / f"{REGION}.kept").read_bytes() for k in ("k0", "k1")}
+    for i in range(1, 10):
+        seen = region.pay("a", f"k{i}")[1]
+    for name in ("a", "k0", "k1", "k2"):
+        region.kill(name)
+    for k, data in old.items():
+        (region.d / k / f"{REGION}.kept").write_bytes(data)
+    shutil.rmtree(region.d / "b")
+    region.run("k0")
+    region.run("k1")
+    if region.procs["b"].poll() is None:
+        region.kill("b")
+    region.run("b")
+    region.in_charge("b", 20)
+    assert region.pay("b", "again", seen=seen) == ("", None)
+    assert "older copy" in region.stopped("b")
+
+
+def test_a_keeper_that_forgot_is_noticed_and_filled(region):
+    region.up()
+    for i in range(3):
+        region.pay("a", f"k{i}")
+    region.kill("k0")
+    for f in (region.d / "k0").iterdir():
+        f.rename(region.d / f.name)
+    region.run("k0")
+    time.sleep(1.5)
+    region.pay("a", "k3")
+    time.sleep(1)
+    assert "KEEPER FORGOT" in (region.d / "a.err").read_text()
+    assert region.spent("k0") == region.spent("k1")
+
+
+def test_two_that_start_at_once(region):
+    for name in ("k0", "k1", "k2", "a", "b"):
+        region.run(name)
+    end = time.time() + 20
+    got: list[tuple[str, str]] = []
+    n = 0
+    while time.time() < end and sum(r == "ok" for _, r in got) < 10:
+        for name in ("a", "b"):
+            if region.procs[name].poll() is not None:
+                region.run(name)  # as a supervisor does
+            got.append((name, region.pay(name, f"k{n}")[0]))
+            n += 1
+        time.sleep(0.02)
+    for name in ("a", "b"):
+        got += [(name, region.pay(name, f"z{i}")[0]) for i in range(3)]
+    assert sum(r == "ok" for _, r in got) == 10, "exactly the limit"
+
+
+def test_an_existing_log_moves_to_new_keepers_only_when_told(region):
+    region.run("a", "alone")
+    region.in_charge("a")
+    seen = region.pay("a", "k0")[1]
+    region.kill("a")
+    for k in ("k0", "k1", "k2"):
+        region.run(k)
+    region.run("a")
+    assert "keepers are empty" in region.stopped("a", 20)
+    region.run("a", "--first-start")
+    region.in_charge("a", 20)
+    assert region.pay("a", "k0", seen=seen)[0] == "replayed"
+    assert region.pay("a", "k1", seen=seen)[0] == "ok"
+
+
+def _keeper(path: Path) -> Keeper:
+    return Keeper(REGION, path, level="os")
+
+
+def test_a_damaged_length_in_the_middle_is_not_a_cut_off_write(tmp_path):
+    """Until 2026-12-28 all records after it were put aside, and what they spent was forgotten."""
+    k = _keeper(tmp_path)
+    k.promise(7)
+    k.store(7, 0, None, [(7, b'{"n":%d}' % n) for n in range(5)])
+    os.close(k.fd)
+    data = bytearray(k.path.read_bytes())
+    data[k.ends[1] + 1] ^= 1  # the length of the third record is now far past the end
+    k.path.write_bytes(data)
+    with pytest.raises(LogCorrupt):
+        _keeper(tmp_path)
+    plain = bytearray(b"".join(HEADER.pack(9, __import__("hashlib").sha256(b).digest()) + b for b in (b'{"n": 10}', b'{"n": 11}', b'{"n": 12}')))
+    assert len(read_frames(bytes(plain))[0]) == 3
+    plain[HEADER.size + 9 + 1] ^= 1
+    with pytest.raises(LogCorrupt):
+        read_frames(bytes(plain))
+
+
+def test_a_keeper_keeps_its_word_after_a_restart(tmp_path):
+    k = _keeper(tmp_path)
+    assert k.promise(5)["length"] == 0
+    assert k.store(5, 0, None, [(5, b"{}"), (5, b"[]")])["held"] == 2
+    os.close(k.fd)
+    k.path.write_bytes(k.path.read_bytes() + b"\x00\x00\x00\x09half")
+    k = _keeper(tmp_path)
+    assert k.promise(5)["refused"] == "old" and k.store(4, 0, None, [])["refused"] == "old"
+    assert (k.promise(6)["length"], k.store(6, 1, k.tips[0], [(6, b"1")])["held"]) == (2, 2)
+    assert len(k.tips) == 2 and k.terms == [5, 6]
+    asides = sorted(p.read_bytes()[-2:] for p in tmp_path.glob("*.aside-*"))
+    assert asides == [b"[]", b"lf"], "a half write and a record that lost its place are both kept"
+
+
+@pytest.mark.parametrize("case", [Case(3, 2, 1), Case(3, 2, 2), Case(3, 3, 1), Case(5, 2, 1), Case(3, 2, 1, forget=True)], ids=str)
+def test_every_order_of_events(case):
+    got = explore(case)
+    assert got["holds"], got
+    assert got["states_that_release"] > 50
+
+
+@pytest.mark.parametrize("rule", WEAKER)
+def test_leaving_out_a_rule_is_noticed(rule):
+    """The same walk with one rule left out must find a way to break the region."""
+    size = {"longest-log": Case(3, 3, 1), "unmatched": Case(3, 2, 2)}.get(rule, Case(3, 2, 1))
+    got = explore(Case(size.keepers, size.terms, size.records, rule == "gateway-memory", rule))
+    assert not got["holds"], rule
+
+
+def test_the_limit_is_what_these_tests_think():
+    assert CAP == 10 * ALLOW

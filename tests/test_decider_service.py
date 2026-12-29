@@ -234,7 +234,7 @@ def test_a_failed_flush_gives_no_answer_and_stops_the_decider(tmp_path, monkeypa
         raise OSError("disk")
     monkeypatch.setattr("anumati.decisionlog.flush_fd", broken)
     threading.Thread(target=d.loop, daemon=True).start()
-    assert d.check(s.action("x")) is None
+    assert d.check(s.action("x")).receipt is None
     assert stopped and "disk" in stopped[0]
 
 

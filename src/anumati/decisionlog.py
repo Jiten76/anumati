@@ -54,8 +54,9 @@ exclusive lock on the file before it reads a byte, and a second opener, in this
 process or another, is refused (:class:`LogInUse`) and changes nothing, not even a
 torn tail. Two writers would each allow the same action and leave a log that no
 region can start on. The operating system drops the lock when the owner exits or
-is killed. It is a lock between processes on one machine: it does not stop a
-second machine with its own copy of the log.
+is killed. It is a lock between processes on one machine. For more than one machine
+the region needs keepers (:mod:`anumati.quorum`, decision 0027): with them, step 4 also
+waits until a majority of the keepers has the batch on disk.
 
 What this does not cover is listed in ``docs/durability.md``.
 """
@@ -71,11 +72,14 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from anumati.check import CheckResult, Policy, RegionState, check, refuse_malformed, spend_entry
 from anumati.grants import Registry
 from anumati.receipt import seal, verify_leaf
+
+if TYPE_CHECKING:
+    from anumati.quorum import Quorum
 
 SCHEMA = "anumati.decision-log/0"
 HEADER = struct.Struct(">I32s")
@@ -105,6 +109,22 @@ def payload_of(seq: int, receipt: Mapping[str, Any]) -> bytes:
     # over the canonical encoding of its body. Re-validating the whole receipt here
     # cost a quarter of a decision's time.
     return json.dumps({"schema": SCHEMA, "seq": seq, "receipt": receipt}, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def next_mark(before: str, text: bytes) -> str:
+    """The name of a log up to and including this record. A gateway keeps the last one it was
+    given, and a log that does not hold it is not the log that gateway was answered from."""
+    return hashlib.sha256(b"anumati.mark/0\x00" + bytes.fromhex(before) + hashlib.sha256(text).digest()).hexdigest()
+
+
+def whole_frame_after(data: bytes, off: int) -> bool:
+    """Is there an undamaged record after the damage at ``off``? Then it is no cut-off write."""
+    for at in range(off + 1, len(data) - HEADER.size):
+        length, digest = HEADER.unpack_from(data, at)
+        end = at + HEADER.size + length
+        if 0 < length <= MAX_PAYLOAD and end <= len(data) and hashlib.sha256(data[at + HEADER.size:end]).digest() == digest:
+            return True
+    return False
 
 
 def flush_fd(fd: int, level: str) -> None:
@@ -163,6 +183,8 @@ class Recovery:
     torn_bytes: int = 0
     torn_file: str | None = None
     good_length: int = 0
+    marks: list[str] = field(default_factory=list, repr=False)
+    behind: str | None = None  # the file beside the log with records the keepers do not have
 
 
 def read_frames(data: bytes) -> tuple[list[dict[str, Any]], int, bool]:
@@ -185,7 +207,9 @@ def read_frames(data: bytes) -> tuple[list[dict[str, Any]], int, bool]:
         if length > MAX_PAYLOAD or end > n:
             # A declared length past the end of the file is a write cut short,
             # unless the length itself is absurd and data follows that a real frame would cover.
-            if length > MAX_PAYLOAD and end <= n and not zero_tail(off):
+            # A write cut short has nothing whole behind it either: until 2026-12-28 one damaged
+            # length in the middle passed for a torn tail, and all that followed was put aside.
+            if (length > MAX_PAYLOAD and end <= n and not zero_tail(off)) or whole_frame_after(data, off):
                 raise LogCorrupt(f"frame at byte {off} declares {length} bytes")
             return docs, off, True
         body = data[off + HEADER.size:end]
@@ -223,6 +247,7 @@ def recover(path: Path, state: RegionState, reg: Registry, level: str = "full", 
         if receipt["region"] != state.region:
             raise LogCorrupt(f"record {i} is from region {receipt['region']}, this log belongs to {state.region}")
         apply_receipt(receipt, state, reg)
+        rep.marks.append(next_mark(rep.marks[-1] if rep.marks else "", payload_of(i, receipt)))
         rep.records += 1
         rep.allows += receipt["decision"] == "allow"
     rep.good_length = good
@@ -256,6 +281,46 @@ def _own(fd: int, path: Path) -> None:
         raise LogInUse(f"{path} was replaced while it was being opened")
 
 
+def _match(fd: int, path: Path, texts: list[bytes], quorum: Quorum, first: bool, level: str) -> str | None:
+    """Make this machine's file the log the keepers hold, before anything is read from it.
+
+    Records here that follow the keepers' last one are kept: they were decided on exactly that
+    log, and counting a payment nobody was told of is safe where forgetting one is not. Any other
+    difference means this file is not the region's history. It is moved aside, not deleted."""
+    data = path.read_bytes()
+    docs, good, _ = read_frames(data)
+    mine, off = [], 0
+    for _ in docs:
+        length, _digest = HEADER.unpack_from(data, off)
+        mine.append(data[off + HEADER.size:off + HEADER.size + length])
+        off += HEADER.size + length
+    if mine and not texts and not first:
+        raise LogCorrupt(f"the keepers are empty and {path} holds {len(mine)} decisions. If these keepers are new, "
+                         "start once with --first-start; if they lost their disks, find out why before you do")
+    side = None
+    if mine[:len(texts)] == texts:
+        for text in mine[len(texts):]:
+            quorum.add(text)
+        return side  # recover() repairs a torn tail
+    same = next((i for i, (a, b) in enumerate(zip(mine, texts, strict=False)) if a != b), min(len(mine), len(texts)))
+    keep = sum(HEADER.size + len(t) for t in texts[:same])
+    if len(data) > keep:
+        n = 0
+        while (aside := path.with_name(f"{path.name}.aside-{keep}-{n}")).exists():
+            n += 1
+        aside.write_bytes(data[keep:])
+        with open(aside, "rb+") as f:
+            flush_fd(f.fileno(), level)
+        _flush_dir(path, level)
+        os.ftruncate(fd, keep)
+        side = str(aside)
+    rest = b"".join(frame(t) for t in texts[same:])
+    if os.write(fd, rest) != len(rest):
+        raise LogFailed("short write")
+    flush_fd(fd, level)
+    return side
+
+
 @dataclass
 class DecisionLog:
     """One region's log. Single writer: the file is locked while it is open."""
@@ -268,12 +333,16 @@ class DecisionLog:
     failed: str | None = None
     pending: int = 0
     flushes: int = 0
+    marks: list[str] = field(default_factory=list, repr=False)
+    quorum: Quorum | None = field(default=None, repr=False)
     # Test hook: called with a point name and the frame about to be written.
     # The crash harness uses it to kill the process at exact points.
     failpoint: Callable[[str, bytes], None] | None = field(default=None, repr=False)
 
     @classmethod
-    def open(cls, path: Path, state: RegionState, reg: Registry, level: str = "full", repair_torn: bool = True) -> tuple[DecisionLog, Recovery]:
+    def open(cls, path: Path, state: RegionState, reg: Registry, level: str = "full", repair_torn: bool = True,
+             quorum: Quorum | None = None, first: bool = False) -> tuple[DecisionLog, Recovery]:
+        """With a ``quorum`` the keepers hold the region's log and the file is this machine's copy."""
         if level not in LEVELS:
             raise ValueError(f"flush level {level!r} is not one of {LEVELS}")
         path = Path(path)
@@ -282,14 +351,18 @@ class DecisionLog:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
         try:
             _own(fd, path)  # before the first read: recovery may truncate a tail that the owner is still writing
+            side = _match(fd, path, quorum.take_charge(), quorum, first, level) if quorum else None
             rep = recover(path, state, reg, level, repair_torn)
+            rep.behind = side
             if not existed:
                 flush_fd(fd, level)
                 _flush_dir(path, level)
         except BaseException:
             os.close(fd)
             raise
-        return cls(path=path, level=level, seq=rep.records, fd=fd), rep
+        if quorum:
+            quorum.begin()
+        return cls(path=path, level=level, seq=rep.records, fd=fd, marks=rep.marks, quorum=quorum), rep
 
     def close(self) -> None:
         if self.fd >= 0:
@@ -301,7 +374,8 @@ class DecisionLog:
             raise LogFailed(self.failed)
         if os.getpid() != self.owner:  # a forked child shares the open file, and with it the lock
             raise LogFailed(f"the log belongs to process {self.owner}")
-        data = frame(payload_of(self.seq + 1, receipt))
+        text = payload_of(self.seq + 1, receipt)
+        data = frame(text)
         if self.failpoint:
             self.failpoint("before_write", data)
         try:
@@ -314,6 +388,9 @@ class DecisionLog:
             raise LogFailed(self.failed)
         self.seq += 1
         self.pending += 1
+        self.marks.append(next_mark(self.marks[-1] if self.marks else "", text))
+        if self.quorum:
+            self.quorum.add(text)
         if self.failpoint:
             self.failpoint("after_write", data)
 
@@ -322,11 +399,19 @@ class DecisionLog:
             raise LogFailed(self.failed)
         if not self.pending:
             return
+        if self.quorum:
+            self.quorum.send()  # the keepers write while this disk does
         try:
             flush_fd(self.fd, self.level)
         except OSError as e:
             self.failed = f"flush failed: {e}"
             raise LogFailed(self.failed) from e
+        if self.quorum:
+            try:
+                self.quorum.wait()
+            except Exception as e:
+                self.failed = f"not secured: {e}"
+                raise
         self.pending = 0
         self.flushes += 1
         if self.failpoint:
