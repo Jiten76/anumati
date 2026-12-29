@@ -38,6 +38,7 @@ import fcntl
 import json
 import os
 import re
+import sys
 import threading
 import unicodedata
 import urllib.request
@@ -51,6 +52,7 @@ from anumati.authority import JsonHandler, Server, caller, now_us, tokens
 from anumati.canonical import leaf_hash
 from anumati.decisionlog import flush_fd
 from anumati.grants import Grant, harness_private_key, sign_grant
+from anumati.keys import private
 from anumati.life import FINAL, NOT_THERE, life_of
 from anumati.limits import whole
 from anumati.scope import widenings
@@ -338,6 +340,7 @@ def main() -> None:
     ap.add_argument("--region", required=True)
     ap.add_argument("--file", type=Path, required=True)
     ap.add_argument("--authority", required=True)
+    ap.add_argument("--key", type=Path, help="the desk's own private key (python -m anumati.keys FILE)")
     ap.add_argument("--deciders", default="", help="the region's deciders, comma separated; with --bank, a person can have a failed payment made again")
     ap.add_argument("--bank", default="", help="where the bank's own transfers are read: GET /transfers?client_order_id=")
     ap.add_argument("--host", default="0.0.0.0")
@@ -348,7 +351,9 @@ def main() -> None:
     roots = [g for g in given if g.grantee.startswith("platform:")]
     if len(roots) != 1:
         raise SystemExit(f"{a.root} must hold one grant to a platform: desk")
-    desk = Desk(roots[0], harness_private_key(roots[0].grantee), a.agent, a.region, a.file)  # a lab key, as everywhere here
+    desk = Desk(roots[0], private(a.key) if a.key else harness_private_key(roots[0].grantee), a.agent, a.region, a.file)
+    if not a.key:
+        print("signing with the lab key, which anyone can derive; use --key", file=sys.stderr, flush=True)
     out = Publisher(a.authority, os.environ.get("ANUMATI_DESK_TOKEN", ""))
     print(f"{len(desk.bills)} bills, the person's grant runs out {datetime.datetime.fromtimestamp(roots[0].body['expires_us'] / S, datetime.UTC):%Y-%m-%d}", flush=True)
     sources = Sources(a.deciders.split(","), out.token, a.bank, os.environ.get("ANUMATI_BANK_TOKEN", "")) if a.deciders and a.bank else None

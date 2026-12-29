@@ -36,3 +36,47 @@ every key and token there. They do not hold the person's key, the notaries' keys
 
 These are found, not stopped. The operator can still pay out money at the bank with the bank's own
 credentials. The audit then shows an order without a yes.
+
+## What was built
+
+- **Notaries** (`python -m anumati.notary`). Each has its own key and is meant to be run by somebody
+  other than the operator. The decider and the revocation service send the hash of each record within
+  about a second of it being secured. The notary works out the log's mark itself and signs the
+  length, the mark and its own time. It never sees a payment. No payment waits for a notary.
+- **A second judgement** (`python -m anumati.outside_audit`). It asks the notaries directly, compares
+  the files with what they saw, and judges every yes again in order, with the person's grants, the
+  signed withdrawals and what had been spent.
+- **Keys of their own** (`python -m anumati.keys FILE`). `--key` for the revocation service, the desk
+  and the notaries, `--authority-key` for the decider. Without them the services still start with the
+  lab keys, say so on standard error, and the audit names them.
+
+## Results
+
+The real decider makes a history on a simulated clock, and the operator changes it in one of twelve
+ways and repairs every hash (`make dishonest-operator`).
+
+| | The payment audit alone | With notaries and the second judgement |
+|---|---|---|
+| Twelve ways to change or go around the history | none found | all found, 100 histories each |
+| 100 honest histories | no alarm | no alarm |
+
+Where a payment was removed, the bank's list handed over does not hold it either, as if it had been
+paid from another account. With it in the list, the payment audit alone finds an order without a yes.
+
+Real servers with a killed notary, a killed decider, a change of decider and a restarted revocation
+service pass. A log with one payment taken out is named by all three notaries. Twenty parts of this
+were removed one at a time, and each was noticed.
+
+## What stays open
+
+- **Independence.** All three notaries ran on one Mac. They prove something about an operator only
+  when other people run them and hold their keys.
+- **The person has to keep** the record they get when they withdraw a permission. It is the only
+  proof if the revocation service drops it before anyone outside sees it.
+- A no that should have been a yes is not judged again. It holds money back and pays nothing out.
+- The gateway's own log and the desk's list of bills are not shown to the notaries.
+- After a change of decider, the last records of the old one that never got an answer are shown only
+  once the new one has secured them.
+- The reference stack starts no notaries and uses the lab keys.
+- The keys are files on a disk. Keys in a token exist for the harness ([custody](../custody.md)), not
+  for these services.

@@ -78,6 +78,8 @@ from anumati.check import ENVELOPE, CheckResult, Policy, RegionState, not_in_for
 from anumati.decisionlog import DecisionLog, LogCorrupt, Recovery
 from anumati.grants import Grant, Registry, signature_ok
 from anumati.harness import _receipt_body
+from anumati.herald import from_env
+from anumati.keys import public
 from anumati.quorum import NoMajority, Quorum
 from anumati.quorum_rules import knows
 from anumati.revocation import RegionView, authority_key
@@ -164,13 +166,14 @@ class Waiting:
 class Decider:
     def __init__(self, region: str, log_path: Path, registry: Registry, policy_doc: Mapping[str, Any],
                  stop: Callable[[str], None], level: str = "full", clock: Callable[[], int] = now_us,
-                 quorum: Quorum | None = None, first: bool = False, feed: GrantFeed | None = None) -> None:
+                 quorum: Quorum | None = None, first: bool = False, feed: GrantFeed | None = None,
+                 authority: Ed25519PublicKey | None = None) -> None:
         self.feed = feed
         self.region, self.registry, self.stop, self.clock = region, registry, stop, clock
         self.policy_doc = {**policy_doc, "clock_source": "system-utc"}
         self.policy = Policy.from_frozen(policy_doc)
         self.state = RegionState(region=region, policy_versions={self.policy.version}, revocation_watermark_us=-1)
-        self.view = RegionView(pub=authority_key().public_key())
+        self.view = RegionView(pub=authority or authority_key().public_key())
         self.view_lock = threading.Lock()
         self.current = False  # has the revocation feed been caught up once
         self.queue: queue.Queue[Waiting] = queue.Queue(MAX_WAITING)
@@ -414,7 +417,11 @@ def main() -> None:
     ap.add_argument("--keepers", default="", help="three or more keeper URLs, comma separated")
     ap.add_argument("--first-start", action="store_true", help="the keepers are new and empty; give them this machine's log")
     ap.add_argument("--allow-open-grants", action="store_true", help="let an agent hold a grant to pay several times or several payees")
+    ap.add_argument("--authority-key", help="the revocation authority's public key; without it, the lab key that anyone can sign with")
     a = ap.parse_args()
+    signer = public(a.authority_key) if a.authority_key else None
+    if signer is None:
+        print("believing the lab key of the revocation authority, which anyone can derive; use --authority-key", file=sys.stderr, flush=True)
     gateways = tokens(os.environ.get("ANUMATI_GATEWAY_TOKENS", ""))
     if not gateways:
         raise SystemExit("ANUMATI_GATEWAY_TOKENS is empty: no gateway could call")
@@ -436,7 +443,7 @@ def main() -> None:
         except OSError as e:  # if the log needs one of them, recovery stops and says so
             print(f"grants cannot be read from the authority: {e}", file=sys.stderr, flush=True)
         return Decider(a.region, a.data / f"{a.region}.log", registry, json.loads(a.policy.read_text()), _exit,
-                       quorum=quorum, first=a.first_start, feed=feed)
+                       quorum=quorum, first=a.first_start, feed=feed, authority=signer)
 
     if quorum is None:
         decider = start()  # before the port is open: until then a gateway knows its call did not arrive
@@ -450,6 +457,7 @@ def main() -> None:
         print(f"in charge of {a.region}: term {quorum.term}, {decider.recovery.records} decisions"
               + (f"; this machine had others, now in {decider.recovery.behind}" if decider.recovery.behind else ""), file=sys.stderr, flush=True)
     server.decider = decider
+    from_env(a.region, decider.log.digests, decider.log.marks, decider.log.secured)
     threading.Thread(target=decider.follow, args=(a.authority.rstrip("/"),), daemon=True).start()
     decider.loop()  # returns only after _exit
 

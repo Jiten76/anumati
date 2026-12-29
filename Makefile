@@ -1,7 +1,7 @@
 # Anumati. Standard library plus pytest; no network needed.
 PY ?= python3
 
-.PHONY: misbehaving one-decider tricked-agent payment-life silent-limits region-limits review review-page custody cards crypto withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
+.PHONY: misbehaving one-decider tricked-agent payment-life dishonest-operator silent-limits region-limits review review-page custody cards crypto withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
 
 test:
 	@echo "== $@"
@@ -274,12 +274,19 @@ payment-life:
 	@PYTHONPATH=src:tests $(PY) tests/generated/payment_life.py --worlds 200 > build/payment-life/followed.json; s=$$?; cat build/payment-life/followed.json; exit $$s
 	@$(PY) tests/generated/remove_life.py > build/payment-life/remove.log; s=$$?; cat build/payment-life/remove.log; exit $$s
 
+# The person who runs Anumati edits its history (decision 0030): the audit as it was, with notaries outside, then without each part.
+dishonest-operator:
+	@mkdir -p build/dishonest-operator
+	@! PYTHONPATH=src:tests $(PY) tests/generated/dishonest_operator.py --audit today > build/dishonest-operator/before.json; s=$$?; cat build/dishonest-operator/before.json; exit $$s
+	@PYTHONPATH=src:tests $(PY) tests/generated/dishonest_operator.py --seeds 100 > build/dishonest-operator/outside.json; s=$$?; cat build/dishonest-operator/outside.json; exit $$s
+	@$(PY) tests/generated/remove_operator.py > build/dishonest-operator/remove.log; s=$$?; cat build/dishonest-operator/remove.log; exit $$s
+
 silent-limits:
 	@echo "== $@"
 	@mkdir -p build/silent-limits
 	@PYTHONPATH=src $(PY) -m anumati.silent_limits > build/silent-limits/run.log; s=$$?; cat build/silent-limits/run.log; exit $$s
 
-verify: freeze-check scenarios evidence tamper periods witness canaries attenuation region-limits silent-limits revocation crash contract legit kalshi alpaca x402 increase options withdraw crypto cards watch review misbehaving one-decider tricked-agent payment-life numbers test
+verify: freeze-check scenarios evidence tamper periods witness canaries attenuation region-limits silent-limits revocation crash contract legit kalshi alpaca x402 increase options withdraw crypto cards watch review misbehaving one-decider tricked-agent payment-life dishonest-operator numbers test
 
 # SPEC Part G, G12: lint and strict types (needs the dev extras: pip install -c constraints.txt -e '.[dev]').
 # CI runs this on every push; not part of verify, so a clean clone without the dev

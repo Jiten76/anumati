@@ -45,6 +45,22 @@ The rules and what stays open are in [decision 0029](decisions/0029-the-life-of-
 
 What this does not stop is in [decision 0028](decisions/0028-pay-only-what-is-owed.md).
 
+## Notaries, against whoever runs this
+
+Have at least three, each run by somebody else, each with `python -m anumati.keys FILE` and
+`python -m anumati.notary --name n1 --key FILE --data DIR`. Their `ANUMATI_HERALD_TOKENS` holds one
+token for each log: `r01=...,withdrawals=...`.
+
+- Give the decider and the revocation service `ANUMATI_NOTARIES` (the addresses) and their own
+  `ANUMATI_HERALD_TOKEN`. Only hashes are sent. Payments do not wait for it.
+- `SAW ANOTHER` on standard error means that this log is not the one a notary saw. Find out who changed it.
+- An auditor who is not the operator runs `python -m anumati.outside_audit` and `python -m
+  anumati.payment_audit`, with the person's keys and grants from the person.
+- Whoever withdraws a permission keeps the record in the answer and gives it to the auditor (`--held`).
+- Start the revocation service with `--key` on a new file, and the decider with its public half in `--authority-key`.
+
+What this cannot find is in [decision 0030](decisions/0030-a-dishonest-operator.md).
+
 ## More than one machine
 
 Run three keepers on three machines, and the decider on two, each decider with

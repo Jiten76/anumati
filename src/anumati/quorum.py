@@ -161,6 +161,10 @@ class Quorum:
             self.sending = len(self.records)
             self.change.notify_all()
 
+    def secured(self) -> int:
+        with self.change:
+            return secured(self.held, len(self.links))
+
     def wait(self) -> None:
         """Return once everything added so far is secured. Raises :class:`Replaced`."""
         n = len(self.records)

@@ -15,7 +15,9 @@ It also hands out grants signed by others (decision 0028): ``POST /v1/grants`` w
 (``ANUMATI_DESK_TOKENS``), ``GET /v1/grants?after=N``. It does not vouch for them. The decider
 checks each signature against the keys it was started with, and the whole chain at each payment.
 
-It signs with the synthetic harness key, which anyone can derive. Every heartbeat stays in the
+Without ``--key`` it signs with the lab key, which anyone can derive: anyone who can reach the
+network between could then hide a withdrawal. ``ANUMATI_NOTARIES`` shows every record to notaries
+outside (decision 0030). Every heartbeat stays in the
 file and nothing compacts it: about 170,000 records a day.
 """
 
@@ -23,10 +25,12 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import hashlib
 import hmac
 import json
 import os
 import re
+import sys
 import threading
 import time
 import urllib.parse
@@ -36,7 +40,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from anumati.decisionlog import flush_fd
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from anumati.decisionlog import flush_fd, mark_after
 from anumati.grants import Grant, refuse_unread
 from anumati.revocation import Issuer, record_ok
 
@@ -99,11 +105,13 @@ class Server(ThreadingHTTPServer):
 
 
 class Authority:
-    def __init__(self, path: Path, level: str = "full") -> None:
+    def __init__(self, path: Path, level: str = "full", key: Ed25519PrivateKey | None = None) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.level = level
         self.lock = threading.Lock()
-        self.issuer = Issuer()
+        self.issuer = Issuer(key)
+        self.digests: list[bytes] = []
+        self.marks: list[str] = []
         self.records: list[dict[str, Any]] = []
         self.revoked: dict[str, dict[str, Any]] = {}
         self.failed = False
@@ -115,7 +123,7 @@ class Authority:
             rec = json.loads(line)
             if not record_ok(rec, self.issuer.key.public_key()) or rec["body"]["seq"] != len(self.records) + 1:
                 raise SystemExit(f"{path}: record {len(self.records) + 1} is not one this authority issued")
-            self._keep(rec)
+            self._keep(rec, line)
         if good != len(data):  # cut off while being written, so never served
             os.ftruncate(self.fd, good)
             flush_fd(self.fd, level)
@@ -156,7 +164,9 @@ class Authority:
                 self.known.add(g.grant_hash)
         return g.grant_hash
 
-    def _keep(self, rec: dict[str, Any]) -> None:
+    def _keep(self, rec: dict[str, Any], line: bytes) -> None:
+        self.digests.append(hashlib.sha256(line).digest())
+        self.marks.append(mark_after(self.marks[-1] if self.marks else "", self.digests[-1]))
         body = rec["body"]
         self.records.append(rec)
         self.issuer.seq, self.issuer.last_us = body["seq"], body["issued_at_us"]
@@ -179,7 +189,7 @@ class Authority:
             except OSError:
                 self.failed = True
                 raise
-            self._keep(rec)
+            self._keep(rec, line[:-1])
             return rec, True
 
     def after(self, seq: int) -> list[dict[str, Any]]:
@@ -245,12 +255,18 @@ def serve(authority: Authority, operators: Mapping[str, str], host: str, port: i
 
 
 def main() -> None:
+    from anumati.herald import from_env
+    from anumati.keys import private
     ap = argparse.ArgumentParser(description="Anumati revocation authority")
     ap.add_argument("--file", type=Path, required=True)
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=8096)
+    ap.add_argument("--key", type=Path, help="this authority's own private key (python -m anumati.keys FILE)")
     a = ap.parse_args()
-    authority = Authority(a.file)
+    if not a.key:
+        print("signing with the lab key, which anyone can derive; use --key", file=sys.stderr, flush=True)
+    authority = Authority(a.file, key=private(a.key) if a.key else None)
+    from_env("withdrawals", authority.digests, authority.marks, lambda: len(authority.marks))
     server = serve(authority, tokens(os.environ.get("ANUMATI_OPERATOR_TOKENS", "")), a.host, a.port,
                    tokens(os.environ.get("ANUMATI_DESK_TOKENS", "")))
     threading.Thread(target=server.serve_forever, daemon=True).start()

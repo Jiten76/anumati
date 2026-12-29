@@ -111,10 +111,14 @@ def payload_of(seq: int, receipt: Mapping[str, Any]) -> bytes:
     return json.dumps({"schema": SCHEMA, "seq": seq, "receipt": receipt}, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
 
 
+def mark_after(before: str, digest: bytes) -> str:
+    return hashlib.sha256(b"anumati.mark/0\x00" + bytes.fromhex(before) + digest).hexdigest()
+
+
 def next_mark(before: str, text: bytes) -> str:
     """The name of a log up to and including this record. A gateway keeps the last one it was
     given, and a log that does not hold it is not the log that gateway was answered from."""
-    return hashlib.sha256(b"anumati.mark/0\x00" + bytes.fromhex(before) + hashlib.sha256(text).digest()).hexdigest()
+    return mark_after(before, hashlib.sha256(text).digest())
 
 
 def whole_frame_after(data: bytes, off: int) -> bool:
@@ -184,6 +188,7 @@ class Recovery:
     torn_file: str | None = None
     good_length: int = 0
     marks: list[str] = field(default_factory=list, repr=False)
+    digests: list[bytes] = field(default_factory=list, repr=False)  # the hash of each record, for the notaries
     where: dict[str, int] = field(default_factory=dict, repr=False)  # allowed action id -> its place in the file
     paid_by: dict[str, list[str]] = field(default_factory=dict, repr=False)  # the grant that paid -> its allowed action ids
     behind: str | None = None  # the file beside the log with records the keepers do not have
@@ -256,7 +261,8 @@ def recover(path: Path, state: RegionState, reg: Registry, level: str = "full", 
         if receipt["region"] != state.region:
             raise LogCorrupt(f"record {i} is from region {receipt['region']}, this log belongs to {state.region}")
         apply_receipt(receipt, state, reg)
-        rep.marks.append(next_mark(rep.marks[-1] if rep.marks else "", payload_of(i, receipt)))
+        rep.digests.append(hashlib.sha256(payload_of(i, receipt)).digest())
+        rep.marks.append(mark_after(rep.marks[-1] if rep.marks else "", rep.digests[-1]))
         rep.records += 1
         rep.allows += receipt["decision"] == "allow"
         _find(rep, receipt, at)
@@ -345,6 +351,8 @@ class DecisionLog:
     pending: int = 0
     flushes: int = 0
     marks: list[str] = field(default_factory=list, repr=False)
+    digests: list[bytes] = field(default_factory=list, repr=False)
+    flushed: int = 0  # records on this disk for certain
     quorum: Quorum | None = field(default=None, repr=False)
     where: dict[str, int] = field(default_factory=dict, repr=False)
     paid_by: dict[str, list[str]] = field(default_factory=dict, repr=False)
@@ -368,6 +376,8 @@ class DecisionLog:
             side = _match(fd, path, quorum.take_charge(), quorum, first, level) if quorum else None
             rep = recover(path, state, reg, level, repair_torn)
             rep.behind = side
+            if rep.records and not quorum:
+                flush_fd(fd, level)  # the last ones may have been written and not flushed before a crash
             if not existed:
                 flush_fd(fd, level)
                 _flush_dir(path, level)
@@ -376,7 +386,7 @@ class DecisionLog:
             raise
         if quorum:
             quorum.begin()
-        return cls(path=path, level=level, seq=rep.records, fd=fd, marks=rep.marks, quorum=quorum,
+        return cls(path=path, level=level, seq=rep.records, fd=fd, marks=rep.marks, digests=rep.digests, flushed=rep.records, quorum=quorum,
                    where=rep.where, paid_by=rep.paid_by, size=os.path.getsize(path)), rep
 
     def close(self) -> None:
@@ -405,11 +415,16 @@ class DecisionLog:
         self.pending += 1
         _find(self, receipt, self.size)
         self.size += len(data)
-        self.marks.append(next_mark(self.marks[-1] if self.marks else "", text))
+        self.digests.append(hashlib.sha256(text).digest())
+        self.marks.append(mark_after(self.marks[-1] if self.marks else "", self.digests[-1]))
         if self.quorum:
             self.quorum.add(text)
         if self.failpoint:
             self.failpoint("after_write", data)
+
+    def secured(self) -> int:
+        """How many records can no longer be lost: only those may be shown outside."""
+        return min(self.quorum.secured(), len(self.marks)) if self.quorum else self.flushed
 
     def allowed(self, action_id: str) -> dict[str, Any] | None:
         """The receipt of an earlier allow, read back from the file."""
@@ -443,7 +458,7 @@ class DecisionLog:
             except Exception as e:
                 self.failed = f"not secured: {e}"
                 raise
-        self.pending = 0
+        self.pending, self.flushed = 0, self.seq
         self.flushes += 1
         if self.failpoint:
             self.failpoint("after_commit", b"")
