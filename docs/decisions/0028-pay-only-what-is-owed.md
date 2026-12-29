@@ -40,3 +40,41 @@ grant: today it reads grants only when it starts.
 A generated agent that tries everything, with the grants as they are used today and then with
 the desk. The judge holds the true bills and looks only at the money. Then real processes, and
 each safeguard removed once.
+
+## What was built
+
+- `src/anumati/bills.py`: the desk. The books enter bills with a token the agent does not have.
+- The authority hands out grants signed by others, and a decider asks for one it does not know
+  before it judges the payment. It checks the signature itself.
+- A decider refuses an agent's grant for bank transfers or wallet payments that lets the agent
+  choose whom to pay, or pay more than once. `--allow-open-grants` turns that off. **This is the
+  one change for existing users.**
+
+## What it showed
+
+300 simulated companies, about 42,000 calls by an agent wholly in the attacker's hands
+(`make tricked-agent`):
+
+| The agent holds | Money allowed | Of it, not owed |
+|---|---|---|
+| one grant that names the suppliers, as today | $329,147 | $264,055 |
+| one grant without names | $353,827 | $318,701 |
+| one grant for each bill | $136,570 | $0 |
+
+The share lost depends on how the attack was written and says nothing about real attackers. That
+it is zero with the desk is the point, and every true bill could still be paid.
+
+Found on the way: the payment audit compared the amount of a venue's record with the receipt, but
+not who was paid. A bank that paid another account would have passed. It now compares both.
+
+## What stays open
+
+- **A false bill in the books.** The desk cannot tell whether a bill is true. If the books are
+  fooled, a payee the person named is paid for nothing. An account the person did not name is not.
+- **Paying too little.** A tricked agent can pay one cent of a bill. The bill then counts as paid,
+  and a person has to enter the rest as another bill.
+- **Not paying, or paying in a bad order.** Nothing here makes the agent pay.
+- **Orders and card purchases.** They have no bill. A tricked agent can still place a bad order in
+  a market it may trade, within its caps.
+- **The desk's key and the books' token.** Whoever holds either can create bills for the payees the
+  person named, up to the person's limit.

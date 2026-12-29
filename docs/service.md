@@ -1,11 +1,12 @@
 # Running Anumati as a service
 
-Two processes, three keepers if one machine is not enough, and one check afterwards. The reference-stack repository runs them behind its gateway.
+Two processes, a bills desk for bank and wallet payments, three keepers if one machine is not enough, and one check afterwards. The reference-stack repository runs them behind its gateway.
 
 | Command | What it does |
 |---|---|
 | `python -m anumati.authority` | issues signed revocations and a heartbeat every half second; an operator revokes with `POST /v1/revoke` |
 | `python -m anumati.decider` | decides one region's payments: `POST /v1/check` returns the receipt |
+| `python -m anumati.bills` | signs one grant for each bill, so an agent pays only what is owed |
 | `python -m anumati.keeper` | keeps a copy of a region's decision log, for one decider at a time |
 | `python -m anumati.payment_audit` | matches a venue's own list of orders to the proven receipts, the caps and the gateway's log |
 
@@ -15,6 +16,22 @@ The rules each one keeps are at the top of its source file. In short:
 - The receipt is on disk before the answer leaves. After a crash the decider recovers from its log.
 - Any answer other than a receipt means: block. The caller retries with the same action id.
 - The decider answers 503 until it has read every revocation. If the revocation service falls silent later, payments are denied after 2 seconds.
+
+## Bills
+
+The person signs a grant to the desk (`platform:payables`) that names every payee. It goes into
+the desk's `--root` file and into the deciders' grants. The desk's token is in
+`ANUMATI_DESK_TOKEN`, and the authority knows it from `ANUMATI_DESK_TOKENS`.
+
+- `POST /v1/bills` with `payee`, `number`, `amount_minor`, `currency`, `from_us` and `until_us`
+  returns the grant's hash. The caller needs a token from `ANUMATI_CLERK_TOKENS` or
+  `ANUMATI_PERSON_TOKENS`. No answer, or 503: send the same bill again.
+- 409 with `"a_person_can_allow_it": true` means that the bill looks like one that is already there.
+  A person sends it again with `"another": true`.
+- `POST /v1/withdraw` with `payee` and `number` revokes a bill. It works within 2 seconds.
+- Never give an agent one of these tokens. Give it the grant's hash.
+
+What this does not stop is in [decision 0028](decisions/0028-pay-only-what-is-owed.md).
 
 ## More than one machine
 
@@ -49,7 +66,7 @@ decider would then forget what was spent. A fresh region needs fresh gateway sta
 - Keepers trust a token, and what a decider with that token writes. A stolen token can stop a region or write false records.
 - The set of keepers is fixed. Replacing a lost one means starting an empty one at the same address.
 - If every gateway lost its state at the same time as the log was put back, nothing notices.
-- Grants are read at start. A new grant needs a restart.
+- Grants in files are read at start, and a new one needs a restart. Bills do not. The keys of those who sign are read at start only.
 - The keys are the synthetic harness keys: anyone can derive them. They show the mechanism and protect nothing.
 - Plain HTTP with a token per caller. It belongs on a private network.
 - The revocation file and the decision log only grow, and a restart reads all of both. The decider keeps the name of every decision in memory.

@@ -1,7 +1,7 @@
 # Anumati. Standard library plus pytest; no network needed.
 PY ?= python3
 
-.PHONY: misbehaving one-decider silent-limits region-limits review review-page custody cards crypto withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
+.PHONY: misbehaving one-decider tricked-agent silent-limits region-limits review review-page custody cards crypto withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
 
 test:
 	@echo "== $@"
@@ -258,12 +258,21 @@ one-decider:
 	@PYTHONPATH=src:tests $(PY) tests/generated/one_decider.py > build/one-decider/attack.json; s=$$?; cat build/one-decider/attack.json; exit $$s
 	@$(PY) tests/generated/remove_deciders.py > build/one-decider/remove.log; s=$$?; cat build/one-decider/remove.log; exit $$s
 
+# An agent wholly in an attacker's hands (decision 0028): it must get through with the grants of
+# before, and send nothing wrongly with one grant for each bill. Then each safeguard removed in turn.
+tricked-agent:
+	@echo "== $@"
+	@mkdir -p build/tricked-agent
+	@! PYTHONPATH=src:tests $(PY) tests/generated/tricked_agent.py --grants list > build/tricked-agent/before.json; s=$$?; cat build/tricked-agent/before.json; exit $$s
+	@PYTHONPATH=src:tests $(PY) tests/generated/tricked_agent.py --worlds 1000 > build/tricked-agent/desk.json; s=$$?; cat build/tricked-agent/desk.json; exit $$s
+	@$(PY) tests/generated/remove_bills.py > build/tricked-agent/remove.log; s=$$?; cat build/tricked-agent/remove.log; exit $$s
+
 silent-limits:
 	@echo "== $@"
 	@mkdir -p build/silent-limits
 	@PYTHONPATH=src $(PY) -m anumati.silent_limits > build/silent-limits/run.log; s=$$?; cat build/silent-limits/run.log; exit $$s
 
-verify: freeze-check scenarios evidence tamper periods witness canaries attenuation region-limits silent-limits revocation crash contract legit kalshi alpaca x402 increase options withdraw crypto cards watch review misbehaving one-decider numbers test
+verify: freeze-check scenarios evidence tamper periods witness canaries attenuation region-limits silent-limits revocation crash contract legit kalshi alpaca x402 increase options withdraw crypto cards watch review misbehaving one-decider tricked-agent numbers test
 
 # SPEC Part G, G12: lint and strict types (needs the dev extras: pip install -c constraints.txt -e '.[dev]').
 # CI runs this on every push; not part of verify, so a clean clone without the dev

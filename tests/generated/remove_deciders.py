@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -35,7 +36,7 @@ SAFEGUARDS = [
 ]
 
 
-def one(entry: tuple[str, str, str, str, str]) -> tuple[bool, str]:
+def one(entry: tuple[str, str, str, str, str], tests: str = TESTS) -> tuple[bool, str]:
     name, file, old, new, test = entry
     with tempfile.TemporaryDirectory(prefix="without-") as d:
         copy = Path(d) / "copy"
@@ -47,7 +48,7 @@ def one(entry: tuple[str, str, str, str, str]) -> tuple[bool, str]:
         path.write_text(text.replace(old, new) if old else text)
         env = {**os.environ, "PYTHONPATH": f"{copy / 'src'}:{copy / 'tests'}"}
         if test:
-            done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", TESTS, "-k", test], cwd=copy, env=env, capture_output=True, text=True)
+            done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", tests, "-k", test], cwd=copy, env=env, capture_output=True, text=True)
             return done.returncode == 1, f"{name}: {done.stdout.strip().splitlines()[-1]}"
         for seed in (1, 2, 3, 4):
             done = subprocess.run([sys.executable, "tests/generated/one_decider.py", "--seed", str(seed), "--seconds", "20"],
@@ -61,13 +62,17 @@ def one(entry: tuple[str, str, str, str, str]) -> tuple[bool, str]:
         return False, f"{name}: NOT NOTICED"
 
 
-if __name__ == "__main__":
+def main(safeguards: list[tuple[str, str, str, str, str]], tests: str) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="")
     a = ap.parse_args()
     ok = True
     with ThreadPoolExecutor(3) as pool:  # each runs six servers
-        for good, said in pool.map(one, [s for s in SAFEGUARDS if a.only in s[0]]):
+        for good, said in pool.map(partial(one, tests=tests), [s for s in safeguards if a.only in s[0]]):
             ok &= good
             print("ok  " if good else "FAIL", said, flush=True)
-    sys.exit(not ok)
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(SAFEGUARDS, TESTS))

@@ -11,5 +11,5 @@ COPY keys ./keys
 RUN pip install --no-cache-dir -c constraints.txt -e . \
  && useradd -r -u 10004 anumati && mkdir -p /data && chown anumati /data
 USER anumati
-EXPOSE 8095 8096 8097
+EXPOSE 8095 8096 8097 8098
 CMD ["python", "-m", "anumati.decider", "--help"]

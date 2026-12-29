@@ -23,6 +23,10 @@ it is based on. The gateway sends the last one back as ``"seen"``. If this log d
 decision, it was put back from an older copy: the decider writes that down beside the log, stops,
 and does not start again until the log holds it.
 
+**New grants.** Grants are read from files at start, and from the authority when a payment names
+one this decider does not hold (decision 0028). An agent's grant for bank transfers or wallet
+payments must be for one payment to one payee, else it is refused, unless ``--allow-open-grants``.
+
 **One thread decides.** Calls wait in a queue; the thread takes all that wait, decides them
 in order and flushes once. So two copies of one call cannot both be allowed, and two calls
 cannot both spend the last of a limit. The file lock of :mod:`anumati.decisionlog` keeps a
@@ -60,9 +64,10 @@ from typing import Any
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from anumati.authority import JsonHandler, Server, caller, now_us, tokens
+from anumati.bills import one_payment
 from anumati.check import CheckResult, Policy, RegionState, refuse_malformed
 from anumati.decisionlog import DecisionLog, LogCorrupt, Recovery
-from anumati.grants import Grant, Registry
+from anumati.grants import Grant, Registry, signature_ok
 from anumati.harness import _receipt_body
 from anumati.quorum import NoMajority, Quorum
 from anumati.quorum_rules import knows
@@ -74,7 +79,7 @@ ANSWER_S = 10.0
 POLL_S = 0.25
 
 
-def load_grants(directory: Path) -> Registry:
+def load_grants(directory: Path, open_grants: bool = True) -> Registry:
     """Every grant and public key in the directory. A grant that would not be enforced stops the start."""
     reg = Registry()
     for path in sorted(directory.glob("*.json")):
@@ -87,9 +92,52 @@ def load_grants(directory: Path) -> Registry:
                 raise SystemExit(f"{path}: a second key for {principal}")
             reg.add_key(principal, pub)
         for g in doc["grants"]:
+            why = None if open_grants else one_payment(g["body"])
+            if why:
+                raise SystemExit(f"{path}: a grant is refused because {why}. Sign it to a bills desk (docs/service.md), or start with --allow-open-grants")
             if reg.add(Grant(g["body"], bytes.fromhex(g["signature_hex"]))) != g["grant_hash"]:
                 raise SystemExit(f"{path}: a grant's hash is not the one the file names")
     return reg
+
+
+class GrantFeed:
+    """Grants handed out by the authority since the start."""
+
+    def __init__(self, url: str, registry: Registry, open_grants: bool) -> None:
+        self.url, self.registry, self.open_grants = url, registry, open_grants
+        self.lock = threading.Lock()
+        self.have = 0
+        self.began = -1.0
+
+    def read(self) -> None:
+        """All pages. What the authority says is not trusted: a grant whose signature fails is left out."""
+        self.began = time.monotonic()
+        while True:
+            with urllib.request.urlopen(f"{self.url}/v1/grants?after={self.have}", timeout=2) as r:
+                doc = json.load(r)
+            for rec in doc["grants"]:
+                self.have += 1
+                try:
+                    g = Grant(rec["body"], bytes.fromhex(rec["signature_hex"]))
+                    why = None if self.open_grants else one_payment(g.body)
+                    if why is None and not signature_ok(g, self.registry.keys.get(g.grantor)):
+                        why = "its signature does not verify"
+                    if why is None:
+                        self.registry.add(g)
+                except Exception as e:
+                    why = f"{type(e).__name__}: {e}"
+                if why:
+                    print(f"grant {str(rec.get('grant_hash'))[:16]} left out: {why}", file=sys.stderr, flush=True)
+            if not doc["grants"]:
+                return
+
+    def find(self, grant: Any) -> None:
+        """Before a payment under an unknown grant is judged: a deny would use up its id for good."""
+        asked = time.monotonic()
+        if isinstance(grant, str) and grant not in self.registry.grants:
+            with self.lock:
+                if self.began < asked and grant not in self.registry.grants:
+                    self.read()
 
 
 @dataclass
@@ -104,7 +152,8 @@ class Waiting:
 class Decider:
     def __init__(self, region: str, log_path: Path, registry: Registry, policy_doc: Mapping[str, Any],
                  stop: Callable[[str], None], level: str = "full", clock: Callable[[], int] = now_us,
-                 quorum: Quorum | None = None, first: bool = False) -> None:
+                 quorum: Quorum | None = None, first: bool = False, feed: GrantFeed | None = None) -> None:
+        self.feed = feed
         self.region, self.registry, self.stop, self.clock = region, registry, stop, clock
         self.policy_doc = {**policy_doc, "clock_source": "system-utc"}
         self.policy = Policy.from_frozen(policy_doc)
@@ -240,6 +289,11 @@ def serve(decider: Decider | None, gateways: Mapping[str, str], host: str, port:
                 return self.answer(503, {"error": "revocations are not current yet"})
             try:
                 refuse_malformed(doc["action"])
+                if decider.feed:
+                    try:
+                        decider.feed.find(doc["action"].get("grant"))
+                    except Exception as e:  # not known whether there is such a grant: nothing is decided
+                        return self.answer(503, {"error": f"grants cannot be read: {type(e).__name__}"})
                 done = decider.check(doc["action"], _seen(doc))
             except ValueError as e:
                 return self.answer(400, {"error": str(e)})
@@ -288,6 +342,7 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8095)
     ap.add_argument("--keepers", default="", help="three or more keeper URLs, comma separated")
     ap.add_argument("--first-start", action="store_true", help="the keepers are new and empty; give them this machine's log")
+    ap.add_argument("--allow-open-grants", action="store_true", help="let an agent hold a grant to pay several times or several payees")
     a = ap.parse_args()
     gateways = tokens(os.environ.get("ANUMATI_GATEWAY_TOKENS", ""))
     if not gateways:
@@ -299,9 +354,17 @@ def main() -> None:
             raise SystemExit("ANUMATI_KEEPER_TOKEN is needed with --keepers")
         quorum = Quorum(a.region, [u.strip().rstrip("/") for u in a.keepers.split(",")], token)
 
+    registry = load_grants(a.grants, a.allow_open_grants)
+    feed = GrantFeed(a.authority.rstrip("/"), registry, a.allow_open_grants)
+
     def start() -> Decider:
-        return Decider(a.region, a.data / f"{a.region}.log", load_grants(a.grants), json.loads(a.policy.read_text()), _exit,
-                       quorum=quorum, first=a.first_start)
+        try:
+            with feed.lock:
+                feed.read()
+        except OSError as e:  # if the log needs one of them, recovery stops and says so
+            print(f"grants cannot be read from the authority: {e}", file=sys.stderr, flush=True)
+        return Decider(a.region, a.data / f"{a.region}.log", registry, json.loads(a.policy.read_text()), _exit,
+                       quorum=quorum, first=a.first_start, feed=feed)
 
     if quorum is None:
         decider = start()  # before the port is open: until then a gateway knows its call did not arrive

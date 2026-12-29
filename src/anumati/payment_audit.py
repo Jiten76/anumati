@@ -1,7 +1,7 @@
 """Did the venue execute anything that was not allowed? Judged from three separate records.
 
 Run: PYTHONPATH=src python3 -m anumati.payment_audit --log r01.log --grants DIR
-         --orders venue-orders.json [--gateway gateway-lines.jsonl]
+         --orders venue-orders.json [--gateway gateway-lines.jsonl] [--handed-out revocations.jsonl.grants]
 
 * the region's decision log, with every receipt proven to its signed hour root by the
   standalone verifier;
@@ -13,6 +13,9 @@ differs from what was allowed, more spent than a grant's cap, and an order the g
 not log, logged under another receipt or sent more than once. A gateway killed between
 sending an order and writing its line leaves such a gap: the receipt still names the order. ``--explained-gaps N``
 accepts up to N of them, for a run that counted the calls the kill cut off.
+
+Grants for single bills are not in ``--grants``: they are in the authority's file, ``--handed-out``.
+One that is in neither, or whose signature fails, fails the audit.
 
 An allow with no order is listed, not failed: the call was lost after the decision, so the
 money did not move, but its part of the limit is used.
@@ -33,11 +36,12 @@ from anumati.canary import _verify_chunk
 from anumati.decider import load_grants
 from anumati.decisionlog import read_frames
 from anumati.evidence import build_evidence
-from anumati.grants import Registry
+from anumati.grants import Grant, Registry, signature_ok
 
 
 def _judge(order: Mapping[str, Any], action: Mapping[str, Any]) -> tuple[list[str], bool]:
-    want = {"market": action.get("market"), "side": action.get("side"), "qty": action.get("quantity")}
+    want = {"market": action.get("market"), "side": action.get("side"), "qty": action.get("quantity"),
+            **{k: action[k] for k in ("payee", "direction") if action.get(k) is not None}}
     problems = [f"{k} is {order.get(k)!r}, allowed {v!r}" for k, v in want.items() if order.get(k) != v]
     if not isinstance(order.get("cost_minor"), int) or order["cost_minor"] != action["amount_minor"]:
         problems.append(f"cost is {order.get('cost_minor')!r}, allowed {action['amount_minor']}")
@@ -79,6 +83,10 @@ def audit(log_bytes: bytes, reg: Registry, orders: list[dict[str, Any]], gateway
         for h in r["delegation_chain"] if r else ():
             # a cost that cannot be read is reported above
             spent[h] += cost if isinstance(cost, int) else 0
+    unknown = sorted(h for h in spent if h not in reg.grants)
+    if unknown:
+        failures.append(f"money was spent under {len(unknown)} grants that are not in the files given: {', '.join(unknown[:3])}")
+        spent = Counter({h: t for h, t in spent.items() if h in reg.grants})
     for h, total in spent.items():
         cap = reg.grants[h].body["limits"]["notional_cap_minor"]
         if total > cap:
@@ -112,16 +120,29 @@ def audit(log_bytes: bytes, reg: Registry, orders: list[dict[str, Any]], gateway
     return {**report, "failures": failures, "pass": not failures}
 
 
+def add_handed_out(reg: Registry, lines: Iterable[str]) -> None:
+    """The authority's own list. It vouches for nothing: a grant whose signature fails is left out."""
+    for line in lines:
+        doc = json.loads(line)
+        g = Grant(doc["body"], bytes.fromhex(doc["signature_hex"]))
+        if signature_ok(g, reg.keys.get(g.grantor)):
+            reg.add(g)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Reconcile a venue's orders with the decision log and the gateway log")
     ap.add_argument("--log", type=Path, required=True)
     ap.add_argument("--grants", type=Path, required=True)
+    ap.add_argument("--handed-out", type=Path)
     ap.add_argument("--orders", type=Path, required=True)
     ap.add_argument("--gateway", type=Path)
     ap.add_argument("--explained-gaps", type=int, default=0)
     a = ap.parse_args()
     lines = [json.loads(x) for x in a.gateway.read_text().splitlines() if x.strip()] if a.gateway else None
-    report = audit(a.log.read_bytes(), load_grants(a.grants), json.loads(a.orders.read_text()), lines, a.explained_gaps)
+    reg = load_grants(a.grants)
+    if a.handed_out:
+        add_handed_out(reg, a.handed_out.read_text().splitlines())
+    report = audit(a.log.read_bytes(), reg, json.loads(a.orders.read_text()), lines, a.explained_gaps)
     print(json.dumps(report, indent=2))
     return 0 if report["pass"] else 1
 

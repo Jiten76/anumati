@@ -11,6 +11,10 @@ A record is flushed before it is served. Were one served and then lost, the next
 give its sequence number to another record, and a region that holds the first would ignore the
 second, which could be a revocation.
 
+It also hands out grants signed by others (decision 0028): ``POST /v1/grants`` with a desk's token
+(``ANUMATI_DESK_TOKENS``), ``GET /v1/grants?after=N``. It does not vouch for them. The decider
+checks each signature against the keys it was started with, and the whole chain at each payment.
+
 It signs with the synthetic harness key, which anyone can derive. Every heartbeat stays in the
 file and nothing compacts it: about 170,000 records a day.
 """
@@ -33,6 +37,7 @@ from pathlib import Path
 from typing import Any
 
 from anumati.decisionlog import flush_fd
+from anumati.grants import Grant, refuse_unread
 from anumati.revocation import Issuer, record_ok
 
 HEARTBEAT_S = 0.5
@@ -114,6 +119,42 @@ class Authority:
         if good != len(data):  # cut off while being written, so never served
             os.ftruncate(self.fd, good)
             flush_fd(self.fd, level)
+        self.grants: list[dict[str, Any]] = []
+        self.known: set[str] = set()
+        grants = path.with_name(path.name + ".grants")
+        self.grants_fd = os.open(grants, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o644)
+        data = grants.read_bytes()
+        good = data.rfind(b"\n") + 1
+        for line in data[:good].splitlines():
+            self.grants.append(json.loads(line))
+            self.known.add(self.grants[-1]["grant_hash"])
+        if good != len(data):
+            os.ftruncate(self.grants_fd, good)
+            flush_fd(self.grants_fd, level)
+
+    def hand_out(self, doc: Any) -> str:
+        """Keep a grant for the deciders. ``ValueError`` if it is not one."""
+        try:
+            g = Grant(doc["body"], bytes.fromhex(doc["signature_hex"]))
+        except (KeyError, TypeError, AttributeError) as e:
+            raise ValueError(f"not a grant: {type(e).__name__}") from e
+        refuse_unread(g.problems)
+        with self.lock:
+            if self.failed:
+                raise OSError("the record file failed; restart the authority")
+            if g.grant_hash not in self.known:
+                rec = {"grant_hash": g.grant_hash, "body": dict(g.body), "signature_hex": g.signature.hex()}
+                line = json.dumps(rec, sort_keys=True, separators=(",", ":")).encode() + b"\n"
+                try:
+                    if os.write(self.grants_fd, line) != len(line):
+                        raise OSError("short write")
+                    flush_fd(self.grants_fd, self.level)
+                except OSError:
+                    self.failed = True
+                    raise
+                self.grants.append(rec)
+                self.known.add(g.grant_hash)
+        return g.grant_hash
 
     def _keep(self, rec: dict[str, Any]) -> None:
         body = rec["body"]
@@ -145,25 +186,29 @@ class Authority:
         with self.lock:
             return self.records[max(seq, 0):max(seq, 0) + PAGE]
 
+    def grants_after(self, n: int) -> dict[str, Any]:
+        with self.lock:
+            return {"grants": self.grants[max(n, 0):max(n, 0) + PAGE], "total": len(self.grants)}
+
     def beat(self) -> None:
         while True:
             self.issue("heartbeat")
             time.sleep(HEARTBEAT_S)
 
 
-def serve(authority: Authority, operators: Mapping[str, str], host: str, port: int) -> Server:
+def serve(authority: Authority, operators: Mapping[str, str], host: str, port: int, desks: Mapping[str, str] | None = None) -> Server:
     class Handler(JsonHandler):
         def do_GET(self) -> None:
             url = urllib.parse.urlsplit(self.path)
             if url.path == "/healthz":
                 return self.answer(503 if authority.failed else 200, {"ok": not authority.failed, "seq": authority.issuer.seq})
-            if url.path != "/v1/records":
+            if url.path not in ("/v1/records", "/v1/grants"):
                 return self.answer(404, {"error": "not found"})
             try:
                 after = int(urllib.parse.parse_qs(url.query).get("after", ["0"])[0])
             except ValueError:
                 return self.answer(400, {"error": "after must be a sequence number"})
-            self.answer(200, {"records": authority.after(after)})
+            self.answer(200, authority.grants_after(after) if url.path == "/v1/grants" else {"records": authority.after(after)})
 
         def do_POST(self) -> None:
             try:
@@ -171,13 +216,25 @@ def serve(authority: Authority, operators: Mapping[str, str], host: str, port: i
             except ValueError:
                 self.close_connection = True
                 return self.answer(400, {"error": "invalid JSON body"})
+            desk = caller(self.headers, desks or {})
+            if self.path == "/v1/grants":
+                if desk is None:
+                    return self.answer(401, {"error": "a desk's credential is needed"})
+                try:
+                    return self.answer(201, {"grant": authority.hand_out(doc)})
+                except ValueError as e:
+                    return self.answer(400, {"error": str(e)})
+                except OSError as e:
+                    return self.answer(503, {"error": str(e)})
             if self.path != "/v1/revoke":
                 return self.answer(404, {"error": "not found"})
-            if caller(self.headers, operators) is None:
+            if desk is None and caller(self.headers, operators) is None:
                 return self.answer(401, {"error": "an operator credential is needed"})
             grant = doc.get("grant") if isinstance(doc, dict) else None
             if not isinstance(grant, str) or not _GRANT.match(grant):
                 return self.answer(400, {"error": "grant must be 64 lowercase hex"})
+            if desk is not None and grant not in authority.known:
+                return self.answer(403, {"error": "a desk withdraws only grants that a desk handed out"})
             try:
                 rec, new = authority.issue("revoke", grant)
             except OSError as e:
@@ -194,7 +251,8 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8096)
     a = ap.parse_args()
     authority = Authority(a.file)
-    server = serve(authority, tokens(os.environ.get("ANUMATI_OPERATOR_TOKENS", "")), a.host, a.port)
+    server = serve(authority, tokens(os.environ.get("ANUMATI_OPERATOR_TOKENS", "")), a.host, a.port,
+                   tokens(os.environ.get("ANUMATI_DESK_TOKENS", "")))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     authority.beat()  # raises if the file fails: the process ends and must be restarted
 
