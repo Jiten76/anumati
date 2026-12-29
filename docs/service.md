@@ -58,6 +58,7 @@ token for each log: `r01=...,withdrawals=...`.
   anumati.payment_audit`, with the person's keys and grants from the person. It can run while payments
   go on. If the files come from another machine, run it with `--ask-first FILE`, have the files copied
   only then, and give it `--answers FILE`.
+  `not_seen_yet` counts records too young to judge. If it is more than a few, run it again in five minutes.
 - Whoever withdraws a permission keeps the record in the answer and gives it to the auditor (`--held`).
 - Start the revocation service with `--key` on a new file, and the decider with its public half in `--authority-key`.
 

@@ -74,6 +74,11 @@ records by then, and the audit accused an honest operator. The tests had not sho
 logs were short. It now asks first. When the files are copied from another machine the auditor keeps
 that order with `--ask-first` and `--answers`.
 
+Records younger than five minutes may still be on their way to the notaries, so the audit excuses
+them. It did not say so: when an operator told the notaries nothing, an audit in the first five
+minutes passed without a word, and only a later one failed. `not_seen_yet` in the report now gives
+the number of excused records. An auditor who sees more than a few runs it again five minutes later.
+
 ## What stays open
 
 - **Independence.** All three notaries ran on one Mac. They prove something about an operator only

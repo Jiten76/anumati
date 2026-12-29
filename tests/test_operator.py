@@ -191,6 +191,29 @@ def test_it_can_run_while_records_are_written(tmp_path, monkeypatch, capsys):
     assert "were handed over" in capsys.readouterr().out
 
 
+def test_records_that_no_notary_has_seen_are_counted_and_then_named(tmp_path):
+    """An operator who tells the notaries nothing. At first the records may be on their way: the report says how many."""
+    h = History(3, tmp_path, lambda log, texts, now: None)
+    h.live(2)
+    h.withdraw()
+    h.live(2)
+    h.decider.log.close()
+    silent = [Notary(f"n{i}", harness_private_key(f"notary-{i}"), tmp_path / f"silent{i}", level="none", clock=lambda: 5) for i in range(3)]
+    known = [Known(n.name, n.key.public_key(), lambda log, after, nonce, n=n: {"statements": [], "now": n.fresh(log, nonce)}) for n in silent]
+    rs, lines = h.receipts(), [json.dumps(r, sort_keys=True, separators=(",", ":")).encode() for r in h.withdrawals]
+    dates = [*(r["decided_at"]["t_us"] for r in rs), *(r["body"]["issued_at_us"] for r in h.withdrawals)]
+
+    def report(now_us):
+        return outside_audit(REGIONS[0], h.path.read_bytes(), lines, h.reg, POLICY, authority_key().public_key(), known, lab=True, now_us=now_us)
+
+    young = report(min(dates) + 299_000_000)
+    assert max(dates) < min(dates) + 299_000_000 and young["pass"], young
+    assert young["not_seen_yet"] == {REGIONS[0]: len(rs), "withdrawals": len(lines)}
+    old = report(max(dates) + 301_000_000)
+    assert old["not_seen_yet"] == {REGIONS[0]: 0, "withdrawals": 0}
+    assert [f.split(" were not seen")[0] for f in old["failures"]] == [f"{REGIONS[0]}: {len(rs)} records", f"withdrawals: {len(lines)} records"]
+
+
 def test_a_record_that_is_still_being_written_is_waited_for(lived, tmp_path):
     h, _ = lived
     whole, path = h.path.read_bytes(), tmp_path / "half"

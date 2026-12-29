@@ -15,7 +15,8 @@ The log and the withdrawals come from the operator and are not believed:
 
 * **The notaries.** Asked directly, never through the operator. The marks of the files must be the
   ones they saw, no record may be missing, and at least ``--need`` of them must have seen each record
-  within ``--late-s`` of its own date.
+  within ``--late-s`` of its own date. Younger records may still be on their way: they are no
+  failure, and ``not_seen_yet`` says how many there are. Run it again later to have them judged.
 * **The rules.** Every yes is judged again, in order, with the grants, the withdrawals and what had
   been spent. The receipt must be the one that comes out.
 * **Withdrawals.** Each is signed and numbered. ``--held`` are the records the person was handed when
@@ -104,8 +105,9 @@ def statements(n: Outside, log: str) -> Said:
 
 
 def seen_outside(log: str, digests: list[bytes], dates_us: list[int], notaries: list[Outside], need: int, late_s: int, now_us: int | None = None,
-                 asked: Callable[[Outside, str], Said] = statements) -> list[str]:
-    """Compare a file with what the notaries saw. ``dates_us`` is each record's own date."""
+                 asked: Callable[[Outside, str], Said] = statements, not_yet: dict[str, int] | None = None) -> list[str]:
+    """Compare a file with what the notaries saw. ``dates_us`` is each record's own date.
+    ``not_yet`` takes the number of records that are only excused because they are young."""
     out: list[str] = []
     marks = [""]
     for d in digests:
@@ -129,7 +131,10 @@ def seen_outside(log: str, digests: list[bytes], dates_us: list[int], notaries: 
             at = s["length"]
     short = [i for i, k in enumerate(times) if k < need]
     if now_us is not None:  # a record of the last moments may still be on its way
-        short = [i for i in short if dates_us[i] < now_us - late_s * S]
+        late = [i for i in short if dates_us[i] < now_us - late_s * S]
+        if not_yet is not None:
+            not_yet[log] = len(short) - len(late)
+        short = late
     if short:
         out.append(f"{log}: {len(short)} records were not seen by {need} notaries within {late_s} s of their own date, the first is record {short[0] + 1}")
     return out
@@ -208,18 +213,19 @@ def outside_audit(region: str, log: bytes, withdrawal_lines: list[bytes], reg: R
         docs, good, torn = read_frames(log)
     except LogCorrupt as e:
         return {"failures": [*out, f"{region}: {e}"], "pass": False}
+    not_yet = {region: 0, "withdrawals": 0}
     receipts = [d["receipt"] for d in docs]
     if [d["seq"] for d in docs] != list(range(1, len(docs) + 1)):
         out.append(f"{region}: the records are not numbered in order")
     if torn:
         out.append(f"{region}: {len(log) - good} bytes at the end are no whole record")
     out += seen_outside(region, [hashlib.sha256(payload_of(d["seq"], d["receipt"])).digest() for d in docs], [r["decided_at"]["t_us"] for r in receipts],
-                        notaries, need, late_s, now_us, asked)
+                        notaries, need, late_s, now_us, asked, not_yet)
     records, wrong = withdrawals(withdrawal_lines, authority_key, held)
     out += wrong
-    out += seen_outside("withdrawals", [hashlib.sha256(x).digest() for x in withdrawal_lines[:len(records)]], [r["issued_at_us"] for r in records], notaries, need, late_s, now_us, asked)
+    out += seen_outside("withdrawals", [hashlib.sha256(x).digest() for x in withdrawal_lines[:len(records)]], [r["issued_at_us"] for r in records], notaries, need, late_s, now_us, asked, not_yet)
     out += judged_again(receipts, region, reg, records, policy_doc)
-    return {"decisions": len(receipts), "allowed": sum(r["decision"] == "allow" for r in receipts), "withdrawal_records": len(records),
+    return {"decisions": len(receipts), "allowed": sum(r["decision"] == "allow" for r in receipts), "withdrawal_records": len(records), "not_seen_yet": not_yet,
             "notaries": [n.name for n in notaries], "failures": out, "pass": not out}
 
 

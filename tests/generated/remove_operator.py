@@ -16,6 +16,7 @@ SAFEGUARDS = [
     ("missing records are named", A, 'if s["length"] > len(digests):', 'if s["length"] > len(digests) and at < 0:', "operator_can_do"),
     ("a record's date against the notary's clock", A, 'times[i] += dates_us[i] - AHEAD_US <= s["seen_at_us"] <= dates_us[i] + late_s * S', "times[i] += 1", "operator_can_do"),
     ("silence is named", A, "    if short:\n", "    if False:\n", "operator_can_do"),
+    ("records excused for being young are counted", A, "            not_yet[log] = len(short) - len(late)", "            pass", "counted_and_then_named"),
     ("every yes is judged again", A, '        if r["decision"] == "allow":', "        if False:", "operator_can_do"),
     ("the receipt is the one that comes out", A, "if differ or set(r) - set(want) - set(DERIVED):", "if False:", "something_else"),
     ("what a yes had heard", A, "            if mark not in issued:", "            if False:", "something_else"),
