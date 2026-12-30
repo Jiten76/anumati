@@ -32,7 +32,7 @@ class Outside:
 
     def known(self) -> list[Known]:
         def asks(n: Notary) -> Any:
-            return lambda log, after, nonce: {"statements": n.said.get(log, [])[after:][:1000], "now": n.fresh(log, nonce)}
+            return n.answer
         return [Known(n.name, n.key.public_key(), asks(n)) for n in self.notaries]
 
     def audit(self, h: History, **more: Any) -> list[str]:

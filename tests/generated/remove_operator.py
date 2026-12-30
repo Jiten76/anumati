@@ -32,6 +32,10 @@ SAFEGUARDS = [
     ("a notary continues only what it saw", N, "            if after != length:", "            if False:", "signs_only"),
     ("a notary compares the mark", N, "            if mark != now:", "            if False:", "signs_only"),
     ("a notary checks its own file", N, "if not genuine(doc, self.key.public_key()) or", "if", "remembers"),
+    ("a notary's list and its latest are of one moment", N, """        with self.lock:
+            return {"statements": self.said.get(log, [])[after:after + PAGE], "now": self._fresh(log, nonce)}""",
+     """        page = self.said.get(log, [])[after:after + PAGE]
+        return {"statements": page, "now": self.fresh(log, nonce)}""", "while_records_come_in"),
     ("a notary asks for the log's token", N, "if caller(self.headers, {log: heralds[log]} if log in heralds else {}) is None:", "if False:", "real_servers"),
     ("a server says that a notary saw another log", "herald.py", "if at and self.marks[at - 1] != mark:", "if False:", "real_servers"),
     ("a key file is private", "keys.py", "    if path.stat().st_mode & 0o077:", "    if False:", "key_file"),

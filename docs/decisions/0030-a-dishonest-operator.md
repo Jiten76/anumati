@@ -64,7 +64,7 @@ Where a payment was removed, the bank's list handed over does not hold it either
 paid from another account. With it in the list, the payment audit alone finds an order without a yes.
 
 Real servers with a killed notary, a killed decider, a change of decider and a restarted revocation
-service pass. A log with one payment taken out is named by all three notaries. Twenty parts of this
+service pass. A log with one payment taken out is named by all three notaries. Twenty-four parts of this
 were removed one at a time, and each was noticed.
 
 ## Corrected on 29 December 2026
@@ -73,6 +73,12 @@ The audit read the files first and asked the notaries after. On a running region
 records by then, and the audit accused an honest operator. The tests had not shown it, because their
 logs were short. It now asks first. When the files are copied from another machine the auditor keeps
 that order with `--ask-first` and `--answers`.
+
+A notary also made itself look dishonest. It read its list of statements and then, separately, signed
+which one was the latest. When a record came in between, the audit said that the notary had left
+statements out. A fresh copy of the reference stack showed it on 29 December 2026. Asked 464 times
+while records came in without a pause, an honest notary was accused 305 times. Both answers are now of
+one moment.
 
 Records younger than five minutes may still be on their way to the notaries, so the audit excuses
 them. It did not say so: when an operator told the notaries nothing, an audit in the first five

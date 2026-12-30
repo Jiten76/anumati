@@ -125,10 +125,19 @@ class Notary:
             self.said[log].append(doc)
             return doc
 
+    def _fresh(self, log: str, nonce: str) -> dict[str, Any]:
+        length, mark = self.last(log)
+        return signed({"schema": FRESH, "notary": self.name, "log": log, "length": length, "mark": mark, "nonce": nonce, "at_us": self.clock()}, self.key)
+
     def fresh(self, log: str, nonce: str) -> dict[str, Any]:
         with self.lock:
-            length, mark = self.last(log)
-            return signed({"schema": FRESH, "notary": self.name, "log": log, "length": length, "mark": mark, "nonce": nonce, "at_us": self.clock()}, self.key)
+            return self._fresh(log, nonce)
+
+    def answer(self, log: str, after: int, nonce: str) -> dict[str, Any]:
+        """A page of statements and the fresh answer, of one moment. Until 2026-12-29 the page was
+        taken first: a record that came in between made an honest notary look as if it left it out."""
+        with self.lock:
+            return {"statements": self.said.get(log, [])[after:after + PAGE], "now": self._fresh(log, nonce)}
 
 
 def serve(notary: Notary, heralds: Mapping[str, str], host: str, port: int) -> Server:
@@ -146,8 +155,7 @@ def serve(notary: Notary, heralds: Mapping[str, str], host: str, port: int) -> S
                 return self.answer(200, {"length": length, "mark": mark})
             if url.path != "/v1/statements" or not 0 < len(q.get("nonce", "")) <= 64:
                 return self.answer(404, {"error": "GET /v1/statements?log=&after=&nonce="})
-            page = notary.said.get(log, [])[int(q.get("after", "0")):][:PAGE]
-            self.answer(200, {"statements": page, "now": notary.fresh(log, q["nonce"])})
+            self.answer(200, notary.answer(log, int(q.get("after", "0")), q["nonce"]))
 
         def do_POST(self) -> None:
             try:

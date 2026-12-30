@@ -23,10 +23,10 @@ from anumati import keys
 from anumati.adapters.runner import grants_doc
 from anumati.decisionlog import frame, payload_of, read_frames
 from anumati.grants import harness_private_key
-from anumati.notary import Notary, Refused, genuine
+from anumati.notary import Notary, Refused, genuine, serve
 from anumati.outside_audit import Outside as Known
 from anumati.outside_audit import main as audit_main
-from anumati.outside_audit import outside_audit, settled, withdrawals
+from anumati.outside_audit import outside_audit, over_http, settled, statements, withdrawals
 from anumati.receipt import seal
 from anumati.revocation import Issuer, authority_key
 
@@ -128,6 +128,35 @@ def test_an_old_answer_of_a_notary_is_not_taken_for_a_new_one(lived):
                 lambda log, after, nonce: known[0].ask("withdrawals" if log == REGIONS[0] else REGIONS[0], after, nonce)):
         found = out.audit(h, known=[Known("n0", known[0].key, lie), *known[1:]])
         assert found and all("n0 cannot be used" in f for f in found)
+
+
+def test_a_notary_that_is_asked_while_records_come_in_is_believed(tmp_path):
+    n = notary(tmp_path)
+    for _ in range(995):  # so that the list grows past its first page during the questions
+        n.seen("r01", *n.last("r01"), H[:1])
+    server = serve(n, {}, "127.0.0.1", 0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    done = threading.Event()
+
+    def records() -> None:
+        while not done.is_set():
+            n.seen("r01", *n.last("r01"), H[:1])
+            time.sleep(0.002)
+
+    writer = threading.Thread(target=records)
+    writer.start()
+    try:
+        known = Known("n", n.key.public_key(), over_http(f"http://127.0.0.1:{server.server_address[1]}"))
+        said, end = [], time.time() + 3
+        while time.time() < end:
+            said.append(statements(known, "r01"))
+    finally:
+        done.set()
+        writer.join()
+        server.shutdown()
+        server.server_close()
+    assert len(said) > 5 and n.last("r01")[0] > 1010 and len(said[-1][0]) > 1000
+    assert {why for _, why in said} == {None}
 
 
 def test_it_can_run_while_records_are_written(tmp_path, monkeypatch, capsys):
