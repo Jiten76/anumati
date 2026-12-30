@@ -178,7 +178,7 @@ def steps(a: argparse.Namespace, named: dict[str, str], tag: str, rates: tuple[i
                 a.name = f"{tag}-{rate}-{n}{again}"
                 run = once(a, named)
                 print(json.dumps(run), flush=True)
-                if run["passed"] is not None:
+                if run["passed"] is not None or a.once:
                     break
             runs.append(run)
         if not all(r["passed"] for r in runs):
@@ -316,6 +316,7 @@ def main() -> int:
         p.add_argument("--processes", type=int, default=4 if name == "here" else 8)
         p.add_argument("--threads", type=int, default=16 if name == "here" else 32)
         p.add_argument("--patience", type=float, default=10.0)
+        p.add_argument("--once", action="store_true", help="never repeat a run: for the one in which a decider is killed")
         if name == "load":
             p.add_argument("--url", help="the deciders, comma separated; without it, the load machine's own limit")
             p.add_argument("--names", type=Path, required=True, help="names.txt from 'grants'")
