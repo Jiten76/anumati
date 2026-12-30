@@ -34,7 +34,8 @@ A rate counts only if all three runs meet all of this:
 
 - every call is allowed,
 - 99 of 100 are answered within 100 ms, 999 of 1,000 within 500 ms,
-- the load machine started 99 of 100 calls no more than 20 ms late. If not, it is no measurement at all.
+- the load machine started 99 of 100 calls no more than 20 ms late. If not, it is no measurement at all: it is
+  published as such and repeated, at most twice, however fast or slow the answers were.
 
 These limits are ours and new: no frozen target covers a whole answer (decision 0006). The result is the highest
 rate that counts, whatever it is. Run 4 passes if the other decider takes over and every call gets its yes;

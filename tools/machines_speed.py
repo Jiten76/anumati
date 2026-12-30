@@ -174,9 +174,13 @@ def steps(a: argparse.Namespace, named: dict[str, str], tag: str, rates: tuple[i
     for rate in rates:
         a.rate, runs = rate, []
         for n in range(a.times):
-            a.name = f"{tag}-{rate}-{n}"
-            runs.append(once(a, named))
-            print(json.dumps(runs[-1]), flush=True)
+            for again in ("", "-again", "-again-2"):  # only when the load machine itself was late: that measured nothing
+                a.name = f"{tag}-{rate}-{n}{again}"
+                run = once(a, named)
+                print(json.dumps(run), flush=True)
+                if run["passed"] is not None:
+                    break
+            runs.append(run)
         if not all(r["passed"] for r in runs):
             break
         best = rate
