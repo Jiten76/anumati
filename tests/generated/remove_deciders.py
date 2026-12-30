@@ -22,7 +22,7 @@ TESTS = "tests/test_one_decider.py"
 # name, file, what is there, what replaces it, and for those a failure at random seldom shows, the test that must fail
 SAFEGUARDS = [
     ("nothing removed", "quorum_rules.py", "", "", ""),
-    ("a keeper refuses a decider that was replaced", "quorum_rules.py", "if term < promised:", "if False:", ""),
+    ("a keeper refuses a decider that was replaced", "quorum_rules.py", "if term < promised:", "if False:", "keeps_its_word"),
     ("a keeper gives a term away once", "quorum_rules.py", "return term > promised", "return True", "keeps_its_word"),
     ("a majority, not one", "quorum_rules.py", "return keepers // 2 + 1", "return 1", "network_splits"),
     ("an answer waits until it is secured", "decisionlog.py", "                self.quorum.wait()", "                pass", "network_splits"),
