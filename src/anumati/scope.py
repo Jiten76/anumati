@@ -19,6 +19,7 @@ Field rules:
 * ``currencies`` (orders and ACH): US dollars when it is missing, so a child of a
   euro grant that leaves it out has widened.
 * Money limits (notional cap, per-action cap): at or below the parent's.
+* ``per_action_floor_minor`` (decision 0031), optional: a child may add or raise it, not lower or drop it.
 * Velocity: ``max_actions`` at or below, ``per_seconds`` at or above (the same
   count over a longer window is stricter).
 * Region shares: each region's share at or below the parent's (missing = 0).
@@ -30,7 +31,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from anumati.limits import DOLLARS_UNLESS_SAID, KNOWN, OPTIONAL, currencies, readable
+from anumati.limits import DOLLARS_UNLESS_SAID, FLOOR, KNOWN, OPTIONAL, currencies, readable
 
 CAP_FIELDS = ("market_caps_minor",)
 
@@ -73,6 +74,8 @@ def widenings(child: Mapping[str, Any], parent: Mapping[str, Any]) -> list[str]:
     for key in ("notional_cap_minor", "per_action_cap_minor"):
         if cl[key] > pl[key]:
             out.append(f"limits.{key}")
+    if FLOOR in pl and cl.get(FLOOR, 0) < pl[FLOOR]:
+        out.append(f"limits.{FLOOR}")
     if cl["velocity"]["max_actions"] > pl["velocity"]["max_actions"]:
         out.append("limits.velocity.max_actions")
     if cl["velocity"]["per_seconds"] < pl["velocity"]["per_seconds"]:

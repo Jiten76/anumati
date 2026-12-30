@@ -180,10 +180,11 @@ def really(body: dict[str, Any], amount: int, wait_s: int = 0, **more: Any) -> t
     reg.add(g)
     moved = count = 0
     for r in REGIONS:
-        state, now = RegionState(r, {doc["policy_version"]}, NOW + 10**15), NOW
+        state, now = RegionState(r, {doc["policy_version"]}, NOW), NOW
         while True:
             now += wait_s * 1_000_000
             a = {**X.action(g.grant_hash, amount=amount), "client_ts_us": now, **more}
+            state.revocation_watermark_us = now
             res = check(a, now, state, reg, policy)
             record(res, a, now, state)
             if not res.allowed:

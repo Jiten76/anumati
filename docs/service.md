@@ -91,6 +91,20 @@ last one back as `"seen"`. A decider whose log does not hold that decision write
 machine too. Find the newer log; do not delete the `.behind` file to get going, because the
 decider would then forget what was spent. A fresh region needs fresh gateway state as well.
 
+## Clocks
+
+Keep every machine's clock set. If one goes wrong (decision 0031):
+
+- A decider goes by the later of its own clock and the authority's. One that is behind brings nothing back.
+- The authority says on standard error when its clock jumps, and does not believe it for 30 seconds. After a
+  laptop wakes up, payments are refused for that long.
+- If the authority did believe a clock that ran ahead, payments are refused with `clock_skew` until the real time
+  gets there. To go on sooner, start it on a new file with a new `--key`, give that key to the deciders, and
+  withdraw again whatever was withdrawn.
+
+**Changing to this version.** Change the deciders and the authority first, then the desk: its bills now carry
+`per_action_floor_minor`, which older ones refuse. Bills signed before have no least amount.
+
 ## What it does not do
 
 - Without keepers there is no fail-over: while the decider is down, its region pays for nothing.

@@ -11,6 +11,8 @@ enforces the rest: the chain starts with the person and only narrows.
 * **Paid once.** The grant's nonce comes from the payee and the bill's number, so two grants for
   one bill, whatever happened between them, can lead to one payment. Every bill belongs to one
   region, because regions do not share what they have seen.
+* **Exactly the bill.** The grant's least amount is also its most. An agent that could pay one cent, or
+  nothing, would use the bill up (decision 0031).
 * **The number is read loosely.** ``INV-0017``, ``inv 17`` and ``INV/17`` are one bill.
 * **A bill that looks like another** is refused until a person says that it is another one: the
   same payee, amount and currency within 20 days, or the same number and amount for another payee,
@@ -54,7 +56,7 @@ from anumati.decisionlog import flush_fd
 from anumati.grants import Grant, harness_private_key, sign_grant
 from anumati.keys import private
 from anumati.life import FINAL, NOT_THERE, life_of
-from anumati.limits import whole
+from anumati.limits import FLOOR, whole
 from anumati.scope import widenings
 
 S = 1_000_000
@@ -158,12 +160,18 @@ class Desk:
                 if all(old[f] == bill[f] for f in FIELDS if f != "number"):
                     return self.grant_of(old)
                 raise BillRefused(f"bill {old['number']} of this payee is already entered, and differs. Withdraw it first")
+            first = "bill-" + leaf_hash({"payee": payee, "number": loose})
+            if any(e["grant"]["nonce"] != first for e in self._entries(bill)):
+                raise BillRefused(f"bill {number} of this payee was entered before, and part of it was paid. A person has to have the rest paid (again), or enter another number")
             # a withdrawn one counts too: it may have been paid first
             alike = next((e for (p, n), e in self.bills.items() if e["amount_minor"] == amount_minor and e["currency"] == currency
                           and (p, n) != (payee, loose) and (n == loose or p == payee and abs(e["from_us"] - from_us) < ALIKE_US)), None)
             if alike is not None and not another:
                 raise BillRefused(f"it looks like bill {alike['number']} of {alike['payee']}, for the same amount", person=True)
-            return self._sign(bill, amount_minor, from_us, "bill-" + leaf_hash({"payee": payee, "number": loose}))
+            return self._sign(bill, amount_minor, from_us, first)
+
+    def _entries(self, bill: Mapping[str, Any]) -> list[dict[str, Any]]:
+        return [e for e in self.entries if identity(e) == identity(bill)]
 
     def _sign(self, bill: dict[str, Any], amount_minor: int, from_us: int, nonce: str, **why: Any) -> Grant:
         payee, currency, until_us = bill["payee"], bill["currency"], bill["until_us"]
@@ -171,7 +179,7 @@ class Desk:
         scope = {**root["scope"][self.rail], "payee_allowlist": [payee], RAILS[self.rail]: [currency]}
         body = {
             "grantor": root["grantee"], "grantee": self.agent, "parent": self.root.grant_hash, "rails": [self.rail], "scope": {self.rail: scope},
-            "limits": {"notional_cap_minor": amount_minor, "per_action_cap_minor": amount_minor,
+            "limits": {"notional_cap_minor": amount_minor, "per_action_cap_minor": amount_minor, FLOOR: amount_minor,
                        "velocity": {"max_actions": 1, "per_seconds": max(root["limits"]["velocity"]["per_seconds"], (until_us - from_us) // S + 1)}},
             "region_shares_minor": {self.region: amount_minor},
             "not_before_us": max(from_us, root["not_before_us"]), "expires_us": until_us,
@@ -194,7 +202,7 @@ class Desk:
             bill = self.bills.get((payee, same_number(number)))
             if bill is None:
                 raise BillRefused("no such bill was entered")
-            tried: dict[str, Mapping[str, Any]] = {leaf_hash(e["grant"]): e for e in self.entries if identity(e) == identity(bill)}
+            tried: dict[str, Mapping[str, Any]] = {leaf_hash(e["grant"]): e for e in self._entries(bill)}
             held, seen = 0, []
             for grant in tried:
                 got = used(grant)
@@ -219,7 +227,9 @@ class Desk:
             fields = {**{f: bill[f] for f in FIELDS}, "until_us": until_us}
             if not whole(until_us) or until_us <= now_us:
                 raise BillRefused("the new date must be in the future")
-            return self._sign(fields, missing, now_us, "bill-" + leaf_hash({"payee": payee, "number": same_number(number), "again": len(tried)}), because=seen)
+            # nothing was ever paid: still the first payment, with its nonce. Else a bill withdrawn and entered anew could be paid beside this one
+            which = {"payee": payee, "number": same_number(number), **({"again": len(tried)} if seen else {})}
+            return self._sign(fields, missing, now_us, "bill-" + leaf_hash(which), because=seen)
 
     @staticmethod
     def grant_of(e: Mapping[str, Any]) -> Grant:

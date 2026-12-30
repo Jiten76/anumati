@@ -71,7 +71,7 @@ not who was paid. A bank that paid another account would have passed. It now com
 
 - **A false bill in the books.** The desk cannot tell whether a bill is true. If the books are
   fooled, a payee the person named is paid for nothing. An account the person did not name is not.
-- **Paying too little.** A tricked agent can pay one cent of a bill. The bill then counts as paid,
+- **Paying too little.** Closed by [decision 0031](0031-what-was-believed-unchecked.md); it was: a tricked agent can pay one cent of a bill. The bill then counts as paid,
   and a person has to enter the rest as another bill.
 - **Not paying, or paying in a bad order.** Nothing here makes the agent pay.
 - **Orders and card purchases.** They have no bill. A tricked agent can still place a bad order in

@@ -57,7 +57,7 @@ class History:
         self.issuer, self.withdrawals, self.orders = Issuer(), [], []  # type: ignore[var-annotated]
         self.hidden: set[str] = set()  # withdrawals that the operator keeps from the decider
         self.path = folder / f"{seed}.log"
-        self.decider = Decider(REGION, self.path, self.reg, POLICY, lambda why: None, level="none", clock=lambda: self.now)
+        self.decider = Decider(REGION, self.path, self.reg, POLICY, lambda why: None, level="none", clock=lambda: self.now, steady=lambda: self.now)
         self.decider.current = True
         self.withdrawn_at: int | None = None
 
@@ -244,7 +244,7 @@ def play(name: str, seed: int, folder: Path, how: str) -> list[str]:
 
 
 def _reopen(h: History) -> None:
-    h.decider = Decider(REGION, h.path, h.reg, POLICY, lambda why: None, level="none", clock=lambda: h.now)
+    h.decider = Decider(REGION, h.path, h.reg, POLICY, lambda why: None, level="none", clock=lambda: h.now, steady=lambda: h.now)
     h.decider.current = True
     for r in h.withdrawals:
         h.decider.view.receive(copy.deepcopy(r))

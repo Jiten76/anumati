@@ -133,7 +133,8 @@ def _region_states(scenario: Mapping[str, Any], policy_doc: Mapping[str, Any], n
         for rv in cfg.get("revocations", []):
             st.revocations[names.get(rv["grant"], _absent("missing_grant", rv["grant"]))] = iso_to_us(rv["issued_at"])
         for nonce in cfg.get("used_nonces", []):
-            st.nonce_bindings[nonce] = _absent("bound_elsewhere", nonce)
+            for human in {g.grantor for g in reg.grants.values() if g.parent is None}:
+                st.nonce_bindings[(human, nonce)] = _absent("bound_elsewhere", nonce)
         for pa in cfg.get("prior_actions", []):
             chain, _ = reg.chain(names[pa["grant"]])
             st.ledger.append(SpendEntry(tuple(g.grant_hash for g in chain), iso_to_us(pa["at"]), pa["amount_minor"], pa.get("market")))

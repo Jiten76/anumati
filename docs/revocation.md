@@ -15,6 +15,11 @@ denies `stale_revocation_view`. So a region either knows every revocation alread
 in effect or refuses to decide, and an allow after the effective time cannot
 happen. A slow region loses availability, never correctness.
 
+**Two clocks.** `issued_at` is on the authority's clock and t on the region's. The checker takes the later of t
+and W to decide whether a revocation is in effect or a grant has run out, and the running decider takes W plus the
+time since that record came. A region whose clock is behind therefore brings nothing back
+([decision 0031](decisions/0031-what-was-believed-unchecked.md)).
+
 ## The records
 
 One revocation authority issues a single stream of signed records:

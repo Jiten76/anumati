@@ -41,7 +41,8 @@ held both. Every case kept its action id, decision and reason. A grant that mixe
 refused when it is loaded.
 
 **A malformed call has no verdict.** `check()` raises `ValueError`, before anything is decided
-or recorded, when an `amount_minor` is negative or not a whole number, when a required field is
+or recorded, when an `amount_minor` or a `quantity` is negative, above 2^53-1 or not a whole number, when a text
+holds half a character (a lone surrogate, which JSON can carry), when a required field is
 missing, when a text field holds anything but text, or when the call has a field that receipts do
 not hold for that kind of payment. Catch it, send nothing to the venue, and report it to the caller.
 In a batch, one malformed call refuses the whole batch before any of it is decided, so check each

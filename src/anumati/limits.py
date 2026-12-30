@@ -33,6 +33,7 @@ KNOWN: dict[str, tuple[str, ...]] = {
 OPTIONAL = {"order": ("instruments",), "ach": ("payee_allowlist",)}
 DOLLARS_UNLESS_SAID = ("order", "ach")
 LIMITS = ("notional_cap_minor", "per_action_cap_minor", "velocity")
+FLOOR = "per_action_floor_minor"  # decision 0031, optional: the least one payment may be. Equal to the cap, a payment is exact
 SPEED = ("max_actions", "per_seconds")
 MEANT = {"symbols": ("instruments",), "payees": ("payee_allowlist",), "currency": ("currencies", "assets")}  # a likely name -> the rule that is enforced
 INSTEAD = {
@@ -117,7 +118,7 @@ def list_narrows_nothing(card: Mapping[str, Any]) -> bool:
 def _money(limits: Any) -> list[Problem]:
     if not isinstance(limits, Mapping):
         return [Problem(ALL, "limits", "Its limits cannot be read.")]
-    out = [Problem(ALL, str(k), _not_enforced("for the whole grant", k, LIMITS)) for k in limits if k not in LIMITS]
+    out = [Problem(ALL, str(k), _not_enforced("for the whole grant", k, (*LIMITS, FLOOR))) for k in limits if k not in (*LIMITS, FLOOR)]
     speed = limits.get("velocity")
     if not isinstance(speed, Mapping):
         out.append(Problem(ALL, "velocity", "Its limits cannot be read: velocity must hold max_actions and per_seconds."))
@@ -125,6 +126,12 @@ def _money(limits: Any) -> list[Problem]:
     out += [Problem(ALL, str(k), _not_enforced("in velocity", k, SPEED)) for k in speed if k not in SPEED]
     for held, keys in ((limits, LIMITS[:2]), (speed, SPEED)):
         out += [Problem(ALL, k, f"Its limits cannot be read: {k} must be {NUMBER}.") for k in keys if not whole(held.get(k))]
+    if FLOOR in limits:
+        cap = limits.get("per_action_cap_minor")
+        if not whole(limits[FLOOR]):
+            out.append(Problem(ALL, FLOOR, f"Its limits cannot be read: {FLOOR} must be {NUMBER}."))
+        elif whole(cap) and limits[FLOOR] > cap:
+            out.append(Problem(ALL, FLOOR, f"Nothing could be paid: {FLOOR}, the least for one payment, is above per_action_cap_minor, the most."))
     if speed.get("per_seconds") == 0 and whole(speed["per_seconds"]):
         out.append(Problem(ALL, "per_seconds", "Its limits cannot be read: per_seconds is 0, and a payment count over no time limits nothing."))
     return out

@@ -41,7 +41,7 @@ from anumati.grants import Grant, Registry, signature_ok
 
 def _judge(order: Mapping[str, Any], action: Mapping[str, Any]) -> tuple[list[str], bool]:
     want = {"market": action.get("market"), "side": action.get("side"), "qty": action.get("quantity"),
-            **{k: action[k] for k in ("payee", "direction") if action.get(k) is not None}}
+            **{k: action[k] for k in ("payee", "direction") if action.get(k) is not None or action.get("rail") == "ach"}, **({"currency": action["currency"]} if "currency" in order else {})}
     problems = [f"{k} is {order.get(k)!r}, allowed {v!r}" for k, v in want.items() if order.get(k) != v]
     if not isinstance(order.get("cost_minor"), int) or order["cost_minor"] != action["amount_minor"]:
         problems.append(f"cost is {order.get('cost_minor')!r}, allowed {action['amount_minor']}")
@@ -96,6 +96,7 @@ def audit(log_bytes: bytes, reg: Registry, orders: list[dict[str, Any]], gateway
         "decisions": len(receipts), "decided": dict(Counter(f"{r['decision']} {r['reason_code']}" for r in receipts)),
         "proofs_verified": len(proofs) - sum("proof of" in f for f in failures), "orders": len(orders),
         "orders_matched": rec["orders_matched_to_proven_allow"], "orders_without_proven_allow": rec["orders_without_proven_allow"],
+        "orders_without_a_currency": [str(o.get("order_id")) for o in orders if "currency" not in o],  # not compared: the venue's list does not say
         "allowed_not_executed": rec["allows_forwarded_not_on_exchange"],
         "spent_minor": {h: {"spent": t, "cap": reg.grants[h].body["limits"]["notional_cap_minor"]} for h, t in spent.items()},
     }

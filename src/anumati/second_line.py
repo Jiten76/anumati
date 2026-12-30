@@ -135,6 +135,8 @@ def yukti_delegation(bundle: dict[str, Any], human_prefix: str = "human:") -> di
         wider = [k for k in ("notional_cap_minor", "per_action_cap_minor") if cl[k] > pl[k]]
         if cl["velocity"]["max_actions"] > pl["velocity"]["max_actions"]:
             wider.append("velocity.max_actions")
+        if cl.get("per_action_floor_minor", 0) < pl.get("per_action_floor_minor", 0):
+            wider.append("per_action_floor_minor")
         if wider:
             findings.append({"rule": "limit_escalation (proposed; not a Yukti rule today)", "child_grant": s["child_grant"], "fields": wider})
     for h, grantor in bundle["roots"].items():

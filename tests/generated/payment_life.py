@@ -103,7 +103,7 @@ def play(seed: int, way: str, folder: Path) -> dict[str, Any]:
     w.registry.add(root)
     now = [START]
     desk, bank = Desk(root, harness_private_key(DESK), AGENT, REGION), Bank(rng)
-    decider = Decider(REGION, folder / f"{seed}.log", w.registry, POLICY, lambda why: None, level="none", clock=lambda: now[0])
+    decider = Decider(REGION, folder / f"{seed}.log", w.registry, POLICY, lambda why: None, level="none", clock=lambda: now[0], steady=lambda: now[0])
     decider.current = True
     truth: dict[str, Bill] = {}  # grant -> the true bill it is for
     standing: dict[Bill, str] = {}

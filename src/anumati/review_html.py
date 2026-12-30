@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from anumati.limits import DOLLARS_UNLESS_SAID, OPTIONAL, currencies
+from anumati.limits import DOLLARS_UNLESS_SAID, FLOOR, OPTIONAL, currencies
 from anumati.review import MAX_FILES, Desk, Request, Run, most_at_once, most_in_total, most_often
 from anumati.scope import shares_sound
 
@@ -197,6 +197,9 @@ class Pages:
         out = (f'<div class="facts"><div><strong>{grant_money(b, most)}</strong><span>the most it can move in total</span></div>'
                f'<div><strong>{grant_money(b, most_at_once(b))}</strong><span>the most in one go</span></div>'
                f'<div><strong>{often:,} times</strong><span>at most, in any {every(speed["per_seconds"])}</span></div></div>')
+        if FLOOR in lim:
+            exact = lim[FLOOR] == lim["per_action_cap_minor"]
+            out += f'<p class="soft">Each payment must be {"exactly" if exact else "at least"} {grant_money(b, lim[FLOOR])}.</p>'
         if not shares_sound(b):
             out += '<p class="note"><b>Nothing can move under it.</b> Its regions\' shares add up to more than its limit, so every region denies everything.</p>'
         elif n > 1:

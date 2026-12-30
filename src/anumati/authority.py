@@ -15,6 +15,11 @@ It also hands out grants signed by others (decision 0028): ``POST /v1/grants`` w
 (``ANUMATI_DESK_TOKENS``), ``GET /v1/grants?after=N``. It does not vouch for them. The decider
 checks each signature against the keys it was started with, and the whole chain at each payment.
 
+Its dates only grow, so one glimpse of a wrong clock would date every later record in the future, and a
+withdrawal dated in the future does not work until then. It therefore compares its clock with one that
+nothing can set. For ``DOUBT_S`` after they part it goes by that one, then it believes the clock
+(decision 0031).
+
 Without ``--key`` it signs with the lab key, which anyone can derive: anyone who can reach the
 network between could then hide a withdrawal. ``ANUMATI_NOTARIES`` shows every record to notaries
 outside (decision 0030). Every heartbeat stays in the
@@ -47,12 +52,19 @@ from anumati.grants import Grant, refuse_unread
 from anumati.revocation import Issuer, record_ok
 
 HEARTBEAT_S = 0.5
+PARTED_US = 1_000_000  # a clock is adjusted by less in the time between two heartbeats
+DOUBT_S = 30
 PAGE = 1000
 _GRANT = re.compile(r"[0-9a-f]{64}\Z")
 
 
 def now_us() -> int:
     return time.time_ns() // 1000
+
+
+def steady_us() -> int:
+    """Nobody can set this one. It says how much time went by, not what time it is."""
+    return time.monotonic_ns() // 1000
 
 
 def tokens(value: str) -> dict[str, str]:
@@ -115,6 +127,8 @@ class Authority:
         self.records: list[dict[str, Any]] = []
         self.revoked: dict[str, dict[str, Any]] = {}
         self.failed = False
+        self.believed = (now_us(), steady_us())
+        self.parted_at: int | None = None
         self.fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o644)
         fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)  # two issuers would use one sequence number twice
         data = path.read_bytes()
@@ -173,6 +187,19 @@ class Authority:
         if body["kind"] == "revoke":
             self.revoked.setdefault(body["grant"], rec)
 
+    def _now_us(self) -> int:
+        now, steady = now_us(), steady_us()
+        should_be = self.believed[0] + steady - self.believed[1]
+        if abs(now - should_be) > PARTED_US:
+            if self.parted_at is None:
+                self.parted_at = steady
+                print(f"the clock moved by {(now - should_be) // 1000} ms at once: not believed for {DOUBT_S} s", file=sys.stderr, flush=True)
+            if steady - self.parted_at < DOUBT_S * 1_000_000:
+                return should_be
+            print("the clock stays moved: believed", file=sys.stderr, flush=True)
+        self.believed, self.parted_at = (now, steady), None
+        return now
+
     def issue(self, kind: str, grant: str | None = None) -> tuple[dict[str, Any], bool]:
         """Issue and flush one record. A second revocation of a grant returns the first."""
         with self.lock:
@@ -180,7 +207,7 @@ class Authority:
                 raise OSError("the record file failed; restart the authority")
             if grant is not None and grant in self.revoked:
                 return self.revoked[grant], False
-            rec = self.issuer.issue(now_us(), kind, grant)
+            rec = self.issuer.issue(self._now_us(), kind, grant)
             line = json.dumps(rec, sort_keys=True, separators=(",", ":")).encode() + b"\n"
             try:
                 if os.write(self.fd, line) != len(line):

@@ -13,6 +13,7 @@ from test_bills import desk, enter, person
 from test_decider_service import AGENT, HUMAN, Service
 
 from anumati import payment_audit
+from anumati.authority import Authority
 from anumati.bills import BillRefused
 from anumati.grants import GrantRefused, Registry, harness_private_key, sign_grant
 from anumati.limits import grant_problems
@@ -101,11 +102,51 @@ def test_a_short_jump_of_the_authoritys_clock_does_not_stop_payments_for_as_long
     assert w.pays(g) == "ok"
 
 
+def test_after_a_wrong_clock_was_believed_a_new_authority_file_ends_the_wait(w):
+    """What docs/service.md says to do."""
+    g, gone = w.bill(), w.bill("INV-2")
+    w.authority.issue("revoke", gone)
+    w.off["authority"] = 3600 * S
+    w.seconds(40)
+    w.off["authority"] = 0
+    w.seconds(40)
+    assert w.pays(g) == "clock_skew"
+    w.authority = Authority(w.dir / "new-authority", level="none")
+    w.authority.issue("revoke", gone)
+    w.restart()
+    w.seconds(5)
+    assert w.pays(g) == "ok" and w.pays(gone) == "revoked"
+
+
 def test_a_real_change_of_the_authoritys_clock_is_taken_over(w):
     w.off = {"authority": 3600 * S, "decider": 3600 * S}  # a laptop that slept: the steady clock stood still
     w.one_machine = True
     w.seconds(40)
     assert w.pays(w.bill()) == "ok"
+
+
+def test_check_itself_ends_a_permission_by_the_later_clock(w):
+    """For a gateway that calls check() without the decider."""
+    from anumati.check import Policy, check
+    g = w.bill(days=1)
+    state, policy, call = w.decider.state, Policy.from_frozen(deep_attacks.POLICY), w.action(w.who, "", "acct-0", 5_000, "c")
+    call = {**call, "grant": g, "client_ts_us": w.t}
+    state.revocation_watermark_us = w.t + S
+    assert check(call, w.t, state, w.reg, policy).allowed
+    state.revocations[g] = w.t - S
+    assert check(call, w.t, state, w.reg, policy).reason == "revoked"
+    state.revocations, state.revocation_watermark_us = {}, w.t + DAY
+    assert check(call, w.t, state, w.reg, policy).reason == "expired"
+
+
+@pytest.mark.parametrize("wait", [2, 45])
+def test_a_withdrawal_works_when_every_clock_was_set_back_together(w, wait):
+    g = w.bill()
+    w.one_machine, w.off = True, {"authority": -3600 * S, "decider": -3600 * S}
+    w.seconds(wait)
+    w.authority.issue("revoke", g)
+    w.seconds(5)
+    assert w.pays(g) != "ok"
 
 
 def test_a_clock_set_back_while_the_authority_is_silent_does_not_hide_the_silence(w):
@@ -233,16 +274,17 @@ def test_no_call_stops_the_region(tmp_path):
             p.wait()
 
 
-def test_a_bank_payment_that_names_nobody_is_refused(w):
+def test_the_audit_names_a_yes_that_names_nobody(w):
+    """A decider started with --allow-open-grants says yes to it (frozen P3). The bank paid somebody: nobody approved whom."""
     body = person(AGENT, now=w.t).body
     ach = {k: v for k, v in body["scope"]["ach"].items() if k != "payee_allowlist"}
     w.reg.add_key(HUMAN, harness_private_key(HUMAN).public_key())
     g = w.reg.add(sign_grant({**body, "scope": {"ach": ach}}, harness_private_key(HUMAN)))
-    call = {**w.action(w.who, g, "acct-9", 5, "n"), "by": AGENT, "principal_account": HUMAN}
-    for payee in (None, ""):
-        w.n += 1
-        assert w.asked([{**call, "payee": payee, "action_id": w.action(w.who, g, "", 5, f"n{w.n}")["action_id"]}]) == ["payee_not_allowed"]
+    call = {**w.action(w.who, g, None, 5, "n"), "by": AGENT, "principal_account": HUMAN}
     assert w.asked([call]) == ["ok"]
+    order = {"order_id": "1", "client_order_id": call["action_id"], "payee": "acct-evil", "direction": "credit", "cost_minor": 5, "currency": "USD"}
+    got = payment_audit.audit((w.dir / "log").read_bytes(), w.reg, [order])
+    assert not got["pass"] and "payee" in str(got["orders_without_proven_allow"])
 
 
 # ---- what the bank did

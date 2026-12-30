@@ -32,6 +32,7 @@ The order goes from "is this request even well formed for this region" to
     merchant_category_not_    a card purchase in a category the human did not list
     allowed                   (decision 0020)
 15. payee_not_allowed         wallet spend, ACH or card payment to a payee the human did not list
+    scope_not_granted         less than the least that some hop allows for one payment (decision 0031)
 16. over_notional             this action exceeds the per-action cap; for a card, so does the total at
                               this merchant in the velocity window, or the authorization with its increases
 17. over_market_cap           cumulative exposure in an event market would exceed its cap (event contracts only)
@@ -40,6 +41,9 @@ The order goes from "is this request even well formed for this region" to
     over_notional
 20. region_share_exhausted    this region's part of a hop's total, count, market or merchant limit would
                               be exceeded, or the hop's shares add up to more than its cap (B4, decision 0024)
+
+Two clocks count for tests 12 and 13: the region's own and the authority's, whose last record is the
+watermark. A permission has ended when either says so (decision 0031).
 
 Spend and counts are this region's own view. The region parts (B4) are what keep
 every total under its limit when regions cannot talk to each other.
@@ -56,7 +60,7 @@ from typing import Any
 from anumati.codes import Decision, Rail, ReasonCode
 from anumati.grants import Grant, Registry, signature_ok
 from anumati.ids import is_action_id
-from anumati.limits import ALL, KNOWN, currencies, whole
+from anumati.limits import ALL, FLOOR, KNOWN, currencies, whole
 from anumati.receipt import action_problems
 from anumati.scope import region_part, shares_sound, widenings
 
@@ -100,7 +104,7 @@ class RegionState:
     policy_versions: set[str]
     revocation_watermark_us: int
     revocations: dict[str, int] = field(default_factory=dict)  # grant hash -> issued_at_us
-    nonce_bindings: dict[str, str] = field(default_factory=dict)  # nonce -> grant hash
+    nonce_bindings: dict[tuple[str, str], str] = field(default_factory=dict)  # (the human at the root, nonce) -> grant hash
     decided_action_ids: set[str] = field(default_factory=set)
     ledger: list[SpendEntry] = field(default_factory=list)
     _index: SpendIndex = field(default_factory=lambda: SpendIndex(), repr=False, compare=False)
@@ -250,8 +254,13 @@ def refuse_malformed(action: Mapping[str, Any]) -> None:
     if missing:
         raise ValueError(f"the call lacks {', '.join(missing)}")
     for name, value in action.items():
-        if name not in NUMBERS and value is not None and not isinstance(value, str):
+        if name in NUMBERS:
+            if not whole(value):  # a larger one cannot be written into a receipt
+                raise ValueError(f"{name} must be a whole number, not below zero and not above 2^53-1")
+        elif value is not None and not isinstance(value, str):
             raise ValueError(f"{name} must be text")
+        elif isinstance(value, str) and any("\ud800" <= c <= "\udfff" for c in value):  # half a character: JSON can carry it, a file cannot
+            raise ValueError(f"{name} is not valid text")
     if action.get("rail") in KNOWN:  # any other kind of payment gets its deny
         problems = action_problems({k: v for k, v in action.items() if k not in ENVELOPE})
         if problems:
@@ -261,10 +270,13 @@ def refuse_malformed(action: Mapping[str, Any]) -> None:
 def not_in_force(chain: list[Grant], now_us: int, state: RegionState, policy: Policy) -> CheckResult | None:
     """The deny if a hop is outside its time or revoked, or if that cannot be known. Also asked about
     a payment that was allowed earlier and may not have left (decision 0029)."""
+    # Decision 0031: the authority signed that it is at least this late. A region whose clock
+    # is behind that would bring back what has run out or was withdrawn.
+    late_us = max(now_us, state.revocation_watermark_us)
     for g in chain:
         if now_us < g.body["not_before_us"]:
             return _deny(ReasonCode.NOT_YET_VALID, chain, f"grant to {g.grantee} not yet valid")
-        if now_us >= g.body["expires_us"]:
+        if late_us >= g.body["expires_us"]:
             return _deny(ReasonCode.EXPIRED, chain, f"grant to {g.grantee} expired")
 
     # Decision 0002: a revocation takes effect at issued_at + T. Any revocation in
@@ -274,7 +286,7 @@ def not_in_force(chain: list[Grant], now_us: int, state: RegionState, policy: Po
         return _deny(ReasonCode.STALE_REVOCATION_VIEW, chain, "revocation view cannot cover now - T")
     for g in chain:
         issued = state.revocations.get(g.grant_hash)
-        if issued is not None and issued + policy.revocation_slo_us <= now_us:
+        if issued is not None and issued + policy.revocation_slo_us <= late_us:
             return _deny(ReasonCode.REVOKED, chain, f"grant to {g.grantee} revoked")
     return None
 
@@ -328,7 +340,7 @@ def check(action: Mapping[str, Any], now_us: int, state: RegionState, registry: 
         return _deny(ReasonCode.WRONG_PRINCIPAL, chain, "account is not the delegating human's")
 
     for g in chain:
-        bound = state.nonce_bindings.get(g.body["nonce"])
+        bound = state.nonce_bindings.get((root.grantor, g.body["nonce"]))
         if bound is not None and bound != g.grant_hash:
             return _deny(ReasonCode.REPLAYED, chain, f"nonce {g.body['nonce']!r} already bound to another grant")
 
@@ -385,6 +397,8 @@ def check(action: Mapping[str, Any], now_us: int, state: RegionState, registry: 
     amount = action["amount_minor"]
     if any(amount > g.body["limits"]["per_action_cap_minor"] for g in chain):
         return _deny(ReasonCode.OVER_NOTIONAL, chain, "over the per-action cap")
+    if any(amount < g.body["limits"].get(FLOOR, 0) for g in chain):
+        return _deny(ReasonCode.SCOPE_NOT_GRANTED, chain, "below the least amount for one payment")
 
     spend = state.spend()
     if rail == Rail.CARD:
@@ -430,5 +444,5 @@ def record(result: CheckResult, action: Mapping[str, Any], now_us: int, state: R
     state.decided_action_ids.add(action["action_id"])
     if result.allowed:
         for g in result.chain:
-            state.nonce_bindings.setdefault(g.body["nonce"], g.grant_hash)
+            state.nonce_bindings.setdefault((result.chain[0].grantor, g.body["nonce"]), g.grant_hash)
         state.ledger.append(spend_entry(action, tuple(g.grant_hash for g in result.chain), now_us))

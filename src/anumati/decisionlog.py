@@ -76,6 +76,7 @@ from typing import TYPE_CHECKING, Any
 
 from anumati.check import CheckResult, Policy, RegionState, check, refuse_malformed, spend_entry
 from anumati.grants import Registry
+from anumati.limits import KNOWN
 from anumati.receipt import seal, verify_leaf
 
 if TYPE_CHECKING:
@@ -157,6 +158,13 @@ def _flush_dir(path: Path, level: str) -> None:
 
 # ---------------------------------------------------------------- state from receipts
 
+def refuse_unrecordable(action: Mapping[str, Any]) -> None:
+    """``ValueError`` for a call no receipt could hold. After this check, a failure to write is a failure of the log."""
+    refuse_malformed(action)
+    if action["rail"] not in KNOWN:  # check() has a deny for it, and neither receipt format has a place for that deny
+        raise ValueError(f"rail must be one of {', '.join(KNOWN)}")
+
+
 def apply_receipt(receipt: Mapping[str, Any], state: RegionState, reg: Registry) -> None:
     """Apply one decision to region state. The live path and recovery both use this.
 
@@ -169,12 +177,16 @@ def apply_receipt(receipt: Mapping[str, Any], state: RegionState, reg: Registry)
     if receipt["decision"] != "allow":
         return
     chain = tuple(receipt["delegation_chain"])
+    bound: list[tuple[str, str]] = []
     for h in chain:
         g = reg.grants.get(h)
         if g is None:
             raise LogCorrupt(f"allowed receipt {receipt['receipt_id']} names grant {h}, which this region does not hold. "
                              "If loading that grant was refused (GrantRefused), the log itself may be intact: do not discard it, it holds what was spent (docs/durability.md)")
-        state.nonce_bindings.setdefault(g.body["nonce"], h)
+        bound.append((g.body["nonce"], h))
+    human = reg.grants[chain[0]].grantor  # another person's number is another number (decision 0031)
+    for nonce, h in bound:
+        state.nonce_bindings.setdefault((human, nonce), h)
     state.ledger.append(spend_entry(action, chain, receipt["decided_at"]["t_us"]))
 
 
@@ -472,7 +484,7 @@ class DecisionLog:
         A malformed call is refused (``ValueError``) before any of the batch is decided.
         """
         for action, _ in items:
-            refuse_malformed(action)
+            refuse_unrecordable(action)
         out: list[dict[str, Any]] = []
         for action, now_us in items:
             result = check(action, now_us, state, reg, policy)

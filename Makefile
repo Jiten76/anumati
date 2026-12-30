@@ -1,7 +1,7 @@
 # Anumati. Standard library plus pytest; no network needed.
 PY ?= python3
 
-.PHONY: misbehaving one-decider tricked-agent payment-life dishonest-operator silent-limits region-limits review review-page custody cards crypto withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
+.PHONY: misbehaving one-decider tricked-agent payment-life dishonest-operator deep-attacks silent-limits region-limits review review-page custody cards crypto withdraw watch test freeze-check scenarios evidence tamper canaries attenuation revocation crash contract legit numbers bench kalshi alpaca x402 increase options periods witness verify
 
 test:
 	@echo "== $@"
@@ -281,12 +281,21 @@ dishonest-operator:
 	@PYTHONPATH=src:tests $(PY) tests/generated/dishonest_operator.py --seeds 100 > build/dishonest-operator/outside.json; s=$$?; cat build/dishonest-operator/outside.json; exit $$s
 	@$(PY) tests/generated/remove_operator.py > build/dishonest-operator/remove.log; s=$$?; cat build/dishonest-operator/remove.log; exit $$s
 
+# What Anumati believed without checking (decision 0031): several people in one region, wrong clocks and tricked agents,
+# judged by books of its own. Then without each safeguard. The recorded attacks of others need a copy of AgentDojo, which
+# is not in this repository: python3 tests/generated/outside_banking.py --data DIR
+deep-attacks:
+	@echo "== $@"
+	@mkdir -p build/deep-attacks
+	@PYTHONPATH=src:tests $(PY) tests/generated/deep_attacks.py --worlds 1000 > build/deep-attacks/attack.json; s=$$?; cat build/deep-attacks/attack.json; exit $$s
+	@$(PY) tests/generated/remove_deep.py > build/deep-attacks/remove.log; s=$$?; cat build/deep-attacks/remove.log; exit $$s
+
 silent-limits:
 	@echo "== $@"
 	@mkdir -p build/silent-limits
 	@PYTHONPATH=src $(PY) -m anumati.silent_limits > build/silent-limits/run.log; s=$$?; cat build/silent-limits/run.log; exit $$s
 
-verify: freeze-check scenarios evidence tamper periods witness canaries attenuation region-limits silent-limits revocation crash contract legit kalshi alpaca x402 increase options withdraw crypto cards watch review misbehaving one-decider tricked-agent payment-life dishonest-operator numbers test
+verify: freeze-check scenarios evidence tamper periods witness canaries attenuation region-limits silent-limits revocation crash contract legit kalshi alpaca x402 increase options withdraw crypto cards watch review misbehaving one-decider tricked-agent payment-life dishonest-operator deep-attacks numbers test
 
 # SPEC Part G, G12: lint and strict types (needs the dev extras: pip install -c constraints.txt -e '.[dev]').
 # CI runs this on every push; not part of verify, so a clean clone without the dev

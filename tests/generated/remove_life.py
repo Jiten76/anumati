@@ -17,7 +17,7 @@ SAFEGUARDS = [
     ("a contradiction stops it", "bills.py", "if life.state != FINAL or life.problems:", "if life.state != FINAL:", "may_be_paid_again"),
     ("only what is missing", "bills.py", 'missing = bill["amount_minor"] - held', 'missing = bill["amount_minor"]', "may_be_paid_again"),
     ("no second permission while the first can be used", "bills.py", 'if not got["allowed"] and not got["over"]:', "if False:", "may_be_paid_again"),
-    ("every earlier permission is asked about", "bills.py", "for e in self.entries if identity(e) == identity(bill)}", "for e in [bill]}", "small_size"),
+    ("every earlier permission is asked about", "bills.py", "for e in self._entries(bill)}", "for e in [bill]}", "small_size"),
     ("a letter counts only after the permission is over", "bills.py", 'life.state == NOT_THERE and got["over"] and', "life.state == NOT_THERE and", "may_be_paid_again"),
     ("a letter counts only after ten days", "bills.py", 'and now_us - p["at_us"] >= NEVER_AFTER_US:', ":", "may_be_paid_again"),
     ("only a person", "bills.py", '                    if person is None:\n                        return self.answer(403, {"error": "only a person can have a bill paid again"})', "                    pass", "came_back"),

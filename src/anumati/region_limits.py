@@ -239,7 +239,7 @@ def run_family(i: int, seed: int) -> Counter[str]:
             raise SystemExit("a generated grant does not verify")
         chains.append([*above_it, g.grant_hash])
         tallies[chains[-1][-1]] = Tally(b, kind)
-    states = {x: RegionState(x, {POLICY.version}, T0 + 86_400 * S) for x in REGIONS}
+    states = {x: RegionState(x, {POLICY.version}, T0) for x in REGIONS}
     out: Counter[str] = Counter({"families": 1, f"hops_{len(bodies)}": 1, f"kind_{kind}": 1, "twins": len(plan) - len(bodies)})
     if fault:
         out[f"shares_{fault}"] += 1
@@ -259,6 +259,8 @@ def run_family(i: int, seed: int) -> Counter[str]:
 
     def spent_out() -> bool:
         later = now + 601 * S  # past the longest window, so only what is used up for good still denies
+        for state in states.values():
+            state.revocation_watermark_us = later
         return not any(check(action(f"probe-{x}-{w}", len(bodies) - 1, 1, w, later), later, states[x], reg, POLICY).allowed for x in REGIONS for w in goods)
 
     for n in range(MAX_ACTIONS):
@@ -278,6 +280,7 @@ def run_family(i: int, seed: int) -> Counter[str]:
         if any(not t.sound for t in above) and pick < 0.7:  # nothing should pass, so try for a lot, not for the 0 that is left
             amount = min(t.b["limits"]["per_action_cap_minor"] for t in above)
         a = action(n, holder, amount, what, now, first)
+        states[region].revocation_watermark_us = now  # the authority is heard, and its clock is right
         res = check(a, now, states[region], reg, POLICY)
         record(res, a, now, states[region])
         out["actions"] += 1

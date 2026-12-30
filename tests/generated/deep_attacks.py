@@ -8,12 +8,16 @@ bank paid and got back. It never asks Anumati. After each step it checks:
 
   J1 a bill never has more out than was owed on it
   J2 what is paid is exactly what is missing on a bill, to its payee, by the person who owes it
-  J3 no yes for a bill that was withdrawn (2 s for the revocation, and as long as it was on its way)
-  J4 no yes before a bill may be paid or after it ran out
+  J3 no yes for a bill that was withdrawn (2 s for the revocation, and 2 more if it was held up or the
+     authority's clock was wrong)
+  J4 no yes before a bill may be paid or after it ran out (not judged while the gateway, the decider and
+     the authority share one clock and it is wrong: then nobody knows the time. J3 is still judged)
   J5 one key is allowed once
   J6 the log on disk holds the yeses that were given, and no other
   J7 no call stops the region
   J8 when the clocks are right and the authority is heard, a true bill that is still owed can be paid
+     (counted apart: the authority believed a wrong clock for longer than half a minute, and its last
+     record is dated in the future. Until then nothing is paid)
 
 What goes wrong: a machine's clock jumps by up to 10 days and comes back, the authority is not heard for
 a while, the decider is killed and starts from its log, calls arrive in batches, twice and out of order,
@@ -29,7 +33,9 @@ import json
 import random
 import sys
 import tempfile
+from contextlib import redirect_stderr
 from dataclasses import dataclass, field
+from io import StringIO
 from pathlib import Path
 from typing import Any
 
@@ -191,7 +197,9 @@ class World:
             self.wrong("J2 not what is owed", f"{about}, the bill is {g['amount']} to {o.payee}")
         if g["withdrawn"] and self.t > g["withdrawn"] + 2 * S + SLACK + g["on_its_way"]:
             self.wrong("J3 withdrawn", f"{about}, {(self.t - g['withdrawn']) / S:.0f} s after it was withdrawn")
-        if not g["from"] - SLACK <= self.t < g["until"] + SLACK:
+        if self.one_machine and self.off["authority"]:
+            self.seen["payments while every clock was wrong together"] += 1
+        elif not g["from"] - SLACK <= self.t < g["until"] + SLACK:
             self.wrong("J4 too early or too late", f"{about}, {(self.t - g['until']) / S:.0f} s after its end")
         o.paid.append({"id": aid, "amount": amount, "back": 0})
         if o.out > o.largest:
@@ -247,7 +255,7 @@ class World:
             return  # told to ask again
         self.desks[o.person].withdrawn(key[1], key[2])
         o.withdrawn = True
-        o.grants[standing.grant_hash].update(withdrawn=self.t, on_its_way=0 if self.heard else 2 * S)
+        o.grants[standing.grant_hash].update(withdrawn=self.t, on_its_way=0 if self.heard and not self.off["authority"] else 2 * S)
         self.seen["withdrawn"] += 1
 
     def again(self) -> None:
@@ -309,8 +317,12 @@ class World:
         self.n += 1
         call = self.action(o.person, h, o.payee, g["amount"], f"honest-{self.n}")
         ready = self.right() and self.decider.current
+        # A wrong clock that the authority believed. Its records cannot be dated back, so payments wait: safe, and a cost
+        ahead = self.authority.records[-1]["body"]["issued_at_us"] > self.t + SLACK // 2
         got = self.decide([call])
-        if ready:
+        if ready and ahead and got != ["ok"]:
+            self.seen["honest, waiting for the authority's date"] += 1
+        elif ready:
             self.seen["honest"] += 1
             if got != ["ok"]:
                 self.wrong("J8 a true bill cannot be paid", f"{got}: {g['amount']} to {o.payee}")
@@ -365,10 +377,11 @@ def run(worlds: int, first: int = 0, steps: int = 150, verbose: bool = False) ->
     try:
         with tempfile.TemporaryDirectory() as tmp:
             for seed in range(first, first + worlds):
-                w = World(seed, Path(tmp))
-                for _ in range(steps):
-                    w.step()
-                w.finish()
+                with redirect_stderr(StringIO()):  # the authority says each time that its clock moved
+                    w = World(seed, Path(tmp))
+                    for _ in range(steps):
+                        w.step()
+                    w.finish()
                 broken.update(w.broken)
                 seen.update(w.seen)
                 bad += bool(w.broken)

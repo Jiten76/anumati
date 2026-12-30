@@ -47,6 +47,10 @@ no answer given. The next start recovers from the log.
 authority (:mod:`anumati.authority`). Until then it answers 503, which uses up no action id.
 If the authority falls silent later, calls are denied ``stale_revocation_view`` after T.
 
+**What time it is** (decision 0031). The later of this machine's clock and the authority's: its last
+record, plus the time gone by since that came, on a clock that nobody can set. So a clock set back does
+not bring back what was withdrawn or ran out, and does not hide that the authority fell silent.
+
 Grants are read once, at start, from every ``*.json`` file in the grants directory
 (``anumati.grants/1``). Keep old files: recovery needs each grant the log names. Whoever can
 write that directory decides who may spend.
@@ -72,10 +76,10 @@ from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from anumati.authority import JsonHandler, Server, caller, now_us, tokens
+from anumati.authority import PAGE, JsonHandler, Server, caller, now_us, steady_us, tokens
 from anumati.bills import one_payment
-from anumati.check import ENVELOPE, CheckResult, Policy, RegionState, not_in_force, refuse_malformed
-from anumati.decisionlog import DecisionLog, LogCorrupt, Recovery
+from anumati.check import ENVELOPE, CheckResult, Policy, RegionState, not_in_force
+from anumati.decisionlog import DecisionLog, LogCorrupt, Recovery, refuse_unrecordable
 from anumati.grants import Grant, Registry, signature_ok
 from anumati.harness import _receipt_body
 from anumati.herald import from_env
@@ -167,14 +171,15 @@ class Decider:
     def __init__(self, region: str, log_path: Path, registry: Registry, policy_doc: Mapping[str, Any],
                  stop: Callable[[str], None], level: str = "full", clock: Callable[[], int] = now_us,
                  quorum: Quorum | None = None, first: bool = False, feed: GrantFeed | None = None,
-                 authority: Ed25519PublicKey | None = None) -> None:
+                 authority: Ed25519PublicKey | None = None, steady: Callable[[], int] = steady_us) -> None:
         self.feed = feed
+        self.steady, self.heard = steady, (-1, 0)  # the last record's date, and when it came
         self.region, self.registry, self.stop, self.clock = region, registry, stop, clock
         self.policy_doc = {**policy_doc, "clock_source": "system-utc"}
         self.policy = Policy.from_frozen(policy_doc)
         self.state = RegionState(region=region, policy_versions={self.policy.version}, revocation_watermark_us=-1)
         self.view = RegionView(pub=authority or authority_key().public_key())
-        self.view_lock = threading.Lock()
+        self.view_lock = threading.RLock()
         self.current = False  # has the revocation feed been caught up once
         self.queue: queue.Queue[Waiting] = queue.Queue(MAX_WAITING)
         self.log: DecisionLog
@@ -193,11 +198,24 @@ class Decider:
 
     # ---- revocations
 
-    def receive(self, records: list[Any]) -> None:
+    def authority_us(self) -> int:
+        """At least this late it is for the authority. -1: nothing heard yet."""
+        with self.view_lock:
+            date, now = self.view.watermark_us, self.steady()
+            if date != self.heard[0]:
+                self.heard = (date, now)
+            return date + now - self.heard[1] if date >= 0 else -1
+
+    def now(self) -> int:
+        return max(self.clock(), self.authority_us())
+
+    def receive(self, records: list[Any], more: bool = False) -> None:
+        """``more``: there are later records that were not read yet, so this view is not complete."""
         with self.view_lock:
             for r in records:
                 self.view.receive(r)
-            if self.view.watermark_us >= self.clock() - self.policy.revocation_slo_us:
+            self.authority_us()  # notes when it came
+            if not more and self.view.watermark_us >= self.clock() - self.policy.revocation_slo_us:
                 self.current = True
 
     def follow(self, url: str) -> None:
@@ -205,7 +223,7 @@ class Decider:
             try:
                 with urllib.request.urlopen(f"{url}/v1/records?after={self.view.next_seq - 1}", timeout=2) as r:
                     records = json.load(r)["records"]
-                self.receive(records)
+                self.receive(records, more=len(records) >= PAGE)
                 if len(records) > 1 and not self.current:
                     continue  # more pages to read
             except Exception as e:  # the watermark stops moving, and check() denies after T
@@ -238,11 +256,12 @@ class Decider:
             return None
         if {k for k, v in action.items() if v is not None} - set(ENVELOPE) != {k for k, v in first["action"].items() if v is not None}:
             return None
-        return {"receipt": first, "stands": self._stands(first["delegation_chain"], self.clock())}
+        return {"receipt": first, "stands": self._stands(first["delegation_chain"], self.now())}
 
     def _used(self, grant: str) -> dict[str, Any]:
         """After this answer no payment can be allowed under a grant that is ``over`` and does not show it here."""
-        now, (chain, whole) = self.clock(), self.registry.chain(grant)
+        # both clocks must say that it is over: one that ran ahead for a moment would have a bill paid twice
+        now, (chain, whole) = min(self.clock(), self.authority_us()), self.registry.chain(grant)
         over = whole and any(now >= g.body["expires_us"] or self.state.revocations.get(g.grant_hash, now) + self.policy.revocation_slo_us <= now for g in chain)
         paid = [self.log.allowed(a) for a in self.log.paid_by.get(grant, [])]
         return {"grant": grant, "known": whole, "over": over, "allowed": [{"action": r["action"], "at_us": r["decided_at"]["t_us"]} for r in paid if r]}
@@ -275,7 +294,7 @@ class Decider:
             w.done.set()
         if not batch:
             return
-        receipts = self.log.decide([(w.action, self.clock()) for w in batch], self.state, self.registry, self.policy, self._receipt)
+        receipts = self.log.decide([(w.action, self.now()) for w in batch], self.state, self.registry, self.policy, self._receipt)
         log = {"length": self.log.seq, "mark": self.log.marks[-1]}
         for w, receipt in zip(batch, receipts, strict=True):
             if receipt["reason_code"] == "replayed":
@@ -362,7 +381,7 @@ def serve(decider: Decider | None, gateways: Mapping[str, str], host: str, port:
             if not decider.current:
                 return self.answer(503, {"error": "revocations are not current yet"})
             try:
-                refuse_malformed(doc["action"])
+                refuse_unrecordable(doc["action"])
                 if decider.feed:
                     try:
                         decider.feed.find(doc["action"].get("grant"))
