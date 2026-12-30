@@ -26,19 +26,25 @@
       "build_report": "build/bench/report.json",
       "command": "make bench",
       "in_make_verify": false,
-      "produced_utc": "2026-12-26T17:10Z"
+      "produced_utc": "2026-12-30T20:14Z"
     },
     "bench-commit": {
       "build_report": "build/bench/report-commit.json",
       "command": "make bench BENCH_ARGS=\"--only commit\"",
       "in_make_verify": false,
-      "produced_utc": "2026-12-26T17:12Z"
+      "produced_utc": "2026-12-30T20:24Z"
     },
     "bench-decision": {
       "build_report": "build/bench/report-decision.json",
       "command": "make bench BENCH_ARGS=\"--only latency\"",
       "in_make_verify": false,
-      "produced_utc": "2026-12-26T17:11Z"
+      "produced_utc": "2026-12-30T20:20Z"
+    },
+    "bench-latency-runs": {
+      "build_report": "build/bench/latency-runs.json",
+      "command": "bash run.sh, docs/cloud-benchmark.md",
+      "in_make_verify": false,
+      "produced_utc": "2026-12-30T20:23Z"
     },
     "canary": {
       "build_report": "build/canary/report.json",

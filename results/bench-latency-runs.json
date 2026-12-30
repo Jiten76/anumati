@@ -1,0 +1,1423 @@
+{
+  "schema": "anumati.bench-latency-runs/0",
+  "label": "local harness, synthetic workload, seed 20261221",
+  "package_commit": "782aecf",
+  "rule": "docs/cloud-benchmark.md: the targets count as met only if every run meets both",
+  "runs_meeting_both": 4,
+  "runs": [
+    {
+      "run": "full",
+      "hardware": {
+        "cpu": "Apple M2",
+        "cores": 8,
+        "load_average_at_start": [
+          2.33,
+          5.08,
+          6.88
+        ],
+        "memory_bytes": 17179869184,
+        "os": "Darwin 23.1.0",
+        "python": "3.13.5",
+        "cryptography": "45.0.4"
+      },
+      "met": true,
+      "latency": {
+        "flush": "none",
+        "workers": 8,
+        "rate_per_worker": 1000,
+        "offered_per_s": 8000,
+        "seconds": 20.0,
+        "decisions": 159780,
+        "batches": 142468,
+        "batch_size_mean": 1.12,
+        "batch_size_max": 10,
+        "batch_service_ms": {
+          "p50": 0.345,
+          "p99": 1.007,
+          "max": 10.662
+        },
+        "p50_ms": 0.43,
+        "p99_ms": 1.723,
+        "p999_ms": 2.867,
+        "max_ms": 10.936,
+        "reasons": {
+          "ok": 155073,
+          "over_notional": 4707
+        },
+        "ledger_end_per_worker": [
+          21447,
+          21382,
+          21338,
+          21374,
+          21299,
+          21243,
+          21233,
+          21359
+        ],
+        "gc_mode": "default",
+        "gc_by_worker": [
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.18,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.88,
+              "total_ms": 1.7
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.13,
+              "total_ms": 2.4
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.9,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.13,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.89,
+              "total_ms": 1.7
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.13,
+              "total_ms": 2.4
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.89,
+              "total_ms": 1.7
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.13,
+              "total_ms": 2.4
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.88,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.13,
+              "total_ms": 2.4
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.88,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.13,
+              "total_ms": 2.4
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.87,
+              "total_ms": 1.7
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.14,
+              "total_ms": 2.4
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.89,
+              "total_ms": 1.8
+            }
+          }
+        ],
+        "slow_service_ms_max": 0.0,
+        "slow_examples": [
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "measures": "the decision: check, seal, log append, state update; the flush is the commit, measured separately"
+      }
+    },
+    {
+      "run": "latency-1",
+      "hardware": {
+        "cpu": "Apple M2",
+        "cores": 8,
+        "load_average_at_start": [
+          2.01,
+          3.9,
+          6.07
+        ],
+        "memory_bytes": 17179869184,
+        "os": "Darwin 23.1.0",
+        "python": "3.13.5",
+        "cryptography": "45.0.4"
+      },
+      "met": false,
+      "latency": {
+        "flush": "none",
+        "workers": 8,
+        "rate_per_worker": 1000,
+        "offered_per_s": 8000,
+        "seconds": 20.0,
+        "decisions": 159780,
+        "batches": 140974,
+        "batch_size_mean": 1.13,
+        "batch_size_max": 27,
+        "batch_service_ms": {
+          "p50": 0.352,
+          "p99": 1.12,
+          "max": 26.244
+        },
+        "p50_ms": 0.453,
+        "p99_ms": 2.569,
+        "p999_ms": 24.41,
+        "max_ms": 35.508,
+        "reasons": {
+          "ok": 155073,
+          "over_notional": 4707
+        },
+        "ledger_end_per_worker": [
+          21447,
+          21382,
+          21338,
+          21374,
+          21299,
+          21243,
+          21233,
+          21359
+        ],
+        "gc_mode": "default",
+        "gc_by_worker": [
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.13,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.9,
+              "total_ms": 1.7
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.18,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.87,
+              "total_ms": 1.7
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.21,
+              "total_ms": 2.6
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.9,
+              "total_ms": 1.7
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.2,
+              "total_ms": 2.6
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.88,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.21,
+              "total_ms": 2.6
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.91,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.13,
+              "total_ms": 2.4
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.9,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.15,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.96,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.18,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.86,
+              "total_ms": 1.7
+            }
+          }
+        ],
+        "slow_service_ms_max": 26.24,
+        "slow_examples": [
+          [
+            [
+              0.339,
+              27.6,
+              26.24
+            ],
+            [
+              0.339,
+              27.5,
+              26.24
+            ],
+            [
+              0.34,
+              26.6,
+              26.24
+            ],
+            [
+              0.34,
+              35.5,
+              9.35
+            ],
+            [
+              0.34,
+              35.4,
+              9.35
+            ]
+          ],
+          [
+            [
+              0.328,
+              23.9,
+              18.55
+            ],
+            [
+              0.329,
+              23.7,
+              18.55
+            ],
+            [
+              0.329,
+              23.6,
+              18.55
+            ],
+            [
+              0.331,
+              21.6,
+              18.55
+            ],
+            [
+              0.331,
+              21.5,
+              18.55
+            ]
+          ],
+          [
+            [
+              0.31,
+              22.7,
+              22.31
+            ],
+            [
+              0.31,
+              28.7,
+              6.57
+            ],
+            [
+              0.31,
+              28.5,
+              6.57
+            ],
+            [
+              0.312,
+              27.1,
+              6.57
+            ],
+            [
+              0.314,
+              25.2,
+              6.57
+            ]
+          ],
+          [
+            [
+              0.328,
+              21.8,
+              16.9
+            ],
+            [
+              0.328,
+              21.7,
+              16.9
+            ],
+            [
+              0.329,
+              20.5,
+              16.9
+            ],
+            [
+              0.329,
+              20.1,
+              16.9
+            ],
+            [
+              9.381,
+              25.0,
+              19.66
+            ]
+          ],
+          [
+            [
+              0.337,
+              22.9,
+              18.45
+            ],
+            [
+              0.337,
+              22.7,
+              18.45
+            ],
+            [
+              0.338,
+              21.4,
+              18.45
+            ],
+            [
+              0.339,
+              21.0,
+              18.45
+            ],
+            [
+              0.341,
+              31.2,
+              12.9
+            ]
+          ],
+          [
+            [
+              0.303,
+              21.5,
+              17.03
+            ],
+            [
+              0.304,
+              20.2,
+              17.03
+            ],
+            [
+              0.304,
+              20.1,
+              17.03
+            ],
+            [
+              0.308,
+              25.9,
+              9.6
+            ],
+            [
+              0.309,
+              24.5,
+              9.6
+            ]
+          ],
+          [
+            [
+              0.323,
+              26.7,
+              4.37
+            ],
+            [
+              0.323,
+              26.0,
+              4.37
+            ],
+            [
+              0.324,
+              25.8,
+              4.37
+            ],
+            [
+              0.324,
+              25.1,
+              4.37
+            ],
+            [
+              0.324,
+              25.0,
+              4.37
+            ]
+          ],
+          [
+            [
+              0.307,
+              29.1,
+              7.63
+            ],
+            [
+              0.307,
+              28.8,
+              7.63
+            ],
+            [
+              0.307,
+              28.8,
+              7.63
+            ],
+            [
+              0.309,
+              26.8,
+              7.63
+            ],
+            [
+              0.31,
+              25.9,
+              7.63
+            ]
+          ]
+        ],
+        "measures": "the decision: check, seal, log append, state update; the flush is the commit, measured separately"
+      }
+    },
+    {
+      "run": "latency-2",
+      "hardware": {
+        "cpu": "Apple M2",
+        "cores": 8,
+        "load_average_at_start": [
+          1.89,
+          2.94,
+          4.95
+        ],
+        "memory_bytes": 17179869184,
+        "os": "Darwin 23.1.0",
+        "python": "3.13.5",
+        "cryptography": "45.0.4"
+      },
+      "met": false,
+      "latency": {
+        "flush": "none",
+        "workers": 8,
+        "rate_per_worker": 1000,
+        "offered_per_s": 8000,
+        "seconds": 20.0,
+        "decisions": 159778,
+        "batches": 124976,
+        "batch_size_mean": 1.28,
+        "batch_size_max": 48,
+        "batch_service_ms": {
+          "p50": 0.358,
+          "p99": 1.441,
+          "max": 44.523
+        },
+        "p50_ms": 0.584,
+        "p99_ms": 28.717,
+        "p999_ms": 46.817,
+        "max_ms": 67.812,
+        "reasons": {
+          "ok": 155071,
+          "over_notional": 4707
+        },
+        "ledger_end_per_worker": [
+          21447,
+          21382,
+          21338,
+          21374,
+          21299,
+          21243,
+          21233,
+          21359
+        ],
+        "gc_mode": "default",
+        "gc_by_worker": [
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.25,
+              "total_ms": 2.6
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.87,
+              "total_ms": 1.7
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.14,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.9,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 22,
+              "max_ms": 0.13,
+              "total_ms": 2.6
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.93,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 22,
+              "max_ms": 0.23,
+              "total_ms": 2.8
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.9,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.17,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.91,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.14,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.88,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.14,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.88,
+              "total_ms": 1.7
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.15,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.92,
+              "total_ms": 1.8
+            }
+          }
+        ],
+        "slow_service_ms_max": 26.45,
+        "slow_examples": [
+          [
+            [
+              0.428,
+              22.8,
+              22.84
+            ],
+            [
+              0.428,
+              36.4,
+              13.66
+            ],
+            [
+              0.429,
+              35.3,
+              13.66
+            ],
+            [
+              0.43,
+              33.9,
+              13.66
+            ],
+            [
+              0.43,
+              33.7,
+              13.66
+            ]
+          ],
+          [
+            [
+              0.417,
+              23.6,
+              22.66
+            ],
+            [
+              0.417,
+              23.4,
+              22.66
+            ],
+            [
+              0.417,
+              23.3,
+              22.66
+            ],
+            [
+              0.418,
+              22.9,
+              22.66
+            ],
+            [
+              0.419,
+              33.5,
+              11.43
+            ]
+          ],
+          [
+            [
+              0.399,
+              21.3,
+              20.94
+            ],
+            [
+              0.399,
+              28.9,
+              8.05
+            ],
+            [
+              0.4,
+              28.4,
+              8.05
+            ],
+            [
+              0.401,
+              27.2,
+              8.05
+            ],
+            [
+              0.402,
+              26.8,
+              8.05
+            ]
+          ],
+          [
+            [
+              0.403,
+              24.2,
+              23.61
+            ],
+            [
+              0.403,
+              24.0,
+              23.61
+            ],
+            [
+              0.405,
+              36.6,
+              14.06
+            ],
+            [
+              0.407,
+              34.0,
+              14.06
+            ],
+            [
+              0.408,
+              33.6,
+              14.06
+            ]
+          ],
+          [
+            [
+              0.431,
+              22.9,
+              22.87
+            ],
+            [
+              0.434,
+              32.0,
+              11.55
+            ],
+            [
+              0.434,
+              31.4,
+              11.55
+            ],
+            [
+              0.439,
+              27.0,
+              11.55
+            ],
+            [
+              0.439,
+              26.9,
+              11.55
+            ]
+          ],
+          [
+            [
+              0.395,
+              22.2,
+              22.16
+            ],
+            [
+              0.396,
+              34.7,
+              12.58
+            ],
+            [
+              0.397,
+              33.6,
+              12.58
+            ],
+            [
+              0.398,
+              32.1,
+              12.58
+            ],
+            [
+              0.4,
+              30.6,
+              12.58
+            ]
+          ],
+          [
+            [
+              0.42,
+              22.1,
+              21.72
+            ],
+            [
+              0.42,
+              21.8,
+              21.72
+            ],
+            [
+              0.421,
+              31.8,
+              10.6
+            ],
+            [
+              0.422,
+              30.8,
+              10.6
+            ],
+            [
+              0.422,
+              30.1,
+              10.6
+            ]
+          ],
+          [
+            [
+              0.39,
+              23.9,
+              22.72
+            ],
+            [
+              0.391,
+              23.1,
+              22.72
+            ],
+            [
+              0.391,
+              23.0,
+              22.72
+            ],
+            [
+              0.392,
+              30.5,
+              8.15
+            ],
+            [
+              0.392,
+              29.9,
+              8.15
+            ]
+          ]
+        ],
+        "measures": "the decision: check, seal, log append, state update; the flush is the commit, measured separately"
+      }
+    },
+    {
+      "run": "latency-3",
+      "hardware": {
+        "cpu": "Apple M2",
+        "cores": 8,
+        "load_average_at_start": [
+          2.35,
+          2.92,
+          4.81
+        ],
+        "memory_bytes": 17179869184,
+        "os": "Darwin 23.1.0",
+        "python": "3.13.5",
+        "cryptography": "45.0.4"
+      },
+      "met": true,
+      "latency": {
+        "flush": "none",
+        "workers": 8,
+        "rate_per_worker": 1000,
+        "offered_per_s": 8000,
+        "seconds": 20.0,
+        "decisions": 159780,
+        "batches": 142463,
+        "batch_size_mean": 1.12,
+        "batch_size_max": 13,
+        "batch_service_ms": {
+          "p50": 0.347,
+          "p99": 1.014,
+          "max": 6.516
+        },
+        "p50_ms": 0.434,
+        "p99_ms": 1.75,
+        "p999_ms": 3.094,
+        "max_ms": 9.951,
+        "reasons": {
+          "ok": 155073,
+          "over_notional": 4707
+        },
+        "ledger_end_per_worker": [
+          21447,
+          21382,
+          21338,
+          21374,
+          21299,
+          21243,
+          21233,
+          21359
+        ],
+        "gc_mode": "default",
+        "gc_by_worker": [
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.13,
+              "total_ms": 2.4
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.87,
+              "total_ms": 1.7
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.19,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.88,
+              "total_ms": 1.7
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.16,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.93,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.14,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.88,
+              "total_ms": 1.7
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.14,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.9,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.13,
+              "total_ms": 2.4
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.87,
+              "total_ms": 1.7
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.13,
+              "total_ms": 2.4
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.88,
+              "total_ms": 1.7
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.13,
+              "total_ms": 2.4
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.87,
+              "total_ms": 1.7
+            }
+          }
+        ],
+        "slow_service_ms_max": 0.0,
+        "slow_examples": [
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "measures": "the decision: check, seal, log append, state update; the flush is the commit, measured separately"
+      }
+    },
+    {
+      "run": "latency-4",
+      "hardware": {
+        "cpu": "Apple M2",
+        "cores": 8,
+        "load_average_at_start": [
+          2.29,
+          2.82,
+          4.65
+        ],
+        "memory_bytes": 17179869184,
+        "os": "Darwin 23.1.0",
+        "python": "3.13.5",
+        "cryptography": "45.0.4"
+      },
+      "met": true,
+      "latency": {
+        "flush": "none",
+        "workers": 8,
+        "rate_per_worker": 1000,
+        "offered_per_s": 8000,
+        "seconds": 20.0,
+        "decisions": 159780,
+        "batches": 142576,
+        "batch_size_mean": 1.12,
+        "batch_size_max": 7,
+        "batch_service_ms": {
+          "p50": 0.347,
+          "p99": 1.008,
+          "max": 3.573
+        },
+        "p50_ms": 0.434,
+        "p99_ms": 1.728,
+        "p999_ms": 2.61,
+        "max_ms": 6.843,
+        "reasons": {
+          "ok": 155073,
+          "over_notional": 4707
+        },
+        "ledger_end_per_worker": [
+          21447,
+          21382,
+          21338,
+          21374,
+          21299,
+          21243,
+          21233,
+          21359
+        ],
+        "gc_mode": "default",
+        "gc_by_worker": [
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.15,
+              "total_ms": 2.4
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.89,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.13,
+              "total_ms": 2.4
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.93,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.14,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.89,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.14,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.91,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.16,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.9,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.14,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.87,
+              "total_ms": 1.7
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.25,
+              "total_ms": 2.6
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.92,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.14,
+              "total_ms": 2.4
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.88,
+              "total_ms": 1.7
+            }
+          }
+        ],
+        "slow_service_ms_max": 0.0,
+        "slow_examples": [
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "measures": "the decision: check, seal, log append, state update; the flush is the commit, measured separately"
+      }
+    },
+    {
+      "run": "latency-5",
+      "hardware": {
+        "cpu": "Apple M2",
+        "cores": 8,
+        "load_average_at_start": [
+          2.43,
+          2.81,
+          4.56
+        ],
+        "memory_bytes": 17179869184,
+        "os": "Darwin 23.1.0",
+        "python": "3.13.5",
+        "cryptography": "45.0.4"
+      },
+      "met": true,
+      "latency": {
+        "flush": "none",
+        "workers": 8,
+        "rate_per_worker": 1000,
+        "offered_per_s": 8000,
+        "seconds": 20.0,
+        "decisions": 159780,
+        "batches": 142540,
+        "batch_size_mean": 1.12,
+        "batch_size_max": 34,
+        "batch_service_ms": {
+          "p50": 0.345,
+          "p99": 0.999,
+          "max": 34.249
+        },
+        "p50_ms": 0.432,
+        "p99_ms": 1.733,
+        "p999_ms": 3.021,
+        "max_ms": 43.124,
+        "reasons": {
+          "ok": 155073,
+          "over_notional": 4707
+        },
+        "ledger_end_per_worker": [
+          21447,
+          21382,
+          21338,
+          21374,
+          21299,
+          21243,
+          21233,
+          21359
+        ],
+        "gc_mode": "default",
+        "gc_by_worker": [
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.13,
+              "total_ms": 2.4
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.87,
+              "total_ms": 1.7
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.13,
+              "total_ms": 2.4
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.96,
+              "total_ms": 1.9
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.13,
+              "total_ms": 2.4
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.92,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.25,
+              "total_ms": 2.6
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.91,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.21,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.91,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.18,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.87,
+              "total_ms": 1.7
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.13,
+              "total_ms": 2.4
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.95,
+              "total_ms": 1.8
+            }
+          },
+          {
+            "0": {
+              "count": 21,
+              "max_ms": 0.13,
+              "total_ms": 2.5
+            },
+            "1": {
+              "count": 2,
+              "max_ms": 0.87,
+              "total_ms": 1.7
+            }
+          }
+        ],
+        "slow_service_ms_max": 34.25,
+        "slow_examples": [
+          [],
+          [],
+          [],
+          [],
+          [
+            [
+              0.514,
+              34.3,
+              34.25
+            ],
+            [
+              0.515,
+              43.1,
+              9.91
+            ],
+            [
+              0.516,
+              42.3,
+              9.91
+            ],
+            [
+              0.516,
+              42.3,
+              9.91
+            ],
+            [
+              0.516,
+              42.3,
+              9.91
+            ]
+          ],
+          [],
+          [],
+          []
+        ],
+        "measures": "the decision: check, seal, log append, state update; the flush is the commit, measured separately"
+      }
+    }
+  ]
+}
