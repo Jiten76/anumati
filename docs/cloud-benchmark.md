@@ -26,6 +26,9 @@ The result describes that machine under synthetic load. It is not a claim about 
 
 ## The backup, written on 2026-12-28 before any run
 
+**Done on 2026-12-30: 4 of 6 runs met both targets, so they count as missed**
+(`docs/benchmarks.md`). The laptop was not restarted first, which the plan asked for.
+
 **In use since 2026-12-28:** the owner's Google trial had ended and the budget is $0, so no
 Google machine was created and the laptop pass is the one that counts. In Terminal, after
 the restart:

@@ -33,7 +33,8 @@ if [ "${1:-}" != "--inside" ]; then
   fi
   mkdir "$OUT"
   # Keeps going if the browser window closes; the window only watches the log.
-  nohup bash run.sh --inside > "$OUT/progress.log" 2>&1 &
+  : > "$OUT/progress.log"  # exists before the window starts watching it
+  nohup bash run.sh --inside >> "$OUT/progress.log" 2>&1 &
   pid=$!
   echo "Started. It keeps running if this window closes. To watch again: tail -f $OUT/progress.log"
   tail -n +1 -f "$OUT/progress.log" & t=$!

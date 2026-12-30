@@ -83,6 +83,7 @@ SOURCES: dict[str, tuple[str, str]] = {
     "economics": ("build/numbers/report.json", "make numbers"),
     "bench": ("build/bench/report.json", "make bench"),
     "bench-decision": ("build/bench/report-decision.json", "make bench BENCH_ARGS=\"--only latency\""),
+    "bench-latency-runs": ("build/bench/latency-runs.json", "bash run.sh, docs/cloud-benchmark.md"),
     "bench-commit": ("build/bench/report-commit.json", "make bench BENCH_ARGS=\"--only commit\""),
 }
 IN_VERIFY = ("scenarios", "legit", "canary", "attenuation", "region-limits", "silent-limits", "tamper", "periods", "witness", "watch", "revocation", "crash", "kalshi", "alpaca", "x402", "increase", "options", "withdraw", "crypto", "cards", "review")
@@ -259,7 +260,8 @@ def render(results: Path) -> str:
     classes = len(can["classes"])
     verdicts = sum(c["decisions"] for c in can["classes"].values())
     confirmed = sum(c["confirmed"] for c in can["classes"].values())
-    lat_ok = bd["p99_ms"] <= 5 and bd["p999_ms"] <= 20
+    lr = r["bench-latency-runs"]
+    lat_ok = lr["runs_meeting_both"] == len(lr["runs"])
     pv = bf["proof_verify"]
     th = bf["throughput"]
     worst_commit = max(bc, key=lambda x: x["offered_per_s"])
@@ -323,8 +325,8 @@ def render(results: Path) -> str:
         ("Crash: lost, doubled or over-limit decisions", "0", f"{cr['lost_answers']} lost, {cr['allowed_twice']} doubled, {len(cr['limits_exceeded'])} over a limit in {cr['lives']} kill -9 lives (200, and one to finish the work)", hw, "`make crash`", link["crash"]),
         ("Single proof verification", "p99 at most 1 ms", f"p99 {pv['p99_ms']} ms{'' if pv['p99_ms'] <= 1 else ' (not met on this run)'}", hw, "`make bench`", link["bench"]),
         ("Decision latency, sustained load, one node", "p99 at most 5 ms, p99.9 at most 20 ms",
-         f"p99 {bd['p99_ms']} ms, p99.9 {bd['p999_ms']} ms at {fmt(bd['offered_per_s'])}/s offered, {blab}{'' if lat_ok else ' (not met; the slowest 1% varies widely between runs on this laptop, see docs/benchmarks.md)'}",
-         hw, "`make bench BENCH_ARGS=\"--only latency\"`", link["bench-decision"]),
+         f"p99 {bd['p99_ms']} ms, p99.9 {bd['p999_ms']} ms at {fmt(bd['offered_per_s'])}/s offered, {blab}: the worst of {len(lr['runs'])} runs, {lr['runs_meeting_both']} of which met both targets{'' if lat_ok else ' (counted as not met, see docs/benchmarks.md)'}",
+         hw, "`make bench BENCH_ARGS=\"--only latency\"`", link["bench-latency-runs"]),
         ("Durable commit (decision plus full flush)", "published, no target (decision 0006)",
          f"p99 {worst_commit['p99_ms']} ms at {fmt(worst_commit['offered_per_s'])}/s offered, {blab}", hw, "`make bench BENCH_ARGS=\"--only commit\"`", link["bench-commit"]),
         ("Durable decisions per node", "measured and published", f"{fmt(th['node_per_s'])}/s ({blab}); the 50,000/s design assumption would need {th['nodes_for_50000_per_s']} such nodes (arithmetic, not measured)",

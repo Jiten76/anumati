@@ -27,9 +27,57 @@ per worker by the end of a 20 s latency run).
 | Proof verification | One region-second of 50,000 receipts closed into a signed hour (32 path hashes per proof). 5,000 proofs each verified by the standalone verifier with its signature cache cleared first. | p99 <= 1 ms |
 | Tree build | One 50,000-leaf second tree; reported as the share of one core needed to build one every second. | Published (SPEC unit economics) |
 
-## Current results, 2026-12-26, other work paused
+## Current results, 2026-12-30, six latency runs
 
-The figures in the README. One pass, planned before it started and published as it came
+The figures in the README. One pass under the plan and rule in `docs/cloud-benchmark.md`,
+written before it: six latency runs, and the targets count as met only if **all six** meet
+both. **Four of six did, so the targets count as missed.**
+
+| Latency run, 8,000/s offered (no flush) | p50 | p99 (target 5 ms) | p99.9 (target 20 ms) | Both met |
+|---|---|---|---|---|
+| Inside the full run | 0.43 ms | 1.7 ms | 2.9 ms | yes |
+| On its own, 1 | 0.45 ms | 2.6 ms | 24.4 ms | **no** |
+| On its own, 2 | 0.58 ms | 28.7 ms | 46.8 ms | **no** |
+| On its own, 3 | 0.43 ms | 1.8 ms | 3.1 ms | yes |
+| On its own, 4 | 0.43 ms | 1.7 ms | 2.6 ms | yes |
+| On its own, 5 | 0.43 ms | 1.7 ms | 3.0 ms | yes |
+
+What happened in the two that missed:
+
+- **Run 2:** other programs were using 110% of one core when it started. macOS file
+  syncing (`fileproviderd`) used about 0.8 of a core before and during it. The script had
+  waited its 5 minutes for quiet and then started anyway, as planned.
+- **Run 1:** the slow decisions recorded by all eight workers fall within 0.04 s of each
+  other, 0.3 s into the run. The 15 s samples do not show what caused it.
+
+The four that met both started with other programs under 20% of one core, but so did run 1.
+So the checker can meet the targets on this laptop, with room to spare, and the laptop
+cannot promise it.
+
+**A difference from the plan:** the laptop was not restarted first (its last start was
+2026-12-01). Claude, browsers, Docker and Zoom were closed, but an editor, Creative Cloud
+and other small programs were open. The rule still applies as written, and there is no
+further laptop run.
+
+| Measure | Measured | Target | Status |
+|---|---|---|---|
+| Proof verification, cold | p50 0.22 ms, p99 0.24 ms | p99 <= 1 ms | meets |
+| Tree build, 50,000 leaves | 19.9 ms, 2.0% of one core at 50,000/s | published | |
+| Throughput, one process, batches of 32 | 2,974/s (3,727/s written but not flushed) | published | |
+| Throughput, one node (8 processes), batches of 32 | 8,228/s, 257 flushes/s | published | |
+
+Durable commit curve (every answer waits for its full flush), the separate run:
+
+| Offered | Answer p50 | p99 | p99.9 | Mean batch |
+|---|---|---|---|---|
+| 200/s | 8.1 ms | 16 ms | 19 ms | 1.1 |
+| 400/s | 10.5 ms | 87 ms | 140 ms | 1.2 |
+| 1,000/s | 22.1 ms | 53 ms | 69 ms | 2.0 |
+| 2,000/s | 27.8 ms | 72 ms | 92 ms | 4.1 |
+
+## Results on 2026-12-26, other work paused
+
+One pass, planned before it started and published as it came
 out: `make bench`, then the latency part and the commit part on their own. The code is
 the same as in the section below. The Docker stack and Kubernetes node that used about
 one core were paused, no other tests or builds were running, and the laptop was awake,
@@ -55,7 +103,7 @@ Durable commit curve (every answer waits for its full flush):
 | 1,000/s | 22.7 ms | 57 ms | 71 ms | 2.1 |
 | 2,000/s | 34.5 ms | 96 ms | 121 ms | 5.0 |
 
-The README uses the separate latency run, as it always has, which is the worse of the two.
+The README used the separate latency run, the worse of the two.
 Both runs decided the same 159,780 actions with the same outcomes, and their p99 differs
 by a factor of 21. In each run the slow decisions recorded by the eight worker processes
 fall at about the same moment (about 4.0 s into one, 18.5 s into the other), and the
