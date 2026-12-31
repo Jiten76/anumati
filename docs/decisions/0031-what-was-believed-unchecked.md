@@ -1,6 +1,6 @@
 # 0031: what Anumati believed without checking
 
-Status: **built, waiting for the owner**, 30 December 2026. No frozen file, receipt schema, reason code or
+Status: approved by the owner, 30 December 2026. No frozen file, receipt schema, reason code or
 gateway contract changed. The frozen scenarios (revision 7) hold as they are. New frozen scenarios for these
 rules would need a new signed freeze, which only the owner can make.
 
