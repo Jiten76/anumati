@@ -200,3 +200,28 @@ def test_the_tests_own_logins_are_worth_nothing_to_a_thief(whole: Whole) -> None
     assert check("dt-test")[0] == 403
     status, got = check("gw-test")
     assert status == 200 and got["receipt"]["reason_code"] == "ok", ("the bill's one payment is still there", got)
+
+
+@pytest.mark.parametrize("stolen", ["dr-test", "ad-test"])
+def test_nobody_can_answer_the_watcher_before_it_speaks(whole: Whole, stolen: str) -> None:
+    """The name of an alarm can be worked out. Filed first, as a planted one or as something dull, it must not swallow the real one."""
+    from anumati.cases import alarm_id
+    run = "20261231-000000-abcdef"
+    assert _http(whole.url("cases", "/v1/drill/begin"), {"run": run}, "dr-test")[0] == 201
+    first = {"id": alarm_id("not_allowed", "T-9", "no payment was allowed under its id"), "kind": "clock_test", "why": "nothing happened", "planted": run}
+    _http(whole.url("cases", "/v1/alarms"), first, stolen)
+    whole.moved.append({"transfer_id": "T-9", "client_order_id": "x9", "payee": "acct-mule", "direction": "credit", "currency": "USD", "paid_minor": 99_900, "returned_minor": 0, "final": True})
+    end, seen = time.time() + 8, []
+    while not seen and time.time() < end:
+        seen = [c for c in _http(whole.url("cases", "/v1/open"), token="maria-t")[1]["open"] if c["alarm"].get("payee") == "acct-mule"]
+        time.sleep(0.2)
+    assert seen and not seen[0]["planted"], "a person hears of the theft"
+    assert _http(whole.url("cases", "/v1/answer"), {"id": seen[0]["id"], "what": "handled outside", "why": "called the bank"}, "maria-t")[0] == 200
+
+
+def test_the_daily_test_cannot_speak_for_the_watcher(whole: Whole) -> None:
+    said = {"id": "a1", "kind": "not_allowed", "why": "x"}
+    assert _http(whole.url("cases", "/v1/alarms"), said, "dr-test")[0] == 403
+    assert _http(whole.url("cases", "/v1/alarms"), {"id": "clock-r9", "kind": "clock_test", "why": "x", "planted": "r9"}, "dr-test")[0] == 403, "a run that was not begun"
+    assert _http(whole.url("cases", "/v1/alive"), {}, "dr-test")[0] == 401
+    assert "ANUMATI_ALARM_TOKEN" not in (ROOT / "src" / "anumati" / "drill.py").read_text(), "it does not need that credential"

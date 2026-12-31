@@ -88,11 +88,17 @@ class Cases:
     def alarm(self, *alarms: Mapping[str, Any]) -> int:
         """How many of them are new."""
         with self.lock:
-            new = {a["id"]: dict(a) for a in reversed(alarms) if a["id"] not in self.cases}
+            new = {i: dict(a) for a in reversed(alarms) if (i := self._name(a)) not in self.cases}
             now, runs = self.now(), {str(a.get("planted", "")) for a in new.values()}
             open_runs = {r for r in runs if now - self.runs.get(r, float("-inf")) < 3600}
             self._write_all([("alarm", {"t": now, "id": i, "alarm": a, "planted": p if (p := str(a.get("planted", ""))) in open_runs else ""}) for i, a in reversed(new.items())])
             return len(new)
+
+    def _name(self, a: Mapping[str, Any]) -> str:
+        """An alarm's id can be worked out. Under one that another service has used, it is still an alarm of its own:
+        else whoever holds one service's credential could speak first and swallow what another has to say."""
+        had = self.cases.get(a["id"])
+        return str(a["id"]) if had is None or had["alarm"].get("from") == a.get("from") else f"{a['id']}-{a.get('from')}"
 
     def begin(self, run: str) -> None:
         with self.lock:
@@ -168,7 +174,7 @@ def serve(cases: Cases, senders: Mapping[str, str], people: Mapping[str, str], d
             except ValueError:
                 self.close_connection = True
                 return self.answer(400, {"error": "invalid JSON body"})
-            known = {"/v1/alarms": senders, "/v1/alive": senders, "/v1/answer": people, "/v1/drill": drills, "/v1/drill/begin": drills}.get(self.path)
+            known = {"/v1/alarms": {**senders, **drills}, "/v1/alive": senders, "/v1/answer": people, "/v1/drill": drills, "/v1/drill/begin": drills}.get(self.path)
             if known is None:
                 return self.answer(404, {"error": "not found"})
             who = caller(self.headers, known)
@@ -183,6 +189,9 @@ def serve(cases: Cases, senders: Mapping[str, str], people: Mapping[str, str], d
                 some = doc["alarms"] if set(doc) == {"alarms"} else [doc]
                 if not isinstance(some, list) or not all(isinstance(a, dict) and isinstance(a.get("id"), str) and _ID.match(a["id"]) and isinstance(a.get("kind"), str) for a in some):
                     return self.answer(400, {"error": "an alarm has an id and a kind"})
+                # the daily test's login lies in a service that always runs: it can test the clock, in a run it began, and no more
+                if caller(self.headers, senders) is None and not all(a["kind"] == "clock_test" and a["id"] == f"clock-{a.get('planted')}" and cases.runs.get(str(a["planted"]), 0) > cases.now() - 3600 for a in some):
+                    return self.answer(403, {"error": "this login is for the daily test"})
                 new = cases.alarm(*({**a, "from": who} for a in some))
                 return self.answer(201 if new else 200, {"new": new})
             if self.path == "/v1/drill/begin":

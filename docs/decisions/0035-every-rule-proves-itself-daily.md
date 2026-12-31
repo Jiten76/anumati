@@ -45,3 +45,9 @@ the venue cannot exist, so that would be money.
 bookkeeper's limits, and calling them planted kept the alarm from the people. With the one for the decider they could use up a real bill's only payment. Now the desk signs nothing for
 `--drill-login` and withdraws nothing. A bill that no rule refuses is an alarm there (`drill_login_used`), whatever it says of itself. The decider has a `--drill-login` too: that name may ask
 about the test's own permissions only. Give the test a token of its own in `ANUMATI_GATEWAY_TOKENS`, not the gateway's.
+
+It also held the watcher's own credential for alarms, which was worse. The name of an alarm can be worked out. A thief could file it first, as a planted one, and when the watcher
+named the theft it counted as known already: nobody was told. The test now files its one alarm, for the clock, with its own token, and that token can file nothing else. An alarm that one
+service filed no longer takes the place of another service's.
+
+What stays: whoever controls the test's service can say that a rule passed when it did not. It cannot pay, and it cannot keep an alarm of the watcher or the desk from the people.

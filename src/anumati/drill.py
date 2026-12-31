@@ -286,7 +286,7 @@ class Drill:
 
     def clock(self) -> None:
         """One alarm that nobody answers has to reach the first and then the next."""
-        self.http(f"{self.a.cases}/v1/alarms", {"id": f"clock-{self.run}", "kind": "clock_test", "why": "daily test, nothing happened", "planted": self.run}, "ANUMATI_ALARM_TOKEN")
+        self.http(f"{self.a.cases}/v1/alarms", {"id": f"clock-{self.run}", "kind": "clock_test", "why": "daily test, nothing happened", "planted": self.run}, "ANUMATI_DRILL_TOKEN")
 
     def clocked(self) -> None:
         end, told = time.time() + self.a.clock_s, 0

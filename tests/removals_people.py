@@ -90,6 +90,12 @@ CUTS: list[tuple[str, tuple[str, str], str, str]] = [
     ("the first list is read once", PAYEES, "if not self.log.lines:", "if True:"),
     ("odd bills are counted", ("anumati/bills.py", "tests/test_cases.py"), "n < self.ODD and", "True and"),
     ("a flood of bills is counted", ("anumati/bills.py", "tests/test_cases.py"), "len(did) < self.fast)", "True)"),
+    ("the test's login signs nothing", ("anumati/bills.py", "tests/test_drill.py::test_the_tests_own_logins_are_worth_nothing_to_a_thief"), "only_try=tests)", "only_try=False)"),
+    ("the test's login only tries bills", ("anumati/bills.py", "tests/test_drill.py::test_the_tests_own_logins_are_worth_nothing_to_a_thief"), 'if tests and self.path != "/v1/bills":', "if False:"),
+    ("a stolen test login is noticed", ("anumati/bills.py", "tests/test_drill.py::test_the_tests_own_logins_are_worth_nothing_to_a_thief"), "behaviour.used_by_another(by, now_us())", "pass"),
+    ("the test's login uses up nobody's permission", ("anumati/decider.py", "tests/test_drill.py::test_the_tests_own_logins_are_worth_nothing_to_a_thief"), "if drill and who == drill:", "if False:"),
+    ("one service's alarm does not swallow another's", ("anumati/cases.py", "tests/test_drill.py::test_nobody_can_answer_the_watcher_before_it_speaks"), 'had["alarm"].get("from") == a.get("from")', "True"),
+    ("the test's login files its clock alarm only", ("anumati/cases.py", "tests/test_drill.py::test_the_daily_test_cannot_speak_for_the_watcher"), "if caller(self.headers, senders) is None and not all(", "if False and not all("),
     ("each planted run is counted by itself", ("anumati/bills.py", "tests/test_cases.py"), "if login == self.drill and planted != self.run:", "if False:"),
 ]
 

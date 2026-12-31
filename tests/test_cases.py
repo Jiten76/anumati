@@ -135,7 +135,8 @@ def test_who_may_do_what(tmp_path: Path) -> None:
         for path, doc, ok in (("/v1/alarms", _alarm("b"), "w"), ("/v1/answer", {"id": "a", "what": "stopped", "why": "x"}, "p"), ("/v1/drill/begin", {"run": "r"}, "d"),
                               ("/v1/drill", {"run": "r", "results": {"a": ""}}, "d")):
             for token in {"w", "p", "d", "nobody"} - {ok}:
-                assert _http(u + path, doc, token)[0] == 401, (path, token)
+                # the daily test may file its clock alarm there, and nothing like this one
+                assert _http(u + path, doc, token)[0] == (403 if (path, token) == ("/v1/alarms", "d") else 401), (path, token)
         assert _http(u + "/v1/answer", {"id": "a", "what": "stopped", "why": " "}, "p")[0] == 400
         assert _http(u + "/v1/answer", {"id": "a", "what": "looked at it", "why": "x"}, "p")[0] == 400
         assert _http(u + "/v1/answer", {"id": "zz", "what": "stopped", "why": "x"}, "p")[0] == 404
