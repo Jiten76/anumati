@@ -20,6 +20,9 @@ enforces the rest: the chain starts with the person and only narrows.
 * **A changed bill** is refused while the first stands. Withdraw that one, then enter the new one.
   If the first was already paid, the new one cannot be.
 
+* **A bookkeeper alone can enter only so much in a day** (``--clerk-alone-minor``, decision 0033). What goes over
+  it waits for a person. Without that, whoever steals the bookkeeper's login gets all that the person granted.
+
 A bill is on disk before it is published, and published before it is answered. Entering the same
 bill again gives the same grant, so whoever got no answer asks again.
 
@@ -60,6 +63,7 @@ from anumati.limits import FLOOR, whole
 from anumati.scope import widenings
 
 S = 1_000_000
+DAY_US = 86_400 * S
 ALIKE_US = 20 * 86_400 * S
 RAILS = {"ach": "currencies", "wallet_spend": "assets"}  # where a payee is an account, and where its currency stands
 FIELDS = ("payee", "number", "amount_minor", "currency", "from_us", "until_us")
@@ -105,7 +109,8 @@ def one_payment(body: Mapping[str, Any]) -> str | None:
 
 
 class Desk:
-    def __init__(self, root: Grant, key: Ed25519PrivateKey, agent: str, region: str, path: Path | None = None, level: str = "full") -> None:
+    def __init__(self, root: Grant, key: Ed25519PrivateKey, agent: str, region: str, path: Path | None = None, level: str = "full",
+                 clerk_alone_minor: int | None = None) -> None:
         body = root.body
         self.rail = body["rails"][0] if len(body["rails"]) == 1 else ""
         if self.rail not in RAILS:
@@ -115,6 +120,7 @@ class Desk:
         if set(k for k, v in body["region_shares_minor"].items() if v) != {region}:
             raise SystemExit(f"the desk's grant must give all of its money to {region}: a bill is paid in one region only")
         self.root, self.key, self.agent, self.region, self.level = root, key, agent, region, level
+        self.clerk_alone_minor = clerk_alone_minor
         self.lock = threading.Lock()
         self.bills: dict[tuple[str, str], dict[str, Any]] = {}  # (payee, number read loosely) -> the last entry
         self.entries: list[dict[str, Any]] = []
@@ -145,7 +151,9 @@ class Desk:
             flush_fd(self.fd, self.level)
         self._keep(e)
 
-    def enter(self, payee: str, number: str, amount_minor: int, currency: str, from_us: int, until_us: int, another: bool = False) -> Grant:
+    def enter(self, payee: str, number: str, amount_minor: int, currency: str, from_us: int, until_us: int, another: bool = False,
+              by_person: bool = False, entered_us: int | None = None) -> Grant:
+        entered_us = now_us() if entered_us is None else entered_us
         bill = dict(zip(FIELDS, (payee, number, amount_minor, currency, from_us, until_us), strict=True))
         if not all(isinstance(bill[f], str) and bill[f] for f in ("payee", "number", "currency")):
             raise BillRefused("payee, number and currency must be text")
@@ -166,9 +174,15 @@ class Desk:
             # a withdrawn one counts too: it may have been paid first
             alike = next((e for (p, n), e in self.bills.items() if e["amount_minor"] == amount_minor and e["currency"] == currency
                           and (p, n) != (payee, loose) and (n == loose or p == payee and abs(e["from_us"] - from_us) < ALIKE_US)), None)
-            if alike is not None and not another:
-                raise BillRefused(f"it looks like bill {alike['number']} of {alike['payee']}, for the same amount", person=True)
-            return self._sign(bill, amount_minor, from_us, first)
+            why = [] if alike is None or another else [f"it looks like bill {alike['number']} of {alike['payee']}, for the same amount"]
+            if not by_person and self.clerk_alone_minor is not None:
+                # a withdrawn one counts too: it may have been paid. So does one entered "later" than now, after a clock was set back
+                had = sum(e["amount_minor"] for e in self.entries if not e["withdrawn"] and e.get("clerk_us", entered_us - DAY_US) > entered_us - DAY_US)
+                if had + amount_minor > self.clerk_alone_minor:
+                    why.append(f"{had} were entered in the last day without a person, and with this bill it is more than {self.clerk_alone_minor}")
+            if why:
+                raise BillRefused("; ".join(why), person=True)
+            return self._sign(bill, amount_minor, from_us, first, **({} if by_person else {"clerk_us": entered_us}))
 
     def _entries(self, bill: Mapping[str, Any]) -> list[dict[str, Any]]:
         return [e for e in self.entries if identity(e) == identity(bill)]
@@ -311,7 +325,7 @@ def serve(desk: Desk, out: Publisher, clerks: Mapping[str, str], people: Mapping
                         return self.answer(400, {"error": f"a bill has {', '.join(FIELDS)}"})
                     if another and person is None:
                         return self.answer(403, {"error": "only a person can say that it is another bill"})
-                    g = desk.enter(**doc, another=another)
+                    g = desk.enter(**doc, another=another, by_person=person is not None)
                     out.grant(g)
                     return self.answer(201, {"grant": g.grant_hash})
                 if self.path == "/v1/again":
@@ -353,6 +367,7 @@ def main() -> None:
     ap.add_argument("--key", type=Path, help="the desk's own private key (python -m anumati.keys FILE)")
     ap.add_argument("--deciders", default="", help="the region's deciders, comma separated; with --bank, a person can have a failed payment made again")
     ap.add_argument("--bank", default="", help="where the bank's own transfers are read: GET /transfers?client_order_id=")
+    ap.add_argument("--clerk-alone-minor", type=int, help="what bookkeepers may enter in one day, all together, before a person has to enter the rest")
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=8098)
     a = ap.parse_args()
@@ -361,7 +376,10 @@ def main() -> None:
     roots = [g for g in given if g.grantee.startswith("platform:")]
     if len(roots) != 1:
         raise SystemExit(f"{a.root} must hold one grant to a platform: desk")
-    desk = Desk(roots[0], private(a.key) if a.key else harness_private_key(roots[0].grantee), a.agent, a.region, a.file)
+    desk = Desk(roots[0], private(a.key) if a.key else harness_private_key(roots[0].grantee), a.agent, a.region, a.file,
+                clerk_alone_minor=a.clerk_alone_minor)
+    if a.clerk_alone_minor is None:
+        print("a bookkeeper alone can enter bills up to the person's whole grant; use --clerk-alone-minor", file=sys.stderr, flush=True)
     if not a.key:
         print("signing with the lab key, which anyone can derive; use --key", file=sys.stderr, flush=True)
     out = Publisher(a.authority, os.environ.get("ANUMATI_DESK_TOKEN", ""))

@@ -8,6 +8,7 @@ Two processes, a bills desk for bank and wallet payments, three keepers if one m
 | `python -m anumati.decider` | decides one region's payments: `POST /v1/check` returns the receipt |
 | `python -m anumati.bills` | signs one grant for each bill, so an agent pays only what is owed |
 | `python -m anumati.keeper` | keeps a copy of a region's decision log, for one decider at a time |
+| `python -m anumati.payment_watch` | runs all the time: names a payment at the bank that nobody allowed, says when it cannot see, and can have the permission withdrawn (decision 0033) |
 | `python -m anumati.payment_audit` | matches a venue's own list of orders to the proven receipts, the caps and the gateway's log |
 
 The rules each one keeps are at the top of its source file. In short:
@@ -35,6 +36,8 @@ the desk's `--root` file and into the deciders' grants. The desk's token is in
 (token in `ANUMATI_BANK_TOKEN`), and give the deciders `ANUMATI_DESK_TOKENS`.
 
 - `python -m anumati.life --log ... --bills ... --transfers ...` names what is not in order. Run it on a schedule.
+- `--clerk-alone-minor` limits what bookkeepers enter in a day without a person. Without it, a stolen bookkeeper's
+  login is worth the person's whole grant.
 - `POST /v1/again` with `payee`, `number` and `until_us`, with a person's token, returns a grant for
   what is missing. It is refused while an earlier payment is not final at the bank.
 - If the bank states that a payment never came and never will, add
