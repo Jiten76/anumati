@@ -73,6 +73,10 @@ addresses. The rules and how they were checked are in
 
 - One decider is in charge. The other says `"standby": true` and takes over when a majority of
   the keepers have heard nothing for 2 seconds. Taking over too early is safe, only wasteful.
+- The one standing by reads along (decision 0032), so taking over does not take longer when the log is long.
+  Its `/healthz` says `"missing"`, how many decisions it does not have yet, and `"withdrawals_read"`. Watch
+  both: a standby that is far behind takes that much longer. After **both** deciders stopped, the first one
+  back reads everything from the first decision on.
 - An answer leaves once two of the three keepers have its record on disk. With one keeper lost
   payments go on; with two lost there are no answers, and none are lost.
 - A decider that was replaced stops with exit code 70. Let a supervisor start it again: it

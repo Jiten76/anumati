@@ -19,9 +19,13 @@ from pathlib import Path
 import pytest
 from test_decider_service import CAP, REGION, ROOT, Service, _free_port, _http
 
-from anumati.decisionlog import HEADER, LogCorrupt, read_frames
+from anumati.check import RegionState
+from anumati.decider import load_grants
+from anumati.decisionlog import HEADER, Copy, LogCorrupt, read_frames
+from anumati.grants import Registry
 from anumati.harness import FROZEN
-from anumati.keeper import TERM, Keeper
+from anumati.keeper import PAGE_BYTES, TERM, Keeper
+from anumati.quorum import Quorum
 from anumati.quorum_model import QUICK, WEAKENED, explore
 
 DECIDERS, KEEPERS = ("a", "b"), ("k0", "k1", "k2")
@@ -368,6 +372,148 @@ def test_an_existing_log_moves_to_new_keepers_only_when_told(region):
     region.in_charge("a", 20)
     assert region.pay("a", "k0", seen=seen)[0] == "replayed"
     assert region.pay("a", "k1", seen=seen)[0] == "ok"
+
+
+def _up_to_date(region: Region, name: str, within: float = 15) -> None:
+    end, doc = time.time() + within, {}
+    while time.time() < end:
+        doc = _http(region.url(name, "/healthz"))[1]
+        if doc.get("standby") and doc["missing"] == 0 and doc["withdrawals_read"]:
+            return
+        time.sleep(0.05)
+    raise AssertionError(f"{doc}\n{(region.d / f'{name}.err').read_text()}")
+
+
+def test_the_one_standing_by_already_has_what_was_decided(region):
+    """Decision 0032. On rented machines the next decider read 1.1 million decisions from the first
+    one on when it took over, and the region had no decider for more than 75 seconds."""
+    region.up()
+    for i in range(5):
+        region.pay("a", f"k{i}")
+    time.sleep(1)  # it looks at least every 0.7 s
+    _up_to_date(region, "b")
+    logs = [(region.d / n / f"{REGION}.log").read_bytes() for n in DECIDERS]
+    assert logs[0] == logs[1] and len(read_frames(logs[1])[0]) == 5, "it waited until it was in charge"
+    region.kill("a")
+    region.in_charge("b", 15)
+    assert region.pay("b", "k4")[0] == "replayed"
+    assert [region.pay("b", f"m{i}")[0] for i in range(6)] == ["ok"] * 5 + ["over_market_cap"]
+
+
+class Near:
+    """A link to a keeper in this process."""
+
+    def __init__(self, keeper: Keeper) -> None:
+        self.url, self.keeper, self.down, self.reads = "near", keeper, False, []
+
+    def ask(self, method, path, doc=None):
+        if self.down:
+            raise OSError("down")
+        if path == "/v1/state":
+            return self.keeper.state()
+        if path == "/v1/promise":
+            return self.keeper.promise(doc["term"])
+        q = dict(x.split("=") for x in path.split("?")[1].split("&"))
+        self.reads.append(int(q["after"]))
+        return self.keeper.read(int(q["after"]), int(q["term"]) if "term" in q else None, q.get("before"))
+
+
+@pytest.fixture
+def standby(region, tmp_path):
+    """Ten real decisions, and a decider standing by whose three keepers are in this process."""
+    region.run("a", "alone")
+    region.in_charge("a")
+    for i in range(10):
+        assert region.pay("a", f"k{i}", 100)[0] == "ok"
+    region.kill("a")
+    data, texts, off = (region.d / "a" / f"{REGION}.log").read_bytes(), [], 0
+    while off < len(data):
+        length = HEADER.unpack_from(data, off)[0]
+        texts.append(data[off + HEADER.size:off + HEADER.size + length])
+        off += HEADER.size + length
+    keepers = [_keeper(tmp_path / f"near{n}") for n in range(3)]
+    quorum = Quorum(REGION, ["http://a:1", "http://b:1", "http://c:1"], "t")
+    quorum.links = [Near(k) for k in keepers]
+    grants: Registry = load_grants(region.d / "grants")
+    fresh = lambda: RegionState(region=REGION, policy_versions={"p1"}, revocation_watermark_us=-1)  # noqa: E731
+    return texts, keepers, quorum, lambda name="s": Copy(tmp_path / name / f"{REGION}.log", fresh, grants, "os", quorum)
+
+
+def _spent(copy: Copy) -> tuple[int, int]:
+    return copy.rep.records, len(copy.state.decided_action_ids)
+
+
+def test_taking_charge_reads_only_what_is_missing(standby):
+    texts, keepers, quorum, make = standby
+    for k in keepers:
+        k.promise(5)
+        k.store(5, 0, None, [(5, t) for t in texts[:8]])
+    copy = make()
+    while quorum.behind(quorum.states()) > 0:
+        quorum.keep_up(quorum.states())
+        copy.catch_up()
+    assert _spent(copy) == (8, 8)
+    for k in keepers:
+        k.store(5, 8, k.tips[-1], [(5, t) for t in texts[8:]])
+    for link in quorum.links:
+        link.reads.clear()
+    copy.take_charge(False)
+    assert _spent(copy) == (10, 10)
+    assert [n for link in quorum.links for n in link.reads] == [8], "it read again what it had"
+    assert read_frames(copy.path.read_bytes())[0][-1] == json.loads(texts[-1])
+
+
+def test_a_decision_that_lost_its_place_is_not_counted(standby):
+    """What one standing by reads may still be replaced. It must notice, and spend nothing for it."""
+    texts, keepers, quorum, make = standby
+    for k in keepers:
+        k.promise(5)
+        k.store(5, 0, None, [(5, t) for t in texts[:6]])
+    copy = make()
+    quorum.keep_up(quorum.states())
+    copy.catch_up()
+    assert _spent(copy) == (6, 6)
+    other = json.loads(texts[6])
+    other["seq"] = 5  # another decision in the place of the fifth
+    for k in keepers:
+        k.promise(9)
+        k.store(9, 4, k.tips[3], [(9, json.dumps(other, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode())])
+    copy.take_charge(False)
+    ids = [json.loads(t)["receipt"]["action"]["action_id"] for t in texts]
+    assert _spent(copy) == (5, 5)
+    assert set(copy.state.decided_action_ids) == {*ids[:4], ids[6]}
+    assert len(read_frames(copy.path.read_bytes())[0]) == 5
+    aside = read_frames(next(copy.path.parent.glob("*.aside-*")).read_bytes())[0]
+    assert [d["receipt"]["action"]["action_id"] for d in aside] == ids[4:6], "what lost its place is kept beside the log"
+
+
+def test_taking_charge_in_the_middle_of_catching_up(standby):
+    texts, keepers, quorum, make = standby
+    for k in keepers:
+        k.promise(5)
+        k.store(5, 0, None, [(5, t) for t in texts])
+    copy = make()
+    whole = keepers[0].read(0, None)["records"]
+    assert len(whole) == 10 and sum(len(t) for t in texts) < PAGE_BYTES // 8
+    quorum._read(0, "", 4)
+    copy.catch_up()
+    assert _spent(copy) == (4, 4)
+    quorum._read(0, "", 7)  # read, and not in the state yet
+    quorum.links[0].down = True
+    copy.take_charge(False)
+    assert _spent(copy) == (10, 10) and not list(copy.path.parent.glob("*.aside-*"))
+
+
+def test_only_what_a_majority_holds_is_followed(standby):
+    texts, keepers, quorum, make = standby
+    for k in keepers:
+        k.promise(5)
+        k.store(5, 0, None, [(5, t) for t in texts[:3]])
+    keepers[1].store(5, 3, keepers[1].tips[-1], [(5, t) for t in texts[3:]])
+    copy = make()
+    quorum.keep_up(quorum.states())
+    copy.catch_up()
+    assert _spent(copy) == (3, 3) and quorum.behind(quorum.states()) == 0
 
 
 def _keeper(path: Path) -> Keeper:

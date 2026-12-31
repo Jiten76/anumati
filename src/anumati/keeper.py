@@ -10,7 +10,8 @@ stops a decider that was replaced and does not know it.
 ``POST /v1/promise`` ``{"region", "term"}`` promises a term and says how full its log is.
 ``POST /v1/records`` ``{"region", "term", "at", "before", "records": [[term, text], ...]}`` stores
 records after its first ``at``; an empty list is a sign of life. ``GET /v1/records?after=N`` reads
-them back. ``GET /v1/state`` says what it holds. All need the keeper token
+them back: with ``&term=T`` for the decider that holds the promise, without it for one that stands by
+(decision 0032). ``&before=TIP`` asks for them only if they follow that log. ``GET /v1/state`` says what it holds. All need the keeper token
 (``ANUMATI_KEEPER_TOKENS``, ``name=token`` pairs).
 
 Everything is on disk before it is answered. Records that lose their place, because the decider
@@ -35,7 +36,7 @@ from typing import Any
 
 from anumati.authority import JsonHandler, Server, caller, tokens
 from anumati.decisionlog import HEADER, LogCorrupt, _flush_dir, flush_fd, frame, whole_frame_after
-from anumati.quorum_rules import OLD, may_promise, place
+from anumati.quorum_rules import GAP, OLD, follows, may_promise, place
 
 PAGE_BYTES = 4 << 20
 TERM = 8  # bytes of the term in front of each record
@@ -171,13 +172,17 @@ class Keeper:
             self.heard = time.monotonic()
             return {"promised": self.promised, "held": at + len(records)}
 
-    def read(self, after: int, term: int) -> dict[str, Any]:
-        """Records for the decider that holds the promise ``term``, until somebody else does."""
+    def read(self, after: int, term: int | None, before: str | None = None) -> dict[str, Any]:
+        """Records for the decider that holds the promise ``term``, until somebody else does. Without
+        a term they are for one that stands by: some may still lose their place."""
         with self.lock:
-            if term != self.promised:
+            if term is not None and term != self.promised:
                 return {"promised": self.promised, "refused": OLD}
+            if before is not None and not follows(self.tips, after, before):
+                return {"promised": self.promised, "refused": GAP, "length": len(self.ends)}
             out, size, n = [], 0, after
-            while n < len(self.ends) and size < PAGE_BYTES:
+            # small pages for one that stands by: the decider in charge waits for this lock
+            while n < len(self.ends) and size < (PAGE_BYTES if term is not None else PAGE_BYTES // 8):
                 start = self._end(n)
                 body = os.pread(self.fd, self.ends[n] - start, start)[HEADER.size:]
                 out.append([self.terms[n], body[TERM:].decode()])
@@ -222,12 +227,12 @@ def serve(keeper: Keeper, deciders: Mapping[str, str], host: str, port: int) -> 
                 return self.answer(200, keeper.state())
             query = urllib.parse.parse_qs(url.query)
             try:
-                after, term = int(query["after"][0]), int(query["term"][0])
+                after, term = int(query["after"][0]), int(query["term"][0]) if "term" in query else None
             except (KeyError, ValueError):
-                return self.answer(400, {"error": "after and term are needed"})
+                return self.answer(400, {"error": "after is needed, and term is a number"})
             if url.path != "/v1/records" or after < 0:
                 return self.answer(404, {"error": "not found"})
-            self._say(keeper.read(after, term))
+            self._say(keeper.read(after, term, query.get("before", [None])[0]))
 
         def _say(self, doc: dict[str, Any]) -> None:
             self.answer(409 if "refused" in doc else 200, doc)

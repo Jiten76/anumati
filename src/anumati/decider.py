@@ -59,6 +59,7 @@ write that directory decides who may spend.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import queue
@@ -79,13 +80,13 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from anumati.authority import PAGE, JsonHandler, Server, caller, now_us, steady_us, tokens
 from anumati.bills import one_payment
 from anumati.check import ENVELOPE, CheckResult, Policy, RegionState, not_in_force
-from anumati.decisionlog import DecisionLog, LogCorrupt, Recovery, refuse_unrecordable
+from anumati.decisionlog import Copy, DecisionLog, LogCorrupt, Recovery, refuse_unrecordable
 from anumati.grants import Grant, Registry, signature_ok
 from anumati.harness import _receipt_body
 from anumati.herald import from_env
 from anumati.keys import public
 from anumati.quorum import NoMajority, Quorum
-from anumati.quorum_rules import knows
+from anumati.quorum_rules import knows, majority
 from anumati.revocation import RegionView, authority_key
 
 MAX_BATCH = 256
@@ -170,22 +171,38 @@ class Waiting:
 class Decider:
     def __init__(self, region: str, log_path: Path, registry: Registry, policy_doc: Mapping[str, Any],
                  stop: Callable[[str], None], level: str = "full", clock: Callable[[], int] = now_us,
-                 quorum: Quorum | None = None, first: bool = False, feed: GrantFeed | None = None,
+                 quorum: Quorum | None = None, feed: GrantFeed | None = None,
                  authority: Ed25519PublicKey | None = None, steady: Callable[[], int] = steady_us) -> None:
         self.feed = feed
         self.steady, self.heard = steady, (-1, 0)  # the last record's date, and when it came
         self.region, self.registry, self.stop, self.clock = region, registry, stop, clock
         self.policy_doc = {**policy_doc, "clock_source": "system-utc"}
         self.policy = Policy.from_frozen(policy_doc)
-        self.state = RegionState(region=region, policy_versions={self.policy.version}, revocation_watermark_us=-1)
+
+        def fresh() -> RegionState:
+            return RegionState(region=region, policy_versions={self.policy.version}, revocation_watermark_us=-1)
+
         self.view = RegionView(pub=authority or authority_key().public_key())
         self.view_lock = threading.RLock()
         self.current = False  # has the revocation feed been caught up once
         self.queue: queue.Queue[Waiting] = queue.Queue(MAX_WAITING)
         self.log: DecisionLog
         self.recovery: Recovery
-        self.log, self.recovery = DecisionLog.open(log_path, self.state, registry, level=level, quorum=quorum, first=first)
         self.behind = log_path.with_name(log_path.name + ".behind")
+        self.copy = Copy(log_path, fresh, registry, level, quorum) if quorum else None  # until take_charge() it only stands by
+        if self.copy is None:
+            self.state = fresh()
+            self.log, self.recovery = DecisionLog.open(log_path, self.state, registry, level=level)
+            self._not_older(log_path)
+
+    def take_charge(self, first: bool = False) -> None:
+        """``NoMajority`` if this decider is not in charge now: ask again."""
+        assert self.copy is not None
+        self.log, self.recovery = DecisionLog.of(self.copy, first)
+        self.state = self.copy.state
+        self._not_older(self.copy.path)
+
+    def _not_older(self, log_path: Path) -> None:
         if self.behind.exists():
             doc = json.loads(self.behind.read_text())
             if not knows(self.log.marks, (doc["length"], doc["mark"])):
@@ -323,6 +340,8 @@ def _seen(doc: Mapping[str, Any]) -> tuple[int, str] | None:
 
 class DeciderServer(Server):
     decider: Decider | None = None  # None: standing by
+    standing_by: Decider | None = None
+    missing: int | None = None  # records that a majority holds and the one standing by does not, when it last looked
 
 
 def serve(decider: Decider | None, gateways: Mapping[str, str], host: str, port: int, desks: Mapping[str, str] | None = None) -> DeciderServer:
@@ -355,7 +374,8 @@ def serve(decider: Decider | None, gateways: Mapping[str, str], host: str, port:
                 return self.answer(404, {"error": "not found"})
             decider = self.server.decider
             if decider is None:
-                return self.answer(200, {"ok": True, "standby": True})
+                by = self.server.standing_by
+                return self.answer(200, {"ok": True, "standby": True, "missing": self.server.missing, "withdrawals_read": by is not None and by.current})
             age = (now_us() - decider.view.watermark_us) // 1000 if decider.view.watermark_us >= 0 else None
             self.answer(200 if decider.current else 503, {
                 "ok": decider.current, "region": decider.region, "decisions": decider.log.seq, "flushes": decider.log.flushes,
@@ -401,15 +421,48 @@ def serve(decider: Decider | None, gateways: Mapping[str, str], host: str, port:
     return server
 
 
-def stand_by(quorum: Quorum, start: Callable[[], Decider]) -> Decider:
-    """Wait until the region has no decider, then take charge. More than one may try at once."""
+def stand_by(quorum: Quorum, decider: Decider, server: DeciderServer, first: bool = False) -> None:
+    """Keep up with the region's log until the region has no decider, then take charge. More than one
+    may try at once."""
+    copy, feed, told = decider.copy, decider.feed, ""
+    assert copy is not None
+
+    def grants() -> str:
+        """The log may name a grant from the first moment the authority has it."""
+        try:
+            if feed:
+                with feed.lock:
+                    feed.read()
+        except OSError as e:
+            return f"grants cannot be read from the authority: {e}"
+        return ""
+
     while True:
         time.sleep(0.2 + random.random() * 0.5)
-        if quorum.quiet():
+        states = quorum.states()
+        if quorum.quiet(states):
+            if why := grants():  # if the log needs one of them, recovery stops and says so
+                print(why, file=sys.stderr, flush=True)
             try:
-                return start()
+                return decider.take_charge(first)
             except NoMajority as e:
                 print(f"not in charge: {e}", file=sys.stderr, flush=True)
+        elif quorum.behind(states) > 0 or copy.behind_the_quorum():
+            why, until = "", time.monotonic() + 1  # then look again whether somebody is in charge
+            try:
+                while not why and (quorum.behind(states) > 0 or copy.behind_the_quorum()) and time.monotonic() < until:
+                    if quorum.behind(states) > 0:
+                        quorum.keep_up(states)
+                    why = grants()  # after the records: one of them may be about a grant of a moment ago
+                    if not why:
+                        copy.catch_up()
+            except (OSError, NoMajority) as e:
+                why = str(e)
+            if why and why != told:
+                print(f"standing by, not up to date: {why}", file=sys.stderr, flush=True)
+            told = why
+        if sum(s is not None for s in states) >= majority(len(states)):
+            server.missing = max(0, quorum.behind(states)) + copy.behind_the_quorum()
 
 
 def watch(quorum: Quorum) -> None:
@@ -456,28 +509,32 @@ def main() -> None:
     feed = GrantFeed(a.authority.rstrip("/"), registry, a.allow_open_grants)
 
     def start() -> Decider:
+        return Decider(a.region, a.data / f"{a.region}.log", registry, json.loads(a.policy.read_text()), _exit,
+                       quorum=quorum, feed=feed, authority=signer)
+
+    follow = functools.partial(threading.Thread, args=(a.authority.rstrip("/"),), daemon=True)
+    if quorum is None:
         try:
             with feed.lock:
                 feed.read()
         except OSError as e:  # if the log needs one of them, recovery stops and says so
             print(f"grants cannot be read from the authority: {e}", file=sys.stderr, flush=True)
-        return Decider(a.region, a.data / f"{a.region}.log", registry, json.loads(a.policy.read_text()), _exit,
-                       quorum=quorum, first=a.first_start, feed=feed, authority=signer)
-
-    if quorum is None:
         decider = start()  # before the port is open: until then a gateway knows its call did not arrive
         server = serve(decider, gateways, a.host, a.port, desks)
         threading.Thread(target=server.serve_forever, daemon=True).start()
     else:
         server = serve(None, gateways, a.host, a.port, desks)
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        decider = stand_by(quorum, start)
+        decider = server.standing_by = start()
+        follow(target=decider.follow).start()  # also while it stands by: a day has 172,800 records of the authority
+        stand_by(quorum, decider, server, a.first_start)
         threading.Thread(target=watch, args=(quorum,), daemon=True).start()
         print(f"in charge of {a.region}: term {quorum.term}, {decider.recovery.records} decisions"
               + (f"; this machine had others, now in {decider.recovery.behind}" if decider.recovery.behind else ""), file=sys.stderr, flush=True)
     server.decider = decider
     from_env(a.region, decider.log.digests, decider.log.marks, decider.log.secured)
-    threading.Thread(target=decider.follow, args=(a.authority.rstrip("/"),), daemon=True).start()
+    if quorum is None:
+        follow(target=decider.follow).start()
     decider.loop()  # returns only after _exit
 
 

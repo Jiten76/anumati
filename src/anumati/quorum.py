@@ -6,6 +6,10 @@ Taking charge: ask every keeper for a term nobody had before. With the promise o
 continue from the fullest log among them. Any record an earlier decider released is in that log,
 because its majority and this one share a keeper.
 
+Standing by (decision 0032): read what a majority holds as it comes, so that little is missing when
+this decider takes charge. What was read this way is a guess until then. It is used only if its tip, the
+name of the whole log up to there, is also in the log that is continued; else all is read anew.
+
 Securing: each keeper has its own thread, so a slow or lost one holds nobody up. An answer may
 leave once a majority confirmed its record in this term. If no majority can be reached, the
 decider waits, for as long as it takes, and answers nothing. If a keeper names a higher term,
@@ -25,7 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from anumati.keeper import next_tip
-from anumati.quorum_rules import GAP, fullest, majority, secured
+from anumati.quorum_rules import GAP, fullest, held_by_majority, majority, secured
 
 TIMEOUT_S = 2.0
 ALIVE_S = 0.4  # a sign of life at least this often
@@ -87,6 +91,7 @@ class Quorum:
         self.term = 0
         self.records: list[tuple[int, bytes]] = []
         self.tips: list[str] = []
+        self.anew = 0  # how often what was read turned out not to be the region's log
         self.start = 0  # records before this one are from earlier terms
         self.held = [0] * len(urls)  # confirmed by each keeper in this term
         self.change = threading.Condition()
@@ -106,15 +111,41 @@ class Quorum:
         with ThreadPoolExecutor(len(self.links)) as pool:
             return list(pool.map(one, self.links))
 
-    def quiet(self) -> bool:
+    def states(self) -> list[dict[str, Any] | None]:
+        return self._all("GET", "/v1/state")
+
+    def quiet(self, states: list[dict[str, Any] | None]) -> bool:
         """Has a majority heard from no decider for a while? Only a hint about when to try:
         taking over from a decider that is alive is safe, just a waste."""
-        states = self._all("GET", "/v1/state")
         return sum(s is not None and s["quiet_s"] > QUIET_S for s in states) >= majority(len(self.links))
 
-    def take_charge(self) -> list[bytes]:
-        """Returns the region's records. ``NoMajority`` if it did not work out this time."""
-        states = [s for s in self._all("GET", "/v1/state") if s is not None]
+    def _read(self, i: int, more: str, upto: int) -> None:
+        """One page from keeper ``i``, behind what is here. If its log is not the one read so far,
+        all that was read is dropped, to be read anew."""
+        n = len(self.records)
+        page = self.links[i].ask("GET", f"/v1/records?after={n}{more}" + (f"&before={self.tips[-1]}" if n else ""))
+        if "refused" in page:
+            if page["refused"] != GAP:
+                raise NoMajority("another decider is taking over")
+            self.records, self.tips, self.anew = [], [], self.anew + 1
+            return
+        for term, text in page["records"][:upto - n]:
+            self.records.append((term, text.encode()))
+            self.tips.append(next_tip(self.tips[-1] if self.tips else None, *self.records[-1]))
+
+    def behind(self, states: list[dict[str, Any] | None]) -> int:
+        """How many records a majority holds that are not here."""
+        return held_by_majority([s["length"] for s in states if s is not None and s["region"] == self.region], len(self.links)) - len(self.records)
+
+    def keep_up(self, states: list[dict[str, Any] | None]) -> None:
+        """Standing by: read one page."""
+        there = [(i, s) for i, s in enumerate(states) if s is not None and s["region"] == self.region]
+        i, _ = there[fullest([(s["last_term"], s["length"]) for _, s in there])]
+        self._read(i, "", len(self.records) + self.behind(states))
+
+    def take_charge(self) -> None:
+        """After this ``records`` is the region's log. ``NoMajority`` if it did not work out this time."""
+        states = [s for s in self.states() if s is not None]
         need = majority(len(self.links))
         if len(states) < need:
             raise NoMajority(f"{len(states)} of {len(self.links)} keepers answer")
@@ -128,22 +159,16 @@ class Quorum:
         if len(got) < need:
             raise NoMajority(f"{len(got)} of {len(self.links)} keepers promised")
         i, best = got[fullest([(s["last_term"], s["length"]) for _, s in got])]
-        records: list[tuple[int, bytes]] = []
-        tips: list[str] = []
-        while len(records) < best["length"]:
-            try:
-                page = self.links[i].ask("GET", f"/v1/records?after={len(records)}&term={self.term}")
-            except OSError as e:
-                raise NoMajority(str(e)) from e
-            if "refused" in page:
-                raise NoMajority("another decider is taking over")
-            for term, text in page["records"]:
-                records.append((term, text.encode()))
-                tips.append(next_tip(tips[-1] if tips else None, *records[-1]))
-        if (tips[-1] if tips else None) != best["tip"]:
+        try:
+            # asked even when nothing is missing: is what was read while standing by the beginning of its log?
+            self._read(i, f"&term={self.term}", best["length"])
+            while len(self.records) < best["length"]:
+                self._read(i, f"&term={self.term}", best["length"])
+        except OSError as e:
+            raise NoMajority(str(e)) from e
+        if (self.tips[-1] if self.tips else None) != best["tip"]:
             raise SystemExit(f"{self.links[i].url} gave records that are not the ones it named")
-        self.records, self.tips, self.start = records, tips, len(records)
-        return [text for _, text in records]
+        self.start = len(self.records)
 
     def begin(self) -> None:
         self.sending = len(self.records)

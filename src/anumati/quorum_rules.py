@@ -35,12 +35,23 @@ def place(promised: int, tips: Sequence[Tip], term: int, at: int, before: Tip | 
     message that comes twice or late does no harm."""
     if term < promised:
         return OLD
-    if at > len(tips) or (at and tips[at - 1] != before):
+    if not follows(tips, at, before):
         return GAP
     for i, tip in enumerate(new):
         if at + i >= len(tips) or tips[at + i] != tip:
             return at + i, i
     return len(tips), len(new)
+
+
+def follows(tips: Sequence[Tip], at: int, before: Tip | None) -> bool:
+    """Is ``before`` the name of the first ``at`` records of this log? Then they are the same records."""
+    return at <= len(tips) and (at == 0 or tips[at - 1] == before)
+
+
+def held_by_majority(lengths: Sequence[int], keepers: int) -> int:
+    """How far one that stands by reads. Not a promise that these records keep their place: when it
+    takes charge, :func:`follows` must say so."""
+    return sorted(lengths, reverse=True)[majority(keepers) - 1] if len(lengths) >= majority(keepers) else 0
 
 
 def fullest(logs: Sequence[tuple[int, int]]) -> int:

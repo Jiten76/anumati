@@ -263,34 +263,44 @@ def recover(path: Path, state: RegionState, reg: Registry, level: str = "full", 
     data = path.read_bytes()
     docs, good, torn = read_frames(data)
     at = 0
-    for i, doc in enumerate(docs, start=1):
-        if doc.get("schema") != SCHEMA or doc.get("seq") != i:
-            raise LogCorrupt(f"record {i} has schema {doc.get('schema')!r} and seq {doc.get('seq')!r}")
-        receipt = doc["receipt"]
-        problems = verify_leaf(receipt)
-        if problems:
-            raise LogCorrupt(f"record {i}: {'; '.join(problems)}")
-        if receipt["region"] != state.region:
-            raise LogCorrupt(f"record {i} is from region {receipt['region']}, this log belongs to {state.region}")
-        apply_receipt(receipt, state, reg)
-        rep.digests.append(hashlib.sha256(payload_of(i, receipt)).digest())
-        rep.marks.append(mark_after(rep.marks[-1] if rep.marks else "", rep.digests[-1]))
-        rep.records += 1
-        rep.allows += receipt["decision"] == "allow"
-        _find(rep, receipt, at)
+    for doc in docs:
+        _replay(rep, doc, at, state, reg)
         at += HEADER.size + int(HEADER.unpack_from(data, at)[0])
     rep.good_length = good
     if torn and repair_torn:
-        rep.torn_bytes = len(data) - good
-        side = path.with_name(f"{path.name}.torn-{good}")
-        side.write_bytes(data[good:])
-        with open(side, "rb+") as f:
-            flush_fd(f.fileno(), level)
-        with open(path, "rb+") as f:
-            f.truncate(good)
-            flush_fd(f.fileno(), level)
-        rep.torn_file = str(side)
+        _put_aside_torn(path, data, good, level, rep)
     return rep
+
+
+def _replay(rep: Recovery, doc: dict[str, Any], at: int, state: RegionState, reg: Registry) -> None:
+    """One more record of the log, which begins at byte ``at``."""
+    i = rep.records + 1
+    if doc.get("schema") != SCHEMA or doc.get("seq") != i:
+        raise LogCorrupt(f"record {i} has schema {doc.get('schema')!r} and seq {doc.get('seq')!r}")
+    receipt = doc["receipt"]
+    problems = verify_leaf(receipt)
+    if problems:
+        raise LogCorrupt(f"record {i}: {'; '.join(problems)}")
+    if receipt["region"] != state.region:
+        raise LogCorrupt(f"record {i} is from region {receipt['region']}, this log belongs to {state.region}")
+    apply_receipt(receipt, state, reg)
+    rep.digests.append(hashlib.sha256(payload_of(i, receipt)).digest())
+    rep.marks.append(mark_after(rep.marks[-1] if rep.marks else "", rep.digests[-1]))
+    rep.records += 1
+    rep.allows += receipt["decision"] == "allow"
+    _find(rep, receipt, at)
+
+
+def _put_aside_torn(path: Path, data: bytes, good: int, level: str, rep: Recovery) -> None:
+    rep.torn_bytes = len(data) - good
+    side = path.with_name(f"{path.name}.torn-{good}")
+    side.write_bytes(data[good:])
+    with open(side, "rb+") as f:
+        flush_fd(f.fileno(), level)
+    with open(path, "rb+") as f:
+        f.truncate(good)
+        flush_fd(f.fileno(), level)
+    rep.torn_file = str(side)
 
 
 # ---------------------------------------------------------------- writing
@@ -310,44 +320,99 @@ def _own(fd: int, path: Path) -> None:
         raise LogInUse(f"{path} was replaced while it was being opened")
 
 
-def _match(fd: int, path: Path, texts: list[bytes], quorum: Quorum, first: bool, level: str) -> str | None:
-    """Make this machine's file the log the keepers hold, before anything is read from it.
+class Copy:
+    """This machine's file, and the state it leads to, made the log the keepers hold (decisions 0027, 0032).
 
-    Records here that follow the keepers' last one are kept: they were decided on exactly that
-    log, and counting a payment nobody was told of is safe where forgetting one is not. Any other
-    difference means this file is not the region's history. It is moved aside, not deleted."""
-    data = path.read_bytes()
-    docs, good, _ = read_frames(data)
-    mine, off = [], 0
-    for _ in docs:
-        length, _digest = HEADER.unpack_from(data, off)
-        mine.append(data[off + HEADER.size:off + HEADER.size + length])
-        off += HEADER.size + length
-    if mine and not texts and not first:
-        raise LogCorrupt(f"the keepers are empty and {path} holds {len(mine)} decisions. If these keepers are new, "
-                         "start once with --first-start; if they lost their disks, find out why before you do")
-    side = None
-    if mine[:len(texts)] == texts:
-        for text in mine[len(texts):]:
-            quorum.add(text)
-        return side  # recover() repairs a torn tail
-    same = next((i for i, (a, b) in enumerate(zip(mine, texts, strict=False)) if a != b), min(len(mine), len(texts)))
-    keep = sum(HEADER.size + len(t) for t in texts[:same])
-    if len(data) > keep:
+    :meth:`catch_up` takes the records that the quorum has read, again and again while this decider
+    stands by, so that few are missing when it takes charge. If they turn out not to be the region's
+    log, the state is built anew. The file is never deleted from: what differs is moved beside it."""
+
+    def __init__(self, path: Path, fresh: Callable[[], RegionState], reg: Registry, level: str, quorum: Quorum) -> None:
+        self.path, self.fresh, self.reg, self.level, self.quorum = Path(path), fresh, reg, level, quorum
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        existed = self.path.exists()
+        self.fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+        self.behind: str | None = None
+        try:
+            _own(self.fd, self.path)  # before the first read: a torn tail may be one that the owner is still writing
+            if not existed:
+                flush_fd(self.fd, level)
+                _flush_dir(self.path, level)
+            self._again()
+        except BaseException:
+            os.close(self.fd)
+            raise
+
+    def _again(self) -> None:
+        """Back to no record at all. The file stays as it is, to be compared with what comes."""
+        self.anew, self.state, self.rep = self.quorum.anew, self.fresh(), Recovery()
+        data = self.path.read_bytes()
+        docs, good, torn = read_frames(data)
+        if torn:
+            _put_aside_torn(self.path, data, good, self.level, self.rep)
+        self.mine: list[bytes] = []  # records of the file that are not compared yet, the next one last
+        off = 0
+        for _ in docs:
+            length = int(HEADER.unpack_from(data, off)[0])
+            self.mine.append(data[off + HEADER.size:off + HEADER.size + length])
+            off += HEADER.size + length
+        self.had, self.size = len(docs), 0  # size: how much of the file is compared and right
+        self.mine.reverse()
+
+    def _cut(self) -> None:
+        """This file goes on otherwise than the region's log: move that part aside."""
         n = 0
-        while (aside := path.with_name(f"{path.name}.aside-{keep}-{n}")).exists():
+        while (aside := self.path.with_name(f"{self.path.name}.aside-{self.size}-{n}")).exists():
             n += 1
-        aside.write_bytes(data[keep:])
-        with open(aside, "rb+") as f:
-            flush_fd(f.fileno(), level)
-        _flush_dir(path, level)
-        os.ftruncate(fd, keep)
-        side = str(aside)
-    rest = b"".join(frame(t) for t in texts[same:])
-    if os.write(fd, rest) != len(rest):
-        raise LogFailed("short write")
-    flush_fd(fd, level)
-    return side
+        with open(self.path, "rb") as f, open(aside, "xb") as to:
+            f.seek(self.size)
+            to.write(f.read())
+            to.flush()
+            flush_fd(to.fileno(), self.level)
+        _flush_dir(self.path, self.level)
+        os.ftruncate(self.fd, self.size)
+        self.mine, self.behind = [], str(aside)
+
+    def behind_the_quorum(self) -> int:
+        """How many records were read and are not in this state yet."""
+        return len(self.quorum.records) - (self.rep.records if self.anew == self.quorum.anew else 0)
+
+    def catch_up(self) -> None:
+        """Take every record that was read and is not here yet."""
+        if self.anew != self.quorum.anew:
+            self._again()
+        add = []
+        for _, text in self.quorum.records[self.rep.records:]:
+            if self.mine and self.mine[-1] == text:
+                self.mine.pop()
+            else:
+                if self.mine:
+                    self._cut()
+                add.append(frame(text))
+            self._apply(text)
+        if add:
+            data = b"".join(add)
+            if os.write(self.fd, data) != len(data):
+                raise LogFailed("short write")
+            flush_fd(self.fd, self.level)
+
+    def _apply(self, text: bytes) -> None:
+        _replay(self.rep, json.loads(text), self.size, self.state, self.reg)
+        self.size += HEADER.size + len(text)
+
+    def take_charge(self, first: bool) -> None:
+        """Records here that follow the keepers' last one are kept: they were decided on exactly that
+        log, and counting a payment nobody was told of is safe where forgetting one is not."""
+        self.quorum.take_charge()
+        if self.had and not self.quorum.records and not first:
+            raise LogCorrupt(f"the keepers are empty and {self.path} holds {self.had} decisions. If these keepers are new, "
+                             "start once with --first-start; if they lost their disks, find out why before you do")
+        self.catch_up()
+        while self.mine:
+            text = self.mine.pop()
+            self.quorum.add(text)
+            self._apply(text)
+        self.rep.good_length, self.rep.behind = self.size, self.behind
 
 
 @dataclass
@@ -374,9 +439,17 @@ class DecisionLog:
     failpoint: Callable[[str, bytes], None] | None = field(default=None, repr=False)
 
     @classmethod
-    def open(cls, path: Path, state: RegionState, reg: Registry, level: str = "full", repair_torn: bool = True,
-             quorum: Quorum | None = None, first: bool = False) -> tuple[DecisionLog, Recovery]:
-        """With a ``quorum`` the keepers hold the region's log and the file is this machine's copy."""
+    def of(cls, copy: Copy, first: bool = False) -> tuple[DecisionLog, Recovery]:
+        """The region's log, which the keepers hold; the file is this machine's copy. ``NoMajority``
+        if this decider is not in charge now: ask again."""
+        copy.take_charge(first)
+        copy.quorum.begin()
+        rep = copy.rep
+        return cls(path=copy.path, level=copy.level, seq=rep.records, fd=copy.fd, marks=rep.marks, digests=rep.digests, flushed=rep.records,
+                   quorum=copy.quorum, where=rep.where, paid_by=rep.paid_by, size=copy.size), rep
+
+    @classmethod
+    def open(cls, path: Path, state: RegionState, reg: Registry, level: str = "full", repair_torn: bool = True) -> tuple[DecisionLog, Recovery]:
         if level not in LEVELS:
             raise ValueError(f"flush level {level!r} is not one of {LEVELS}")
         path = Path(path)
@@ -385,10 +458,8 @@ class DecisionLog:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
         try:
             _own(fd, path)  # before the first read: recovery may truncate a tail that the owner is still writing
-            side = _match(fd, path, quorum.take_charge(), quorum, first, level) if quorum else None
             rep = recover(path, state, reg, level, repair_torn)
-            rep.behind = side
-            if rep.records and not quorum:
+            if rep.records:
                 flush_fd(fd, level)  # the last ones may have been written and not flushed before a crash
             if not existed:
                 flush_fd(fd, level)
@@ -396,9 +467,7 @@ class DecisionLog:
         except BaseException:
             os.close(fd)
             raise
-        if quorum:
-            quorum.begin()
-        return cls(path=path, level=level, seq=rep.records, fd=fd, marks=rep.marks, digests=rep.digests, flushed=rep.records, quorum=quorum,
+        return cls(path=path, level=level, seq=rep.records, fd=fd, marks=rep.marks, digests=rep.digests, flushed=rep.records,
                    where=rep.where, paid_by=rep.paid_by, size=os.path.getsize(path)), rep
 
     def close(self) -> None:
