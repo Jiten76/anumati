@@ -21,6 +21,7 @@ from test_blocks import Firm
 from test_decider_service import REGION, ROOT, _free_port, _http
 
 from anumati import drill as D
+from anumati import life
 from anumati.codes import ReasonCode
 from anumati.decisionlog import read_frames
 
@@ -80,9 +81,9 @@ class Whole(Firm):
         self.answers("decider")
         self.answers("bills")
 
-    def drill(self, wait: str = "6", only_the_decider: bool = False) -> tuple[int, dict[str, str], str]:
+    def drill(self, wait: str = "6", only_the_decider: bool = False, others: tuple[str, ...] = ()) -> tuple[int, dict[str, str], str]:
         around = [] if only_the_decider else ["--call-back", "--desk", self.url("bills", ""), "--bank", self.bank_url, "--planted", str(self.d / "planted.json")]
-        p = subprocess.run([sys.executable, "-m", "anumati.drill", "--region", REGION, "--grants", str(self.d / "grants" / "drill.json"), "--decider", self.url("decider", ""),
+        p = subprocess.run([sys.executable, "-m", "anumati.drill", "--region", REGION, "--grants", str(self.d / "grants" / "drill.json"), "--decider", ",".join((*others, self.url("decider", ""))),
                             "--cases", self.url("cases", ""), *around, "--wait-s", wait, "--clock-s", "0" if only_the_decider else "8"], env=self.env, capture_output=True, text=True, timeout=120)
         return p.returncode, dict(re.findall(r"^FAILED (.+?) \| (.*)$", p.stdout, re.M)), p.stdout + p.stderr
 
@@ -123,6 +124,37 @@ def test_two_days_of_planted_cases_and_what_they_leave_behind(whole: Whole) -> N
     assert _http(whole.url("cases", "/v1/open"), token="maria-t")[1]["open"] == []
     venues = {r["action"]["venue"] for r in _receipts(whole)}
     assert venues == {D.VENUE, "drill2.invalid"} and not whole.moved
+    # days later nobody is told that the planted ones are late. One that a bank lists is money, and is named
+    then, bills = time.time_ns() // 1000 + 3 * 86_400_000_000, [json.loads(x) for x in (whole.d / "bills.jsonl").read_text().splitlines()]
+    got = life.report(_receipts(whole), bills, [], then)
+    assert got["planted"] > 40 and not [x for x in got["named"] if "drill" in x], got["named"]
+    one = next(r["action"] for r in _receipts(whole) if r["decision"] == "allow")
+    row = {"transfer_id": "T1", "client_order_id": one["action_id"], "payee": one["payee"], "paid_minor": 1, "returned_minor": 0, "final": True}
+    assert any("transfer T1: it was paid under the id of a planted payment" in x for x in life.report(_receipts(whole), bills, [row], then)["named"])
+
+
+def test_the_decider_in_charge_is_asked_whichever_it_is(whole: Whole) -> None:
+    """One stands by and one is away. The planted cases go to the third, and nothing counts as a broken rule."""
+    class StandsBy(BaseHTTPRequestHandler):
+        def log_message(self, *a: Any) -> None: ...
+
+        def answer(self) -> None:
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            health = self.command == "GET"
+            body = json.dumps({"ok": True, "standby": True} if health else {"error": "standing by", "standby": True}).encode()
+            self.send_response(200 if health else 503)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        do_GET = do_POST = answer
+    by = ThreadingHTTPServer(("127.0.0.1", 0), StandsBy)
+    threading.Thread(target=by.serve_forever, daemon=True).start()
+    time.sleep(2.2)
+    try:
+        code, failed, said = whole.drill(others=(f"http://127.0.0.1:{by.server_port}", f"http://127.0.0.1:{_free_port()}/"))
+        assert (code, failed) == (0, {}), said
+    finally:
+        by.shutdown()
     assert not [b for b in (whole.d / "bills.jsonl").read_text().splitlines() if "drill" in b]
     # a payment nobody allowed is told at once, planted cases or not
     whole.moved.append({"transfer_id": "T1", "client_order_id": "f" * 64, "payee": "thief", "direction": "credit", "currency": "USD", "paid_minor": 900, "returned_minor": 0, "final": True})

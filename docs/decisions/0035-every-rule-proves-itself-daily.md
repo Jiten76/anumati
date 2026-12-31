@@ -34,3 +34,9 @@ The first version had one case for each reason, and 21 rules could vanish withou
 - It shows that a rule still finds what it was planted with. It cannot show a kind of theft that nobody has thought of.
 - It asks Anumati directly. Whether the gateway asks at all is seen by the watcher, not by this.
 - The planted transfers reach the watcher in a file, not through the bank. What the bank leaves out of its list is not found.
+
+## Added 31 December 2026
+
+With two deciders the planted cases asked one address, and failed on every day on which the other one was in charge. `--decider` now takes all of them.
+The report on bills counted the planted payments as late after two days, since no bank ever lists them. It now counts them apart (`planted`), and names one that a bank does list:
+the venue cannot exist, so that would be money.

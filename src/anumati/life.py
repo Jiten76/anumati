@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from anumati.drill import VENUE as PLANTED
 from anumati.limits import whole
 
 LATE_S = 172_800
@@ -81,8 +82,14 @@ def report(receipts: Iterable[Mapping[str, Any]], entries: Iterable[Mapping[str,
         bills[key] = {"payee": e["payee"], "number": e["number"], "amount_minor": e["amount_minor"], "withdrawn": e["withdrawn"],
                       "until_us": e["grant"]["expires_us"], "net_minor": 0, "payments": []}
     named: list[str] = []
+    planted = 0
     for r in receipts:
         if r["decision"] != "allow":
+            continue
+        if r["action"].get("venue") == PLANTED:
+            # the daily test's own, for a venue that cannot exist: no bank will ever list it, so it is not late. If one does, it is money.
+            planted += 1
+            named += [f"transfer {t.get('transfer_id')}: it was paid under the id of a planted payment" for t in at_bank.pop(r["action"]["action_id"], [])]
             continue
         a, now = r["action"], life_of(r["action"], at_bank.pop(r["action"]["action_id"], []))
         about = f"payment {a['action_id'][:16]} of {a['amount_minor']} to {a.get('payee')}"
@@ -114,7 +121,7 @@ def report(receipts: Iterable[Mapping[str, Any]], entries: Iterable[Mapping[str,
                 named.append(f"{about}: {missing} is missing, and nothing more will come by itself")
             elif now_us >= b["until_us"]:
                 named.append(f"{about}: {missing} is missing, and its time is over")
-    return {"bills": list(bills.values()), "named": named, "pass": not named}
+    return {"bills": list(bills.values()), "planted": planted, "named": named, "pass": not named}
 
 
 def main() -> int:

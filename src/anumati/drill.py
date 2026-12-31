@@ -1,7 +1,7 @@
 """Every rule proves itself every day, against the services as they run (decision 0035).
 
     PYTHONPATH=src python3 -m anumati.drill --make DIR/drill.json --region r01 [--authority URL]    once, by the operator
-    PYTHONPATH=src python3 -m anumati.drill --decider URL --region r01 --grants DIR/drill.json --cases URL
+    PYTHONPATH=src python3 -m anumati.drill --decider URL[,URL] --region r01 --grants DIR/drill.json --cases URL
              [--desk URL] [--bank URL --planted FILE]                                               every day
 
 For each reason to refuse a payment there is a planted one that must be refused for exactly that reason, and beside it an
@@ -182,8 +182,21 @@ class Drill:
             said = self.said(a)
         return self.said(a) if twice else said, a
 
+    def decider(self, path: str, doc: Any, token: str) -> tuple[int, Any]:
+        """From the one in charge, as the gateway does it: one that stands by, or is away, answers for nobody."""
+        got: tuple[int, Any] = 503, {"error": "no decider in charge answers"}
+        for url in self.a.decider.split(","):
+            try:
+                status, said = self.http(url.strip().rstrip("/") + path, doc, token)
+            except OSError as e:
+                got = 503, {"error": f"{type(e).__name__}: {e}"}
+                continue
+            if not said.get("standby"):
+                return status, said
+        return got
+
     def said(self, a: Mapping[str, Any]) -> str:
-        status, doc = self.http(f"{self.a.decider}/v1/check", {"region": self.a.region, "action": a}, "ANUMATI_GATEWAY_TOKEN")
+        status, doc = self.decider("/v1/check", {"region": self.a.region, "action": a}, "ANUMATI_GATEWAY_TOKEN")
         return str(doc["receipt"]["reason_code"]) if status == 200 else f"HTTP {status}: {doc.get('error')}"
 
     def try_all(self, rule: str, wrong: list[str]) -> None:
@@ -207,7 +220,7 @@ class Drill:
                 elif rail == "ach":
                     self.allowed.append(a)
             self.try_all(f"refused: {reason}", wrong)
-        status, doc = self.http(f"{self.a.decider}/healthz", None, "")
+        status, doc = self.decider("/healthz", None, "")
         age = doc.get("revocation_view_age_ms")
         self.try_all("measured: age of the withdrawals", [] if status == 200 and type(age) is int and age < 5_000 else [f"{age} ms"])
 
@@ -316,7 +329,7 @@ def main() -> int:
     ap.add_argument("--make", type=Path, help="write the drill's own permissions, for the decider's --grants folder")
     ap.add_argument("--grants", type=Path)
     ap.add_argument("--region", required=True)
-    ap.add_argument("--decider", default="")
+    ap.add_argument("--decider", default="", help="the region's deciders, comma separated: the one in charge is asked")
     ap.add_argument("--authority", default="", help="with --make: withdraw the one that has to be refused as withdrawn (ANUMATI_OPERATOR_TOKEN)")
     ap.add_argument("--cases", default="")
     ap.add_argument("--desk", default="")
