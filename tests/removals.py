@@ -52,7 +52,7 @@ MORE: list[tuple[str, str, str, str]] = [
     ("no call to the supplier", "payees.py", 'return "nobody has called back about this account"', 'return ""'),
     ("no limit for one bill", "bills.py", "amount_minor > self.clerk_bill_minor", "False"),
     ("no limit for a day", "bills.py", "had + amount_minor > self.clerk_alone_minor", "False"),
-    ("no alarm about a bookkeeper", "bills.py", "        self.tell({", "        (lambda _: None)({"),
+    ("no alarm about a bookkeeper", "bills.py", "self.did[login] = []\n        self.tell({", "self.did[login] = []\n        (lambda _: None)({"),
     ("an unanswered alarm goes no further", "cases.py", "where = self.first if not c[\"told\"] else self.after\n            try:", "where = self.first if not c[\"told\"] else self.after\n            if c[\"told\"]:\n                continue\n            try:"),
 ]
 
