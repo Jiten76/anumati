@@ -1,0 +1,31 @@
+# 0036: somebody calls back before a new account is paid
+
+Status: rules written before the code, 31 December 2026. The owner asked for it after three outside reviews named it as the next gap.
+
+## The hole
+
+Whoever fools the person gets everything the other parts protect. A mail says that a supplier has a new account, or a voice that sounds
+like the director asks for a payment. The person then signs for the thief's account themselves. Every check after that says yes, because
+the account was named by a person. Decision 0028 says so: "if the books are fooled".
+
+The known remedy is to call the supplier back, at a number known before the request. It fails in practice in four ways: the number in the
+mail is called, the number was changed a week earlier, the caller reads the account out and hears "yes", or nobody calls and a box is ticked.
+
+| Rule | |
+|---|---|
+| C1 | No bill is signed for an account until a call about that account is recorded. It does not matter who enters the bill, or that the person's grant names the account. |
+| C2 | Whoever asked for the account cannot record the call. A bookkeeper's login can ask, only a person's can record. |
+| C3 | The number to call is the one on record before the request. A number that comes with the request is not used, and is named as such. |
+| C4 | The caller types the account that the supplier read out. The desk does not show the one that was asked for, and says only whether the two are the same. After three wrong ones the request is over, and that is an alarm. |
+| C5 | A changed number is an account change in advance: it needs the same call, to the old number. For 30 days afterwards an account needs two callers. |
+| C6 | A supplier without a number on record needs two people, who each look the number up and say where. The two numbers have to be the same, and the second person is not told the first one's. |
+| C7 | If the supplier knows nothing of it, the request is over and it is an alarm that names the login that asked. |
+| C8 | A request about one supplier holds up nobody else, and a supplier's old account goes on being paid until the new one is confirmed. |
+| C9 | Every step is in a log that shows a changed or missing line. A restart forgets nothing. |
+| C10 | A second supplier with the name of one on record, or an account that another supplier has, is refused. |
+| C11 | The daily planted cases try C1 (decision 0035). |
+
+## What it will not do
+
+- It cannot hear the call. A caller who copies the account from the mail defeats C4, and two people who agree to cheat defeat C6. The log says who it was.
+- It does not help if the supplier's own telephone, or a person at the supplier, is in the thief's hands.
