@@ -1,7 +1,31 @@
 # How fast is an answer when separate machines must agree?
 
-Status: written 2026-12-30, before any run on separate machines. **Not run there yet.** No speed claim may
-be made for this version of Anumati until it has.
+Status: the rules below were written before the run. Run once, on 30 December 2026, with commit `b565244`.
+**800 calls a second passed. The takeover failed,** and is changed since ([decision 0032](decisions/0032-the-standby-reads-along.md));
+the change was tested on one computer only, not on separate machines.
+
+## Result, 30 December 2026
+
+Seven rented machines in three zones of one Google region: hosts and load machine with 8 cores, the others with 4.
+Every run is in [results/speed-between-machines-2026-12-30.jsonl](../results/speed-between-machines-2026-12-30.jsonl).
+
+| Calls a second | Three keepers: slowest of three runs, 99 of 100 within | 999 of 1,000 within | Rule | One machine, no keepers (one run): 99 of 100 within |
+|---|---|---|---|---|
+| 50 | 6.7 ms | 59.4 ms | passed | 3.7 ms |
+| 100 | 5.8 ms | 58.4 ms | passed | 3.5 ms |
+| 200 | 6.5 ms | 16.2 ms | passed | 3.5 ms |
+| 400 | 8.9 ms | 57.4 ms | passed | 3.8 ms |
+| **800** | **16.2 ms** | **166.1 ms** | **passed** | 6.1 ms |
+| 1,600 | no measurement | | | 33.7 ms |
+
+- **1,600 a second was not measured.** The load machine started calls too late in all nine tries. It kept up alone
+  and against one machine, so the likely reason is that answers took too long for the calls it can have open.
+- **Run 4 failed.** The decider in charge was killed under 100 calls a second. 4,148 of 6,000 calls got no yes, and
+  the other decider was still not in charge about 75 seconds later. The log held about 1.1 million decisions and a new decider
+  read all of them first. Measured on a laptop afterwards, that reading takes 0.094 ms for each decision.
+- **Run 5 passed.** All 1,144,097 yes answers, those around the kill included, are in the files of all three keepers,
+  each once, and the three files are the same byte for byte. It was started by hand, because the failed run 4 had ended the script.
+- By the rule, a pass in which one run fails is not a pass of the whole test. It has not been repeated.
 
 `docs/benchmarks.md` times the decision inside one process. It leaves out what a gateway waits for since
 decision 0027: the call over the network, the record on this decider's disk, and the same record on the
