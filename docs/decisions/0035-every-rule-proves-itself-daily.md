@@ -40,3 +40,8 @@ The first version had one case for each reason, and 21 rules could vanish withou
 With two deciders the planted cases asked one address, and failed on every day on which the other one was in charge. `--decider` now takes all of them.
 The report on bills counted the planted payments as late after two days, since no bank ever lists them. It now counts them apart (`planted`), and names one that a bank does list:
 the venue cannot exist, so that would be money.
+
+**The test's own logins were worth something to a thief.** They lie in a service that always runs. With the one for the bills desk somebody could enter real bills up to a
+bookkeeper's limits, and calling them planted kept the alarm from the people. With the one for the decider they could use up a real bill's only payment. Now the desk signs nothing for
+`--drill-login` and withdraws nothing. A bill that no rule refuses is an alarm there (`drill_login_used`), whatever it says of itself. The decider has a `--drill-login` too: that name may ask
+about the test's own permissions only. Give the test a token of its own in `ANUMATI_GATEWAY_TOKENS`, not the gateway's.

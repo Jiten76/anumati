@@ -67,7 +67,7 @@ Nothing here stops payments by itself. An alarm goes to a person, and the person
 
 `python -m anumati.blocks FILE --mark MARK` reads the log and checks it. Keep the `mark` of an answer somewhere else.
 
-Once a day run `python -m anumati.drill`. Make its permissions once with `--make`. If it fails or does not come, that is an alarm too.
+Once a day run `python -m anumati.drill`. Make its permissions once with `--make`. Name its login with `--drill-login` at the desk and at every decider, with a token of its own in `ANUMATI_GATEWAY_TOKENS`: then it can do nothing but the test. If it fails or does not come, that is an alarm too.
 
 ## A new or changed account
 

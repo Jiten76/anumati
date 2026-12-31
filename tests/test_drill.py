@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_bills import AGENT
+from test_bills import AGENT, HUMAN
 from test_blocks import Firm
 from test_decider_service import REGION, ROOT, _free_port, _http
 
@@ -54,7 +54,7 @@ class Whole(Firm):
         self.bank_url = f"http://127.0.0.1:{self.all.server_port}"
         self.env = {**os.environ, "PYTHONPATH": str(src), "ANUMATI_CLERK_TOKENS": "books=c-test,drill=dc-test", "ANUMATI_PERSON_TOKENS": "maria=maria-t", "ANUMATI_DESK_TOKEN": "d-test",
                     "ANUMATI_ALARM_TOKENS": "watch=al-test,desk=ad-test", "ANUMATI_ALARM_TOKEN": "al-test", "ANUMATI_DRILL_TOKENS": "drill=dr-test", "ANUMATI_DRILL_TOKEN": "dr-test",
-                    "ANUMATI_DRILL_CLERK_TOKEN": "dc-test", "ANUMATI_BANK_TOKEN": "b-test", "ANUMATI_GATEWAY_TOKEN": "gw-test", "ANUMATI_OPERATOR_TOKEN": "op-test"}
+                    "ANUMATI_DRILL_CLERK_TOKEN": "dc-test", "ANUMATI_BANK_TOKEN": "b-test", "ANUMATI_GATEWAY_TOKEN": "dt-test", "ANUMATI_OPERATOR_TOKEN": "op-test"}
 
     def run(self, name: str, *args: str, **env: str) -> None:
         self.procs[name] = subprocess.Popen([sys.executable, "-m", f"anumati.{name}", *args], env={**self.env, **env}, stdout=open(self.d / f"{name}.out", "ab"),
@@ -67,7 +67,7 @@ class Whole(Firm):
     def everything(self, only_the_decider: bool = False) -> None:
         self.make()  # the authority runs already
         self.run("decider", "--region", REGION, "--data", str(self.d), "--grants", str(self.d / "grants"), "--policy", str(ROOT / "frozen" / "policy.json"),
-                 "--authority", self.url("authority", ""), "--host", "127.0.0.1", "--port", str(self.ports["decider"]), ANUMATI_GATEWAY_TOKENS="gw=gw-test")
+                 "--authority", self.url("authority", ""), "--drill-login", "drill", "--host", "127.0.0.1", "--port", str(self.ports["decider"]), ANUMATI_GATEWAY_TOKENS="gw=gw-test,drill=dt-test")
         self.run("cases", "--file", str(self.d / "new" / "cases" / "cases.jsonl"), "--answer-within-s", "2", "--host", "127.0.0.1", "--port", str(self.ports["cases"]))
         self.answers("cases")
         if only_the_decider:
@@ -171,3 +171,32 @@ def test_a_part_that_is_away_fails_and_calls_somebody(whole: Whole) -> None:
         assert code == 1 and all(any(f.startswith(r) for f in failed) for r in rules), (name, failed, said)
     kinds = [c["alarm"]["kind"] for c in _http(whole.url("cases", "/v1/open"), token="maria-t")[1]["open"]]
     assert kinds.count("rule_silent") == 2
+
+
+def test_the_tests_own_logins_are_worth_nothing_to_a_thief(whole: Whole) -> None:
+    """They lie in a service that always runs. Whoever takes them enters no bill, withdraws none, uses none up, and is noticed."""
+    time.sleep(2.2)
+    now = time.time_ns() // 1000
+
+    def bill(number: str, token: str, amount: int = 4_321, **more: Any) -> tuple[int, Any]:
+        return _http(whole.url("bills", "/v1/bills"), {"payee": "acct-1", "number": number, "amount_minor": amount, "currency": "USD", "from_us": now - 1, "until_us": now + 3_600_000_000, **more}, token)
+    status, real = bill("REAL", "c-test")
+    assert status == 201
+    for n, more in enumerate(({}, {"planted": "20261231-000000-abcdef"})):
+        assert bill(f"INVENTED-{n}", "dc-test", 5_001 + n, **more)[0] == 409
+    assert bill("REAL", "dc-test")[0] == 409, "nor does it learn the permission of a bill that stands"
+    assert _http(whole.url("bills", "/v1/withdraw"), {"payee": "acct-1", "number": "REAL"}, "dc-test")[0] == 403
+    assert _http(whole.url("bills", "/v1/payees/ask"), {"supplier": "S1", "account": "acct-9", "why": "x"}, "dc-test")[0] == 403
+    end, seen = time.time() + 6, []
+    while not seen and time.time() < end:
+        seen = [c for c in _http(whole.url("cases", "/v1/open"), token="maria-t")[1]["open"] if c["alarm"]["kind"] == "drill_login_used"]
+        time.sleep(0.2)
+    assert seen and not seen[0]["planted"], "whatever it says of itself, a person is told"
+
+    def check(token: str) -> tuple[int, Any]:
+        a = {"action_id": D.derive_action_id(AGENT, os.urandom(8).hex()), "by": AGENT, "grant": real["grant"], "principal_account": HUMAN, "policy_version": "p1", "client_ts_us": time.time_ns() // 1000,
+             "rail": "ach", "venue": "bank", "currency": "USD", "direction": "credit", "payee_class": "supplier", "payee": "acct-1", "amount_minor": 4_321}
+        return _http(whole.url("decider", "/v1/check"), {"region": REGION, "action": a}, token)
+    assert check("dt-test")[0] == 403
+    status, got = check("gw-test")
+    assert status == 200 and got["receipt"]["reason_code"] == "ok", ("the bill's one payment is still there", got)

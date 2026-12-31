@@ -81,6 +81,7 @@ from anumati.authority import PAGE, JsonHandler, Server, caller, now_us, steady_
 from anumati.bills import one_payment
 from anumati.check import ENVELOPE, CheckResult, Policy, RegionState, not_in_force
 from anumati.decisionlog import Copy, DecisionLog, LogCorrupt, Recovery, refuse_unrecordable
+from anumati.drill import GRANTORS as PLANTED_BY
 from anumati.grants import Grant, Registry, signature_ok
 from anumati.harness import _receipt_body
 from anumati.herald import from_env
@@ -344,7 +345,7 @@ class DeciderServer(Server):
     missing: int | None = None  # records that a majority holds and the one standing by does not, when it last looked
 
 
-def serve(decider: Decider | None, gateways: Mapping[str, str], host: str, port: int, desks: Mapping[str, str] | None = None) -> DeciderServer:
+def serve(decider: Decider | None, gateways: Mapping[str, str], host: str, port: int, desks: Mapping[str, str] | None = None, drill: str = "") -> DeciderServer:
     class Handler(JsonHandler):
         server: DeciderServer
 
@@ -389,7 +390,8 @@ def serve(decider: Decider | None, gateways: Mapping[str, str], host: str, port:
                 return self.answer(400, {"error": "invalid JSON body"})
             if self.path != "/v1/check":
                 return self.answer(404, {"error": "not found"})
-            if caller(self.headers, gateways) is None:
+            who = caller(self.headers, gateways)
+            if who is None:
                 return self.answer(401, {"error": "a gateway credential is needed"})
             if not isinstance(doc, dict) or not isinstance(doc.get("action"), dict):
                 return self.answer(400, {"error": "region and action are needed"})
@@ -407,6 +409,10 @@ def serve(decider: Decider | None, gateways: Mapping[str, str], host: str, port:
                         decider.feed.find(doc["action"].get("grant"))
                     except Exception as e:  # not known whether there is such a grant: nothing is decided
                         return self.answer(503, {"error": f"grants cannot be read: {type(e).__name__}"})
+                if drill and who == drill:
+                    g = decider.registry.grants.get(str(doc["action"].get("grant")))
+                    if g is not None and g.grantor not in PLANTED_BY:  # else the test's credential could use up a real bill
+                        return self.answer(403, {"error": "this credential is for the daily test and its own permissions"})
                 done = decider.check(doc["action"], _seen(doc))
             except ValueError as e:
                 return self.answer(400, {"error": str(e)})
@@ -490,6 +496,7 @@ def main() -> None:
     ap.add_argument("--first-start", action="store_true", help="the keepers are new and empty; give them this machine's log")
     ap.add_argument("--allow-open-grants", action="store_true", help="let an agent hold a grant to pay several times or several payees")
     ap.add_argument("--authority-key", help="the revocation authority's public key; without it, the lab key that anyone can sign with")
+    ap.add_argument("--drill-login", default="", help="the name in ANUMATI_GATEWAY_TOKENS that only the daily test uses: it can ask about the test's own permissions and no others")
     ap.add_argument("--only-desk", default="", help="the bills desk's name (platform:payables): nobody else may sign a bank or wallet payment for an agent, not even the person")
     a = ap.parse_args()
     if a.only_desk and a.allow_open_grants:
@@ -525,10 +532,10 @@ def main() -> None:
         except OSError as e:  # if the log needs one of them, recovery stops and says so
             print(f"grants cannot be read from the authority: {e}", file=sys.stderr, flush=True)
         decider = start()  # before the port is open: until then a gateway knows its call did not arrive
-        server = serve(decider, gateways, a.host, a.port, desks)
+        server = serve(decider, gateways, a.host, a.port, desks, a.drill_login)
         threading.Thread(target=server.serve_forever, daemon=True).start()
     else:
-        server = serve(None, gateways, a.host, a.port, desks)
+        server = serve(None, gateways, a.host, a.port, desks, a.drill_login)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         decider = server.standing_by = start()
         follow(target=decider.follow).start()  # also while it stands by: a day has 172,800 records of the authority

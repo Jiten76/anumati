@@ -67,6 +67,7 @@ from anumati.limits import FLOOR, whole
 from anumati.scope import widenings
 
 S = 1_000_000
+WOULD_PASS = "no rule refuses it, and this login signs nothing: it is for the daily test"
 DAY_US = 86_400 * S
 ALIKE_US = 20 * 86_400 * S
 RAILS = {"ach": "currencies", "wallet_spend": "assets"}  # where a payee is an account, and where its currency stands
@@ -153,7 +154,7 @@ class Desk:
         self._keep(e)
 
     def enter(self, payee: str, number: str, amount_minor: int, currency: str, from_us: int, until_us: int, another: bool = False,
-              by_person: bool = False, entered_us: int | None = None, by: str = "") -> Grant:
+              by_person: bool = False, entered_us: int | None = None, by: str = "", only_try: bool = False) -> Grant:
         entered_us = now_us() if entered_us is None else entered_us
         bill = dict(zip(FIELDS, (payee, number, amount_minor, currency, from_us, until_us), strict=True))
         if not all(isinstance(bill[f], str) and bill[f] for f in ("payee", "number", "currency")):
@@ -168,7 +169,7 @@ class Desk:
                 raise BillRefused(f"stopped by {stop['confirmed'][0]['by']} (block {stop['id']}): {stop['why']}", stopped=True)
             old = self.bills.get((payee, loose))
             if old is not None and not old["withdrawn"]:
-                if all(old[f] == bill[f] for f in FIELDS if f != "number"):
+                if all(old[f] == bill[f] for f in FIELDS if f != "number") and not only_try:
                     return self.grant_of(old)
                 raise BillRefused(f"bill {old['number']} of this payee is already entered, and differs. Withdraw it first")
             first = "bill-" + leaf_hash({"payee": payee, "number": loose})
@@ -192,6 +193,8 @@ class Desk:
                 raise BillRefused("; ".join([uncalled, *why]), waits=True)
             if why:
                 raise BillRefused("; ".join(why), person=True)
+            if only_try:
+                raise BillRefused(WOULD_PASS)
             return self._sign(bill, amount_minor, from_us, first, entered_by=by, **({} if by_person else {"clerk_us": entered_us}))
 
     def _entries(self, bill: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -296,6 +299,10 @@ class Behaviour:
         self.told: dict[str, int] = {}
         self.run = ""
 
+    def used_by_another(self, login: str, at_us: int) -> None:
+        self.tell({"id": alarm_id("drill_login_used", login, at_us), "kind": "drill_login_used", "login": login, "at": at_us / S,
+                   "why": "the daily test's login tried a bill that no rule refuses. The test never does. Nothing was signed. Give the test a new login"})
+
     def saw(self, login: str, odd: bool, at_us: int, planted: str = "") -> None:
         with self.lock:
             if login == self.drill and planted != self.run:  # each planted run is counted by itself
@@ -379,6 +386,9 @@ def serve(desk: Desk, out: Publisher, clerks: Mapping[str, str], people: Mapping
             if not isinstance(doc, dict):
                 return self.answer(400, {"error": "a bill is an object"})
             by = person or caller(self.headers, clerks) or ""
+            tests = behaviour is not None and bool(behaviour.drill) and by == behaviour.drill and person is None
+            if tests and self.path != "/v1/bills":  # that login lies in a service that always runs: it only ever tries bills
+                return self.answer(403, {"error": "this login is for the daily test"})
             if self.path.startswith("/v1/blocks") and blocker is not None:
                 if person is None:
                     return self.answer(403, {"error": "only a person can stop payments or let them go on"})
@@ -397,13 +407,13 @@ def serve(desk: Desk, out: Publisher, clerks: Mapping[str, str], people: Mapping
                     return self.answer(503, {"error": f"not written down, so not done: {e}"})
             try:
                 if self.path == "/v1/bills":
-                    planted = str(doc.pop("planted", "")) if behaviour and by == behaviour.drill else ""
+                    planted = str(doc.pop("planted", "")) if tests else ""
                     another = doc.pop("another", False)
                     if set(doc) != set(FIELDS) or type(another) is not bool:
                         return self.answer(400, {"error": f"a bill has {', '.join(FIELDS)}"})
                     if another and person is None:
                         return self.answer(403, {"error": "only a person can say that it is another bill"})
-                    g = desk.enter(**doc, another=another, by_person=person is not None, by=by)
+                    g = desk.enter(**doc, another=another, by_person=person is not None, by=by, only_try=tests)
                     if behaviour and person is None:
                         behaviour.saw(by, False, now_us())
                     out.grant(g)
@@ -429,6 +439,9 @@ def serve(desk: Desk, out: Publisher, clerks: Mapping[str, str], people: Mapping
                     desk.withdrawn(str(payee), str(number))
                     return self.answer(200, {"withdrawn": standing.grant_hash})
             except BillRefused as e:
+                if behaviour and tests and str(e) == WOULD_PASS:
+                    # the daily test never sends such a bill, unless a rule is broken. Not called planted, whatever it says of itself
+                    behaviour.used_by_another(by, now_us())
                 if behaviour and person is None and self.path == "/v1/bills":
                     behaviour.saw(by, e.odd, now_us(), planted)
                 return self.answer(409, {"error": str(e), "a_person_can_allow_it": e.person, "somebody_has_to_call": e.waits})

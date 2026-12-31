@@ -37,6 +37,7 @@ from anumati.ids import derive_action_id
 from anumati.limits import FLOOR
 
 VENUE, HUMAN, AGENT, OTHER, HELPER = "drill.invalid", "human:drill", "platform:drill", "platform:drill-other", "platform:drill-helper"
+GRANTORS = {HUMAN, OTHER, HELPER}  # who signs the planted permissions, and signs no other
 PAYEES = [f"drill-payee-{x}" for x in ("one", "two", "three", "four", "five")]
 MAX, S = 1_000, 1_000_000
 MEASURED = {ReasonCode.STALE_REVOCATION_VIEW}
