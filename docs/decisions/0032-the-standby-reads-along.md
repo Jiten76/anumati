@@ -48,13 +48,15 @@ decider on one computer:
 | 3,000 | 0 | 2.7 s | 2.2 s |
 | 30,000 | 20,000 | 8.2 s | 2.5 s |
 | 100,000 | 172,800 (one day) | 28.2 s | 2.5 s |
+| 1,100,000 | 0 | not measured | 2.7 s |
 
 These are single runs on a laptop, with all processes on it. They show that the time no longer grows with
 the past. They are no promise for other machines.
 
 ## What it does not solve
 
-- **If both deciders stop, the first one back reads everything.** The table's last column does not apply then.
+- **If both deciders stop, the first one back reads everything.** The table's last column does not apply then:
+  with 1,100,000 decisions the first start took 136 s on that laptop.
   A saved state would shorten that, and would be one more thing to trust. It is not built.
 - A decider keeps the whole log in memory, and now the standby does too.
 - A standby that was started a moment ago is still reading. `missing` says how much.
