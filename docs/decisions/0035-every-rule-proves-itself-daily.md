@@ -19,13 +19,13 @@ noticed. Rules were switched on; they did not look at some payments. So "is it o
 
 `python -m anumati.drill` runs once a day against the services as they run, for a venue that does not exist, with permissions of its own.
 It asks the decider about 45 payments, enters bills at the desk, and gives the watcher a list of wrong and right transfers beside the bank's own.
-It reports 30 lines: 20 reasons for a refusal, five about alarms, one about their clock, two about the desk, and two measurements: how old the list of withdrawals is, and whether the watcher judged all that the bank lists. Beside the planted payments stand ones that must pass.
+It reports 31 lines: 20 reasons for a refusal, five about alarms, one about their clock, three about the desk (one of them from decision 0036), and two measurements: how old the list of withdrawals is, and whether the watcher judged all that the bank lists. Beside the planted payments stand ones that must pass.
 A run that fails, or that does not come within 25 hours, is an alarm for a person.
 
 ## How it was checked
 
-`tests/removals.py` takes out every line of `check.py` that refuses, and the rules of the watcher, the desk and the alarm desk, one at a time: 70.
-65 make the planted cases fail. The other 5 cannot be reached with a permission that Anumati would load, and the script says why for each.
+`tests/removals.py` takes out every line of `check.py` that refuses, and the rules of the watcher, the desk and the alarm desk, one at a time: 71.
+66 make the planted cases fail. The other 5 cannot be reached with a permission that Anumati would load, and the script says why for each.
 
 The first version had one case for each reason, and 21 rules could vanish without a word, because another rule gave the same reason. That is why D1 changed.
 

@@ -69,6 +69,20 @@ Nothing here stops payments by itself. An alarm goes to a person, and the person
 
 Once a day run `python -m anumati.drill`. Make its permissions once with `--make`. If it fails or does not come, that is an alarm too.
 
+## A new or changed account
+
+Start the desk with `--payees FILE`, and the first time with `--known FILE`: a list of `{"supplier", "number", "accounts"}` as they are today. Do not put it
+in the grants folder. From then on no bill is signed for another account until somebody has called the supplier, even if the person's grant names it (decision 0036).
+
+1. Whoever gets the mail sends `POST /v1/payees/ask` with `supplier`, `account` and `why`, and `replaces` if the old account is to be closed. A number that came
+   with the mail goes into `said_number`. It is kept and not used.
+2. The people get the alarm `call_back_due`. `GET /v1/payees` says which number to call. **Let the supplier read the account out. Do not read it to them.**
+3. Another person than whoever asked sends `POST /v1/payees/called` with `id`, `said` (`yes` or `no`) and `heard`. Two people have to call if the number is younger than 30 days
+   or not on record. In the second case each looks it up alone and sends `number` and `source`.
+4. The person's grant has to name the account too. Neither is enough alone.
+
+A new telephone number is asked for with `number` in place of `account`, and is confirmed at the old one.
+
 **At the bank.** No part of this sees a payment made with the bank's own key before it is made. Ask the bank for a list
 of allowed payees, a daily limit and a second approval, and ask in writing whether they hold for payments that come through its API.
 

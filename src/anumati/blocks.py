@@ -52,9 +52,10 @@ class BillRefused(ValueError):
 
     It lives here because ``python -m anumati.bills`` loads that file twice, and a class of the second copy catches nothing of the first."""
 
-    def __init__(self, why: str, person: bool = False, stopped: bool = False) -> None:
+    def __init__(self, why: str, person: bool = False, stopped: bool = False, waits: bool = False) -> None:
         super().__init__(why)
-        self.person, self.stopped = person, stopped
+        self.person, self.stopped, self.waits = person, stopped, waits  # waits: for a call to the supplier
+        self.odd = not (person or stopped or waits)  # it could never be right
 
 
 class Refused(ValueError):

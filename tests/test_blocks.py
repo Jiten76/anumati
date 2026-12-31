@@ -35,6 +35,7 @@ class Firm(Office):
     def __init__(self, d: Path, alone: int = 40_000) -> None:
         super().__init__(d)
         self.alone, self.moved = alone, []  # type: ignore[var-annotated]
+        self.more: list[str] = []
         self.given([person(payees=("acct-1", "acct-2", "acct-3"), total=10_000_000)])
         firm = self
 
@@ -59,7 +60,7 @@ class Firm(Office):
         self.procs[name] = subprocess.Popen([
             sys.executable, "-m", "anumati.bills", "--root", str(self.d / "grants" / "g.json"), "--agent", AGENT, "--region", REGION, "--file", str(self.d / "bills.jsonl"),
             "--authority", self.url("authority", ""), "--deciders", self.url("decider", ""), "--bank", f"http://127.0.0.1:{self.bank.server_port}",
-            "--block-alone-minor", str(self.alone), "--host", "127.0.0.1", "--port", str(self.ports[name])], env=env, stderr=open(self.d / "bills.err", "ab"))
+            "--block-alone-minor", str(self.alone), *self.more, "--host", "127.0.0.1", "--port", str(self.ports[name])], env=env, stderr=open(self.d / "bills.err", "ab"))
         self.answers(name)
 
     def pay(self, grant: str, key: str, amount: int = 5_000, payee: str = "acct-1") -> str:

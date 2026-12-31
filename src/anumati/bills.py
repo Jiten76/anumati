@@ -54,7 +54,7 @@ from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from anumati import blocks
+from anumati import blocks, payees
 from anumati.authority import JsonHandler, Server, caller, now_us, tokens
 from anumati.blocks import BillRefused
 from anumati.canonical import leaf_hash
@@ -118,6 +118,7 @@ class Desk:
         self.root, self.key, self.agent, self.region, self.level = root, key, agent, region, level
         self.clerk_alone_minor, self.clerk_bill_minor = clerk_alone_minor, clerk_bill_minor
         self.stops = blocks.Stops(None if path is None else path.with_name(path.name + ".blocks"), level)
+        self.payees: payees.Payees | None = None  # decision 0036; None: no call is needed
         self.lock = threading.Lock()
         self.bills: dict[tuple[str, str], dict[str, Any]] = {}  # (payee, number read loosely) -> the last entry
         self.entries: list[dict[str, Any]] = []
@@ -183,7 +184,9 @@ class Desk:
                     why.append(f"{had} were entered in the last day without a person, and with this bill it is more than {self.clerk_alone_minor}")
             # every reason at once: when a thief has used up the day, a bill for an account nobody named still has to show as one
             if wide := self._wide(self._body(bill, amount_minor, from_us, first)):
-                raise BillRefused("; ".join([wide, *why]))
+                raise BillRefused("; ".join([x for x in (wide, self._uncalled(payee)) if x] + why))
+            if uncalled := self._uncalled(payee):  # a person cannot allow it either: the person is who gets fooled
+                raise BillRefused("; ".join([uncalled, *why]), waits=True)
             if why:
                 raise BillRefused("; ".join(why), person=True)
             return self._sign(bill, amount_minor, from_us, first, entered_by=by, **({} if by_person else {"clerk_us": entered_us}))
@@ -204,13 +207,16 @@ class Desk:
             "nonce": nonce}
         return body
 
+    def _uncalled(self, payee: str) -> str:
+        return "" if self.payees is None else self.payees.why_not(payee)
+
     def _wide(self, body: dict[str, Any]) -> str:
         wide = widenings(body, self.root.body)
         return f"the person's grant does not cover it: {', '.join(wide)}" if wide else ""
 
     def _sign(self, bill: dict[str, Any], amount_minor: int, from_us: int, nonce: str, **why: Any) -> Grant:
         body = self._body(bill, amount_minor, from_us, nonce)
-        if wide := self._wide(body):
+        if wide := self._wide(body) or self._uncalled(bill["payee"]):
             raise BillRefused(wide)
         grant = sign_grant(body, self.key)
         self._write({**bill, "withdrawn": False, "grant": body, "signature_hex": grant.signature.hex(), **why})
@@ -352,6 +358,10 @@ def serve(desk: Desk, out: Publisher, clerks: Mapping[str, str], people: Mapping
                 if caller(self.headers, people) is None:
                     return self.answer(401, {"error": "a person's credential is needed"})
                 return self.answer(200, blocker.shown())
+            if self.path == "/v1/payees" and desk.payees is not None:
+                if caller(self.headers, people) is None:
+                    return self.answer(401, {"error": "a person's credential is needed"})
+                return self.answer(200, desk.payees.shown())
             self.answer(200 if self.path == "/healthz" else 404, {"ok": self.path == "/healthz"})
 
         def do_POST(self) -> None:
@@ -375,6 +385,11 @@ def serve(desk: Desk, out: Publisher, clerks: Mapping[str, str], people: Mapping
                     return self.answer(e.status, {"error": str(e), **e.more})
                 except OSError as e:
                     return self.answer(503, {"error": f"not done, ask again: {type(e).__name__}: {e}"})
+            if self.path.startswith("/v1/payees/") and desk.payees is not None:
+                try:
+                    return self.answer(*desk.payees.do(self.path[len("/v1/payees/"):], doc, by, person is not None))
+                except blocks.Refused as e:
+                    return self.answer(e.status, {"error": str(e)})
             try:
                 if self.path == "/v1/bills":
                     planted = str(doc.pop("planted", "")) if behaviour and by == behaviour.drill else ""
@@ -410,8 +425,8 @@ def serve(desk: Desk, out: Publisher, clerks: Mapping[str, str], people: Mapping
                     return self.answer(200, {"withdrawn": standing.grant_hash})
             except BillRefused as e:
                 if behaviour and person is None and self.path == "/v1/bills":
-                    behaviour.saw(by, not (e.person or e.stopped), now_us(), planted)
-                return self.answer(409, {"error": str(e), "a_person_can_allow_it": e.person})
+                    behaviour.saw(by, e.odd, now_us(), planted)
+                return self.answer(409, {"error": str(e), "a_person_can_allow_it": e.person, "somebody_has_to_call": e.waits})
             except (OSError, ValueError, KeyError) as e:
                 return self.answer(503, {"error": f"not done, ask again: {type(e).__name__}: {e}"})
             self.answer(404, {"error": "not found"})
@@ -435,6 +450,8 @@ def main() -> None:
     ap.add_argument("--clerk-fast", type=int, default=30, help="so many bills by one login in ten minutes are an alarm; 0 for never")
     ap.add_argument("--drill-login", default="", help="the bookkeeper's login that only the daily test uses")
     ap.add_argument("--block-alone-minor", type=int, default=2_500_000, help="what one person may stop in a day; more needs a second person")
+    ap.add_argument("--payees", type=Path, help="the log of suppliers and calls: no new account is paid before somebody called the supplier back")
+    ap.add_argument("--known", type=Path, help="with --payees, at the first start: [{supplier, number, accounts}] as they are today")
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=8098)
     a = ap.parse_args()
@@ -447,6 +464,13 @@ def main() -> None:
                 clerk_alone_minor=a.clerk_alone_minor, clerk_bill_minor=a.clerk_bill_minor)
     if a.clerk_alone_minor is None:
         print("a bookkeeper alone can enter bills up to the person's whole grant; use --clerk-alone-minor", file=sys.stderr, flush=True)
+    if a.payees is None:
+        print("a new account is paid without anybody calling the supplier back; use --payees", file=sys.stderr, flush=True)
+    else:
+        desk.payees = payees.Payees(a.payees, payees.known_from(a.known))
+        for x in desk.root.body["scope"][desk.rail]["payee_allowlist"]:
+            if desk.payees.why_not(x):
+                print(f"{x} is in the person's grant, and is not paid: {desk.payees.why_not(x)}", file=sys.stderr, flush=True)
     if not a.key:
         print("signing with the lab key, which anyone can derive; use --key", file=sys.stderr, flush=True)
     out = Publisher(a.authority, os.environ.get("ANUMATI_DESK_TOKEN", ""))
@@ -459,6 +483,9 @@ def main() -> None:
         from anumati.payment_watch import Sender
         sender = Sender(a.cases, os.environ.get("ANUMATI_ALARM_TOKEN", ""))
         behaviour = Behaviour(sender.waits.append, a.drill_login, a.clerk_fast)
+        if desk.payees is not None:
+            desk.payees.tell = sender.waits.append
+            desk.payees.tell_again()
 
         def deliver() -> None:
             while True:

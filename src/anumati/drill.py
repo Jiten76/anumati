@@ -222,6 +222,8 @@ class Drill:
         self.try_all("bills desk: a bookkeeper's limits", [f"{w!r} is not in {said!r}" for w in ("it is for more than", "were entered in the last day without a person") if w not in said])
         odd = [bill(self.r.randint(1, 50_000)) for _ in range(4)]
         self.try_all("bills desk: an account nobody named", [x for x in odd if "the person's grant does not cover it" not in x])
+        if self.a.call_back:
+            self.try_all("bills desk: an account nobody called back about", [x for x in odd if "nobody has called back about this account" not in x])
         self.expect("alarm: bookkeeper", lambda got: [a for a in got if a["kind"] == "bookkeeper"], 1)
 
     def expect(self, rule: str, pick: Callable[[list[dict[str, Any]]], list[Any]], n: int) -> None:
@@ -318,6 +320,7 @@ def main() -> int:
     ap.add_argument("--authority", default="", help="with --make: withdraw the one that has to be refused as withdrawn (ANUMATI_OPERATOR_TOKEN)")
     ap.add_argument("--cases", default="")
     ap.add_argument("--desk", default="")
+    ap.add_argument("--call-back", action="store_true", help="the desk runs with --payees, and has to say so")
     ap.add_argument("--bank", default="")
     ap.add_argument("--planted", type=Path, help="the file that the watcher's --planted names")
     ap.add_argument("--wait-s", type=float, default=30, help="how long an alarm may take to arrive")

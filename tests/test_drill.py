@@ -71,7 +71,8 @@ class Whole(Firm):
         self.answers("cases")
         if only_the_decider:
             return self.answers("decider")
-        self.run("bills", "--root", str(self.d / "grants" / "g.json"), "--agent", AGENT, "--region", REGION, "--file", str(self.d / "bills.jsonl"), "--authority", self.url("authority", ""),
+        (self.d / "known.json").write_text(json.dumps([{"supplier": f"S{i}", "number": f"555 010{i}", "accounts": [f"acct-{i}"]} for i in (1, 2, 3)]))
+        self.run("bills", "--payees", str(self.d / "payees.jsonl"), "--known", str(self.d / "known.json"), "--root", str(self.d / "grants" / "g.json"), "--agent", AGENT, "--region", REGION, "--file", str(self.d / "bills.jsonl"), "--authority", self.url("authority", ""),
                  "--clerk-alone-minor", "2500000", "--clerk-bill-minor", "500000", "--cases", self.url("cases", ""), "--drill-login", "drill",
                  "--host", "127.0.0.1", "--port", str(self.ports["bills"]), ANUMATI_ALARM_TOKEN="ad-test")
         self.run("payment_watch", "--log", str(self.d / f"{REGION}.log"), "--bank", self.bank_url, "--alarms", str(self.d / "alarms.jsonl"), "--cases", self.url("cases", ""),
@@ -80,7 +81,7 @@ class Whole(Firm):
         self.answers("bills")
 
     def drill(self, wait: str = "6", only_the_decider: bool = False) -> tuple[int, dict[str, str], str]:
-        around = [] if only_the_decider else ["--desk", self.url("bills", ""), "--bank", self.bank_url, "--planted", str(self.d / "planted.json")]
+        around = [] if only_the_decider else ["--call-back", "--desk", self.url("bills", ""), "--bank", self.bank_url, "--planted", str(self.d / "planted.json")]
         p = subprocess.run([sys.executable, "-m", "anumati.drill", "--region", REGION, "--grants", str(self.d / "grants" / "drill.json"), "--decider", self.url("decider", ""),
                             "--cases", self.url("cases", ""), *around, "--wait-s", wait, "--clock-s", "0" if only_the_decider else "8"], env=self.env, capture_output=True, text=True, timeout=120)
         return p.returncode, dict(re.findall(r"^FAILED (.+?) \| (.*)$", p.stdout, re.M)), p.stdout + p.stderr

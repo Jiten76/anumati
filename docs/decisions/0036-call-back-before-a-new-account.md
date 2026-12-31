@@ -1,6 +1,6 @@
 # 0036: somebody calls back before a new account is paid
 
-Status: rules written before the code, 31 December 2026. The owner asked for it after three outside reviews named it as the next gap.
+Status: built, 31 December 2026. The rules were written before the code. The owner asked for it after three outside reviews named it as the next gap.
 
 ## The hole
 
@@ -29,3 +29,24 @@ mail is called, the number was changed a week earlier, the caller reads the acco
 
 - It cannot hear the call. A caller who copies the account from the mail defeats C4, and two people who agree to cheat defeat C6. The log says who it was.
 - It does not help if the supplier's own telephone, or a person at the supplier, is in the thief's hands.
+- Somebody who holds a bookkeeper's login and a person's token can ask with one and record the call with the other. The alarm that a call is due still
+  reaches the people.
+- A supplier written a little longer, "Power Co Ltd" beside "Power Co", counts as a new one. It needs two people, and it is for them to notice.
+- The suppliers in `--known` are believed as they are at the first start. A false account already among them is not found.
+- Bills signed before an account was closed are not stopped by closing it. A block on that payee does that (decision 0034).
+
+## What was built
+
+`src/anumati/payees.py`, inside the bills desk, switched on with `--payees`. Without it the desk says at its start that nobody has to call.
+`POST /v1/payees/ask`, `/called` and `/close`, and `GET /v1/payees` for the people. The desk asks it before it signs any bill, also when a payment is made again
+(decision 0029). An open request is an alarm `call_back_due`, so it goes on to the next person if nobody calls.
+A failed one is `call_back_failed`, from which the desk offers to stop the bills of the login that asked.
+
+## How it was checked
+
+- 400 generated companies. The thief has the books, and a person who believes every mail and asks on the thief's behalf. The people who call follow the rules. Of 2,864
+  requests of the thief that were taken, none was confirmed. 2,308 true changes were. The judge keeps its own list of whose account is whose.
+- Against the running desk, with kills between the steps.
+- In the theft replay (reference-stack, `prodlab/theft`), stage 0: the person signs for the thief's account after a mail.
+- 26 safeguards taken out one at a time, in `tests/removals_people.py`. At first three were not noticed: paying again to a closed account, a bookkeeper recording a call, and a bill that
+  waits for a call counting as odd. The code was right, the tests did not look.

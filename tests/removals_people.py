@@ -18,6 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BLOCKS, CASES, BILLS = ("anumati/blocks.py", "tests/test_blocks.py"), ("anumati/cases.py", "tests/test_cases.py"), ("anumati/bills.py", "tests/test_bills.py")
+PAYEES, DESK = ("anumati/payees.py", "tests/test_payees.py"), ("anumati/bills.py", "tests/test_payees.py")
 #: what is gone, where, what is there, what stands there instead
 CUTS: list[tuple[str, tuple[str, str], str, str]] = [
     ("a login's block starts at its time", BLOCKS, 'entered_us >= scope.get("since_us", 0)', "True"),
@@ -52,8 +53,34 @@ CUTS: list[tuple[str, tuple[str, str], str, str]] = [
     ("the answer comes from a person", CASES, '"/v1/answer": people', '"/v1/answer": {**senders, **people}'),
     ("a day's limit for bookkeepers", BILLS, "if had + amount_minor > self.clerk_alone_minor:", "if False:"),
     ("a limit for one bill", BILLS, "and amount_minor > self.clerk_bill_minor:", "and False:"),
-    ("an unnamed account shows although the day is used up", BILLS, 'raise BillRefused("; ".join([wide, *why]))', 'raise BillRefused("; ".join(why or [wide]), person=bool(why))'),
+    ("an unnamed account shows although the day is used up", BILLS, 'raise BillRefused("; ".join([x for x in (wide, self._uncalled(payee)) if x] + why))', 'raise BillRefused("; ".join(why or [wide]), person=bool(why))'),
     ("a stopped scope signs nothing", BILLS, "if stop := self.stops.on(payee, loose, by):", "if stop := None:"),
+    ("no bill without a call", PAYEES, 'return "nobody has called back about this account"', 'return ""'),
+    ("a closed account is not paid", PAYEES, '"" if x["state"] == "open" else "this account was closed"', '""'),
+    ("the desk asks whether somebody called", DESK, "if uncalled := self._uncalled(payee):", 'if uncalled := "":'),
+    ("paying again asks it too", DESK, 'self._wide(body) or self._uncalled(bill["payee"])', "self._wide(body)"),
+    ("a bill that waits for a call is not odd", ("anumati/blocks.py", "tests/test_payees.py"), "not (person or stopped or waits)", "not (person or stopped)"),
+    ("whoever asked does not call", PAYEES, 'if r["by"] == by:', "if False:"),
+    ("the second caller is another one", PAYEES, 'if any(c["by"] == by for c in r["calls"]):', "if False:"),
+    ("only a person records a call", PAYEES, "        if not person:\n", "        if False:\n"),
+    ("the number on record is called", PAYEES, 'if "number" in doc or "source" in doc:', "if False:"),
+    ("the number is the one from before the request", PAYEES, '"call": r["call"] or', '"call": self.suppliers.get(plain(r["supplier"]), {}).get("number") or'),
+    ("what was read out is compared", PAYEES, 'if plain(heard) != plain(r["value"]):', "if False:"),
+    ("three wrong ones end it", PAYEES, 'if r["wrong"] >= WRONG:', "if False:"),
+    ("the caller is not shown what is asked", PAYEES, '"have_them_read_out": f"the {r[\'what\']}"}', '"have_them_read_out": r["value"]}'),
+    ("a young number needs two", PAYEES, 'call and now - s["since_us"] >= YOUNG_US', "call"),
+    ("a lost number needs two", PAYEES, "if s is not None and call and now", "if s is not None and now"),
+    ("two people have to find the same number", PAYEES, 'if r["calls"] and plain(r["calls"][0]["number"]) != plain(number):', "if False:"),
+    ("a new number is confirmed at the old one", PAYEES, 'if what == "number" and (s is None or lost or replaces):', "if False:"),
+    ("one supplier has one name", PAYEES, 'if s is not None and s["supplier"] != name:', "if False:"),
+    ("an account has one supplier", PAYEES, 'if x is None or x["state"] == "open" or owner != name:', "if False:"),
+    ("nobody replaces another supplier's account", PAYEES, 'if replaces and self.accounts.get(replaces, {}).get("supplier") != name:', "if False:"),
+    ("a request grows old there too", PAYEES, 'and self.now() - r["at_us"] > OPEN_US', "and False"),
+    ("a login does not flood", PAYEES, ">= MOST_OPEN:", ">= 10**9:"),
+    ("the supplier's no is final", PAYEES, 'if doc["said"] == "no":', "if False:"),
+    ("a failed call is an alarm", PAYEES, 'elif r["state"] != "confirmed":', "elif False:"),
+    ("a restart tells again", PAYEES, "for r in self.asked.values():\n            self._tell(r)", "return"),
+    ("the first list is read once", PAYEES, "if not self.log.lines:", "if True:"),
     ("odd bills are counted", ("anumati/bills.py", "tests/test_cases.py"), "n < self.ODD and", "True and"),
     ("a flood of bills is counted", ("anumati/bills.py", "tests/test_cases.py"), "len(did) < self.fast)", "True)"),
     ("each planted run is counted by itself", ("anumati/bills.py", "tests/test_cases.py"), "if login == self.drill and planted != self.run:", "if False:"),
