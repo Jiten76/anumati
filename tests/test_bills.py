@@ -306,3 +306,28 @@ def test_the_second_machine_knows_the_bills_and_what_was_paid(office):
     office.in_charge("b", 20)
     assert office.settle(first, "b", at="b") == "velocity"
     assert office.settle(second, "c", 6_000, at="b") == "ok"
+
+
+def test_ways_around_a_bookkeepers_limit(tmp_path):
+    """Asked for by three outside reviews: more logins, both sides of midnight, split bills, a changed account, a number used before."""
+    d = desk(tmp_path / "bills.jsonl")
+    d.clerk_alone_minor, d.clerk_bill_minor = 10_000, 5_000
+    night = 20 * DAY - 1_000_000  # a second before midnight
+    with pytest.raises(BillRefused, match="more than 5000"):
+        enter(d, "A", 9_000, entered_us=night)
+    got = 0
+    for i, amount in enumerate([4_999, 4_998, 4_997, 400, 300, 200, 100, 99, 98, 3, 2, 1]):  # split, by twelve logins, some after midnight
+        try:
+            enter(d, f"split-{i}", amount, entered_us=night + i * 1_000_000, by=f"login-{i}")
+            got += amount
+        except BillRefused as e:
+            assert e.person
+    assert 9_900 < got <= 10_000
+    with pytest.raises(BillRefused, match="does not cover.*; .* without a person") as e:  # the day is used up, and it still shows as a bill that is never right
+        enter(d, "swap", 700, payee="acct-mule", entered_us=night + 60_000_000)
+    assert not e.value.person
+    with pytest.raises(BillRefused, match="does not cover"):  # the same bill, another account
+        enter(d, "split-0", 4_999, payee="acct-mule", entered_us=night + DAY + 60_000_000, by_person=True, another=True)
+    with pytest.raises(BillRefused, match="already entered, and differs"):
+        enter(d, "SPLIT 0", 3_000, entered_us=night + DAY + 60_000_000)
+    enter(d, "tomorrow", 4_990, entered_us=night + DAY + 60_000_000)  # what is left open: as much again each day, to suppliers the person named

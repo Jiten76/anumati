@@ -1,16 +1,36 @@
 # 0035: every rule proves itself every day
 
-Status: rules written before the code, 31 December 2026.
+Status: built, 31 December 2026. The rules were written before the code; D1 was made stricter afterwards.
 
 A bank supervisor fined a firm in 2025 because monitoring rules had been partly broken for about a year and nobody
 noticed. Rules were switched on; they did not look at some payments. So "is it on" is the wrong question.
 
 | Rule | |
 |---|---|
-| D1 | Every reason for which a payment is refused, and every kind of alarm, has a planted case that runs against the services as they run. A reason without a case fails the build. |
+| D1 | Every reason for which a payment is refused, and every kind of alarm, has a planted case that runs against the services as they run. One case for each rule, not for each reason: several rules give the same one. A rule without a case is listed with why. |
 | D2 | A planted case has to give its own reason. Refused for another one counts as failed. |
 | D3 | Each day's cases differ in amounts, names and spelling, so that a rule that has gone blind to some payments shows. |
 | D4 | A planted case never moves money, never uses up anybody's limit, and is marked in every record. |
 | D5 | Beside each planted case stands an honest twin that must pass: a rule that refuses everything fails too. |
 | D6 | The watcher counts what the bank lists and what it judged. A payment it did not look at is an alarm. |
 | D7 | If the daily run did not happen, is late, or cannot be read, that is an alarm. |
+
+## What was built
+
+`python -m anumati.drill` runs once a day against the services as they run, for a venue that does not exist, with permissions of its own.
+It asks the decider about 45 payments, enters bills at the desk, and gives the watcher a list of wrong and right transfers beside the bank's own.
+It reports 30 lines: 20 reasons for a refusal, five about alarms, one about their clock, two about the desk, and two measurements: how old the list of withdrawals is, and whether the watcher judged all that the bank lists. Beside the planted payments stand ones that must pass.
+A run that fails, or that does not come within 25 hours, is an alarm for a person.
+
+## How it was checked
+
+`tests/removals.py` takes out every line of `check.py` that refuses, and the rules of the watcher, the desk and the alarm desk, one at a time: 70.
+65 make the planted cases fail. The other 5 cannot be reached with a permission that Anumati would load, and the script says why for each.
+
+The first version had one case for each reason, and 21 rules could vanish without a word, because another rule gave the same reason. That is why D1 changed.
+
+## What it does not do
+
+- It shows that a rule still finds what it was planted with. It cannot show a kind of theft that nobody has thought of.
+- It asks Anumati directly. Whether the gateway asks at all is seen by the watcher, not by this.
+- The planted transfers reach the watcher in a file, not through the bank. What the bank leaves out of its list is not found.

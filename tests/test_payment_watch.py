@@ -121,17 +121,58 @@ def test_a_log_that_was_replaced_is_read_from_its_start_and_a_half_written_line_
     assert lab.look() == []
 
 
-def test_the_permission_is_withdrawn_and_tried_until_it_is(tmp_path):
-    tries = []
+def test_after_a_restart_nothing_is_told_twice_and_what_vanished_meanwhile_is_missed(tmp_path):
+    seen = tmp_path / "seen"
+    lab = Lab(tmp_path, seen=seen)
+    _decide(lab.log, "a1")
+    lab.bank = [_moved("B1", "a1"), _moved("B2", "never"), _moved("B3", "never")]
+    assert lab.look() == [("not_allowed", "B2"), ("not_allowed", "B3")]
+    earlier = list(lab.told)
+    with open(seen, "ab") as f:
+        f.write(b'{"transfer_id": "cut o')
+    again = Lab(tmp_path, seen=seen, told=earlier)
+    again.bank = lab.bank[1:]
+    assert again.look() == [("gone", "B1")]
+    assert again.look() == []
 
-    def stop() -> None:
-        tries.append(1)
-        if len(tries) < 3:
-            raise OSError("authority away")
-    lab = Lab(tmp_path, stop=stop)
-    assert lab.look() == [] and not tries
+
+def test_planted_transfers_are_judged_like_real_ones_and_never_in_their_way(tmp_path):
+    rows: list[Any] = [[_moved("P1", "never"), _moved("P2", "a1")]]
+    run = ["r1"]
+
+    def planted():
+        if isinstance(rows[0], Exception):
+            raise rows[0]
+        return run[0], rows[0]
+    seen = tmp_path / "seen"
+    lab = Lab(tmp_path, planted=planted, seen=seen)
+    _decide(lab.log, "a1")
     lab.bank = [_moved("B1", "never")]
-    assert [lab.look() for _ in range(4)] == [[("not_allowed", "B1")], [], [("stopped", None)], []] and len(tries) == 3
+    assert sorted(lab.look()) == [("not_allowed", "B1"), ("not_allowed", "planted:r1:P1")]
+    assert [a.get("planted") for a in sorted(lab.told, key=lambda a: a["transfer"])] == [None, "r1"]
+    assert b"planted" not in seen.read_bytes()
+    assert lab.watch.judged == 1
+    rows[0] = [_moved("P1", "never")]
+    assert lab.look() == [("gone", "planted:r1:P2")]
+    for broken in (OSError("no file"), ValueError("half a file")):  # the real one is judged all the same, and nothing planted is missed
+        rows[0] = broken
+        lab.bank.append(_moved(f"B{len(lab.bank) + 1}", "never"))
+        assert lab.look() == [("not_allowed", f"B{len(lab.bank)}")]
+    run[0], rows[0] = "r2", [_moved("P9", "a1")]
+    assert lab.look() == []
+    # a thief who names a transfer at the bank as if it were planted gets an alarm, not silence
+    lab.bank.append({**_moved("x", "never"), "transfer_id": "planted:r2:P1"})
+    lab.look()
+    lab.t += 11
+    assert lab.look() == [("blind", None)]
+
+
+def test_an_alarm_says_which_permission_and_whether_a_block_could_help(tmp_path):
+    lab = Lab(tmp_path)
+    _decide(lab.log, "a1")
+    lab.bank = [{**_moved("B1", "a1"), "payee": "thief"}, _moved("B2", "never")]
+    lab.look()
+    assert [(a["allowed"], a["action_id"]) for a in lab.told] == [(True, "a1"), (False, "never")] and lab.told[1]["grant"] == ""
 
 
 def test_an_alarm_that_could_not_be_written_is_told_again(tmp_path):

@@ -8,7 +8,9 @@ Two processes, a bills desk for bank and wallet payments, three keepers if one m
 | `python -m anumati.decider` | decides one region's payments: `POST /v1/check` returns the receipt |
 | `python -m anumati.bills` | signs one grant for each bill, so an agent pays only what is owed |
 | `python -m anumati.keeper` | keeps a copy of a region's decision log, for one decider at a time |
-| `python -m anumati.payment_watch` | runs all the time: names a payment at the bank that nobody allowed, says when it cannot see, and can have the permission withdrawn (decision 0033) |
+| `python -m anumati.payment_watch` | runs all the time: names a payment at the bank that nobody allowed, says when it cannot see, and stops nothing (decision 0033) |
+| `python -m anumati.cases` | keeps every alarm until a person has answered it, and tells the next person if nobody does (decision 0034) |
+| `python -m anumati.drill` | once a day: a planted case for every rule, against the services as they run (decision 0035) |
 | `python -m anumati.payment_audit` | matches a venue's own list of orders to the proven receipts, the caps and the gateway's log |
 
 The rules each one keeps are at the top of its source file. In short:
@@ -37,7 +39,7 @@ the desk's `--root` file and into the deciders' grants. The desk's token is in
 
 - `python -m anumati.life --log ... --bills ... --transfers ...` names what is not in order. Run it on a schedule.
 - `--clerk-alone-minor` limits what bookkeepers enter in a day without a person. Without it, a stolen bookkeeper's
-  login is worth the person's whole grant.
+  login is worth the person's whole grant. `--clerk-bill-minor` is the same for one bill. 5,000 and 25,000 dollars fit a firm with about ten bills a day.
 - `POST /v1/again` with `payee`, `number` and `until_us`, with a person's token, returns a grant for
   what is missing. It is refused while an earlier payment is not final at the bank.
 - If the bank states that a payment never came and never will, add
@@ -47,6 +49,28 @@ the desk's `--root` file and into the deciders' grants. The desk's token is in
 The rules and what stays open are in [decision 0029](decisions/0029-the-life-of-a-payment.md).
 
 What this does not stop is in [decision 0028](decisions/0028-pay-only-what-is-owed.md).
+
+## When something looks wrong
+
+Nothing here stops payments by itself. An alarm goes to a person, and the person stops one named scope.
+
+1. Run `anumati.cases` with `ANUMATI_ALARM_TOKENS`, `ANUMATI_PERSON_TOKENS` and `ANUMATI_DRILL_TOKENS`. `--tell` is where a new alarm
+   goes, `--tell-next` where it goes when nobody answered within `--answer-within-s` (15 minutes unless set). Without `--tell-next` it says at its start that nobody else is told.
+2. Give the watcher and the desk `--cases` and a token in `ANUMATI_ALARM_TOKEN`.
+3. `GET /v1/open` lists what waits. Send the alarm to the desk, `POST /v1/blocks/plan` with `{"alarm": ...}`. It answers what
+   each scope would stop, what was already allowed, and whether two people are needed. For a payment that never asked Anumati it answers that no block helps: call the bank.
+4. `POST /v1/blocks` with `scope`, `why` and `at_most_minor`, the largest sum you agree to stop. If it is more by now, nothing happens. Over
+   `--block-alone-minor` a second person sends `/v1/blocks/confirm` within 15 minutes.
+   `"not_finished": true` means that the withdrawals are not all sent yet. The desk goes on trying. Send the same request again to see whether it is done.
+5. Withdraw the wrong bills, then `POST /v1/blocks/lift` with `id` and `why`. What is still owed goes on once. The answer names what cannot, and why.
+6. `POST /v1/answer` to the alarm desk with `what` (`false alarm`, `stopped` or `handled outside`) and `why`.
+
+`python -m anumati.blocks FILE --mark MARK` reads the log and checks it. Keep the `mark` of an answer somewhere else.
+
+Once a day run `python -m anumati.drill`. Make its permissions once with `--make`. If it fails or does not come, that is an alarm too.
+
+**At the bank.** No part of this sees a payment made with the bank's own key before it is made. Ask the bank for a list
+of allowed payees, a daily limit and a second approval, and ask in writing whether they hold for payments that come through its API.
 
 ## Notaries, against whoever runs this
 
