@@ -184,16 +184,16 @@ class Drill:
 
     def decider(self, path: str, doc: Any, token: str) -> tuple[int, Any]:
         """From the one in charge, as the gateway does it: one that stands by, or is away, answers for nobody."""
-        got: tuple[int, Any] = 503, {"error": "no decider in charge answers"}
+        away = "no decider is in charge"
         for url in self.a.decider.split(","):
             try:
                 status, said = self.http(url.strip().rstrip("/") + path, doc, token)
             except OSError as e:
-                got = 503, {"error": f"{type(e).__name__}: {e}"}
+                away = f"{type(e).__name__}: {e}"
                 continue
             if not said.get("standby"):
                 return status, said
-        return got
+        raise OSError(away)
 
     def said(self, a: Mapping[str, Any]) -> str:
         status, doc = self.decider("/v1/check", {"region": self.a.region, "action": a}, "ANUMATI_GATEWAY_TOKEN")

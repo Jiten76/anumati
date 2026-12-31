@@ -72,6 +72,7 @@ class Chain:
         self.marks: set[str] = set()
         if path is None:
             return
+        path.parent.mkdir(parents=True, exist_ok=True)
         self.fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
         data = path.read_bytes()
         good = data.rfind(b"\n") + 1

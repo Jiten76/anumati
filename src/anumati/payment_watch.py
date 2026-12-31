@@ -204,6 +204,7 @@ def main() -> None:
     ap.add_argument("--planted", type=Path, help="the daily test's own transfers")
     a = ap.parse_args()
     token = os.environ["ANUMATI_BANK_TOKEN"]
+    a.alarms.parent.mkdir(parents=True, exist_ok=True)
     earlier = lines_of(a.alarms)
     sender = Sender(a.cases, os.environ.get("ANUMATI_ALARM_TOKEN", ""), earlier) if a.cases else None
 

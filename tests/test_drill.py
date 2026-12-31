@@ -68,15 +68,15 @@ class Whole(Firm):
         self.make()  # the authority runs already
         self.run("decider", "--region", REGION, "--data", str(self.d), "--grants", str(self.d / "grants"), "--policy", str(ROOT / "frozen" / "policy.json"),
                  "--authority", self.url("authority", ""), "--host", "127.0.0.1", "--port", str(self.ports["decider"]), ANUMATI_GATEWAY_TOKENS="gw=gw-test")
-        self.run("cases", "--file", str(self.d / "cases.jsonl"), "--answer-within-s", "2", "--host", "127.0.0.1", "--port", str(self.ports["cases"]))
+        self.run("cases", "--file", str(self.d / "new" / "cases" / "cases.jsonl"), "--answer-within-s", "2", "--host", "127.0.0.1", "--port", str(self.ports["cases"]))
         self.answers("cases")
         if only_the_decider:
             return self.answers("decider")
         (self.d / "known.json").write_text(json.dumps([{"supplier": f"S{i}", "number": f"555 010{i}", "accounts": [f"acct-{i}"]} for i in (1, 2, 3)]))
-        self.run("bills", "--payees", str(self.d / "payees.jsonl"), "--known", str(self.d / "known.json"), "--root", str(self.d / "grants" / "g.json"), "--agent", AGENT, "--region", REGION, "--file", str(self.d / "bills.jsonl"), "--authority", self.url("authority", ""),
+        self.run("bills", "--payees", str(self.d / "new" / "payees" / "payees.jsonl"), "--known", str(self.d / "known.json"), "--root", str(self.d / "grants" / "g.json"), "--agent", AGENT, "--region", REGION, "--file", str(self.d / "new" / "bills" / "bills.jsonl"), "--authority", self.url("authority", ""),
                  "--clerk-alone-minor", "2500000", "--clerk-bill-minor", "500000", "--cases", self.url("cases", ""), "--drill-login", "drill",
                  "--host", "127.0.0.1", "--port", str(self.ports["bills"]), ANUMATI_ALARM_TOKEN="ad-test")
-        self.run("payment_watch", "--log", str(self.d / f"{REGION}.log"), "--bank", self.bank_url, "--alarms", str(self.d / "alarms.jsonl"), "--cases", self.url("cases", ""),
+        self.run("payment_watch", "--log", str(self.d / f"{REGION}.log"), "--bank", self.bank_url, "--alarms", str(self.d / "new" / "alarms" / "alarms.jsonl"), "--cases", self.url("cases", ""),
                  "--planted", str(self.d / "planted.json"), "--every-s", "0.3", "--blind-after-s", "5")
         self.answers("decider")
         self.answers("bills")
@@ -125,7 +125,7 @@ def test_two_days_of_planted_cases_and_what_they_leave_behind(whole: Whole) -> N
     venues = {r["action"]["venue"] for r in _receipts(whole)}
     assert venues == {D.VENUE, "drill2.invalid"} and not whole.moved
     # days later nobody is told that the planted ones are late. One that a bank lists is money, and is named
-    then, bills = time.time_ns() // 1000 + 3 * 86_400_000_000, [json.loads(x) for x in (whole.d / "bills.jsonl").read_text().splitlines()]
+    then, bills = time.time_ns() // 1000 + 3 * 86_400_000_000, [json.loads(x) for x in (whole.d / "new" / "bills" / "bills.jsonl").read_text().splitlines()]
     got = life.report(_receipts(whole), bills, [], then)
     assert got["planted"] > 40 and not [x for x in got["named"] if "drill" in x], got["named"]
     one = next(r["action"] for r in _receipts(whole) if r["decision"] == "allow")
@@ -155,7 +155,7 @@ def test_the_decider_in_charge_is_asked_whichever_it_is(whole: Whole) -> None:
         assert (code, failed) == (0, {}), said
     finally:
         by.shutdown()
-    assert not [b for b in (whole.d / "bills.jsonl").read_text().splitlines() if "drill" in b]
+    assert not [b for b in (whole.d / "new" / "bills" / "bills.jsonl").read_text().splitlines() if "drill" in b]
     # a payment nobody allowed is told at once, planted cases or not
     whole.moved.append({"transfer_id": "T1", "client_order_id": "f" * 64, "payee": "thief", "direction": "credit", "currency": "USD", "paid_minor": 900, "returned_minor": 0, "final": True})
     end = time.time() + 5
