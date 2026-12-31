@@ -1,6 +1,6 @@
 # 0032: the decider that stands by reads along
 
-Status: built 30 December 2026, waiting for the owner's approval.
+Status: approved by the owner, 30 December 2026.
 
 ## The hole
 
