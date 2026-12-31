@@ -48,6 +48,8 @@ def _http(url: str, body: object = None, token: str | None = None) -> tuple[int,
 
 
 class Service:
+    decider_more: tuple[str, ...] | list[str] = ()
+
     def __init__(self, d: Path) -> None:
         self.d = d
         reg = Registry()
@@ -67,7 +69,7 @@ class Service:
     def start(self, name: str, wait: bool = True) -> None:
         args = {"authority": ["--file", str(self.d / "rev.jsonl")],
                 "decider": ["--region", REGION, "--data", str(self.d), "--grants", str(self.d / "grants"),
-                            "--policy", str(FROZEN / "policy.json"), "--authority", f"http://127.0.0.1:{self.ports['authority']}"]}[name]
+                            "--policy", str(FROZEN / "policy.json"), "--authority", f"http://127.0.0.1:{self.ports['authority']}", *self.decider_more]}[name]
         env = {**os.environ, "PYTHONPATH": str(ROOT / "src"), "ANUMATI_GATEWAY_TOKENS": "gw=gw-test", "ANUMATI_OPERATOR_TOKENS": "op=op-test"}
         self.procs[name] = subprocess.Popen([sys.executable, "-m", f"anumati.{name}", "--host", "127.0.0.1", "--port", str(self.ports[name]), *args],
                                             env=env, stderr=open(self.d / f"{name}.err", "ab"))

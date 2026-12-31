@@ -24,6 +24,7 @@ mail is called, the number was changed a week earlier, the caller reads the acco
 | C9 | Every step is in a log that shows a changed or missing line. A restart forgets nothing. |
 | C10 | A second supplier with the name of one on record, or an account that another supplier has, is refused. |
 | C11 | The daily planted cases try C1 (decision 0035). |
+| C12 | Added after the first version: only the bills desk signs a bank or wallet payment for an agent, not even the person. Otherwise the call is asked for at one door and not at the other. |
 
 ## What it will not do
 
@@ -48,5 +49,19 @@ A failed one is `call_back_failed`, from which the desk offers to stop the bills
   requests of the thief that were taken, none was confirmed. 2,308 true changes were. The judge keeps its own list of whose account is whose.
 - Against the running desk, with kills between the steps.
 - In the theft replay (reference-stack, `prodlab/theft`), stage 0: the person signs for the thief's account after a mail.
-- 26 safeguards taken out one at a time, in `tests/removals_people.py`. At first three were not noticed: paying again to a closed account, a bookkeeper recording a call, and a bill that
+- 33 safeguards taken out one at a time, in `tests/removals_people.py`. At first three were not noticed: paying again to a closed account, a bookkeeper recording a call, and a bill that
   waits for a call counting as odd. The code was right, the tests did not look.
+
+## What the first version got wrong
+
+Read again the same day, against the rules above. Each was tried on the running code first, and each worked:
+
+- **A person who signed a permission for one payment straight to the agent went past the desk.** The thief's account was paid and nobody was called. The decider now has
+  `--only-desk platform:payables` (C12). It is not on by itself, and a decider without it says so at its start.
+- **A number said to be lost was hidden from the callers.** They were told that none was on record. If both then called the number from the mail, the thief was confirmed, against C3.
+  The callers and the alarm now name the number on record, and the number from the request is refused. If it truly is the supplier's only one, somebody has to reach them another way.
+- **A crash right after the third wrong answer gave one more try** (C4). The third line in the log now ends the request.
+- **Callers did not see that a request also closes an old account.** They do now.
+
+Still open: the number from the request is known only if whoever asked wrote it down in `said_number`. An order or a card purchase has no desk, so C12 does not cover it.
+An alarm `call_back_due` stays open until somebody answers it, also after the call was recorded.

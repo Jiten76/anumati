@@ -95,7 +95,7 @@ ANSWER_S = 10.0
 POLL_S = 0.25
 
 
-def load_grants(directory: Path, open_grants: bool = True) -> Registry:
+def load_grants(directory: Path, open_grants: bool = True, desk: str = "") -> Registry:
     """Every grant and public key in the directory. A grant that would not be enforced stops the start."""
     reg = Registry()
     for path in sorted(directory.glob("*.json")):
@@ -108,7 +108,7 @@ def load_grants(directory: Path, open_grants: bool = True) -> Registry:
                 raise SystemExit(f"{path}: a second key for {principal}")
             reg.add_key(principal, pub)
         for g in doc["grants"]:
-            why = None if open_grants else one_payment(g["body"])
+            why = None if open_grants else one_payment(g["body"], desk)
             if why:
                 raise SystemExit(f"{path}: a grant is refused because {why}. Sign it to a bills desk (docs/service.md), or start with --allow-open-grants")
             if reg.add(Grant(g["body"], bytes.fromhex(g["signature_hex"]))) != g["grant_hash"]:
@@ -119,8 +119,8 @@ def load_grants(directory: Path, open_grants: bool = True) -> Registry:
 class GrantFeed:
     """Grants handed out by the authority since the start."""
 
-    def __init__(self, url: str, registry: Registry, open_grants: bool) -> None:
-        self.url, self.registry, self.open_grants = url, registry, open_grants
+    def __init__(self, url: str, registry: Registry, open_grants: bool, desk: str = "") -> None:
+        self.url, self.registry, self.open_grants, self.desk = url, registry, open_grants, desk
         self.lock = threading.Lock()
         self.have = 0
         self.began = -1.0
@@ -135,7 +135,7 @@ class GrantFeed:
                 self.have += 1
                 try:
                     g = Grant(rec["body"], bytes.fromhex(rec["signature_hex"]))
-                    why = None if self.open_grants else one_payment(g.body)
+                    why = None if self.open_grants else one_payment(g.body, self.desk)
                     if why is None and not signature_ok(g, self.registry.keys.get(g.grantor)):
                         why = "its signature does not verify"
                     if why is None:
@@ -490,7 +490,12 @@ def main() -> None:
     ap.add_argument("--first-start", action="store_true", help="the keepers are new and empty; give them this machine's log")
     ap.add_argument("--allow-open-grants", action="store_true", help="let an agent hold a grant to pay several times or several payees")
     ap.add_argument("--authority-key", help="the revocation authority's public key; without it, the lab key that anyone can sign with")
+    ap.add_argument("--only-desk", default="", help="the bills desk's name (platform:payables): nobody else may sign a bank or wallet payment for an agent, not even the person")
     a = ap.parse_args()
+    if a.only_desk and a.allow_open_grants:
+        ap.error("--only-desk and --allow-open-grants contradict each other")
+    if not a.only_desk:
+        print("a grant that a person signs straight to an agent goes past the bills desk and its checks; use --only-desk", file=sys.stderr, flush=True)
     signer = public(a.authority_key) if a.authority_key else None
     if signer is None:
         print("believing the lab key of the revocation authority, which anyone can derive; use --authority-key", file=sys.stderr, flush=True)
@@ -505,8 +510,8 @@ def main() -> None:
             raise SystemExit("ANUMATI_KEEPER_TOKEN is needed with --keepers")
         quorum = Quorum(a.region, [u.strip().rstrip("/") for u in a.keepers.split(",")], token)
 
-    registry = load_grants(a.grants, a.allow_open_grants)
-    feed = GrantFeed(a.authority.rstrip("/"), registry, a.allow_open_grants)
+    registry = load_grants(a.grants, a.allow_open_grants, a.only_desk)
+    feed = GrantFeed(a.authority.rstrip("/"), registry, a.allow_open_grants, a.only_desk)
 
     def start() -> Decider:
         return Decider(a.region, a.data / f"{a.region}.log", registry, json.loads(a.policy.read_text()), _exit,

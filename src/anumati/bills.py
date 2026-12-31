@@ -89,13 +89,16 @@ def same_number(number: str) -> str:
     return re.sub(r"(?<!\d)0+(?=\d)", "", kept)
 
 
-def one_payment(body: Mapping[str, Any]) -> str | None:
+def one_payment(body: Mapping[str, Any], desk: str = "") -> str | None:
     """Why this grant lets an agent decide for itself what is owed, or None.
 
-    Only for kinds of payment whose payee is an account. An order or a card purchase has no bill."""
+    Only for kinds of payment whose payee is an account. An order or a card purchase has no bill.
+    With ``desk``, only that one may sign for an agent: a person who was fooled could otherwise go past the desk and its call back (decision 0036)."""
     for rail in body["rails"]:
         if rail not in RAILS or str(body["grantee"]).startswith(("platform:", "human:")):
             continue
+        if desk and body["grantor"] != desk:
+            return f"{body['grantor']} signed it for {body['grantee']}, and not the bills desk {desk}"
         if len(body["scope"].get(rail, {}).get("payee_allowlist", [])) != 1:
             return f"it lets {body['grantee']} choose whom to pay by {rail}"
         v = body["limits"]["velocity"]
@@ -390,6 +393,8 @@ def serve(desk: Desk, out: Publisher, clerks: Mapping[str, str], people: Mapping
                     return self.answer(*desk.payees.do(self.path[len("/v1/payees/"):], doc, by, person is not None))
                 except blocks.Refused as e:
                     return self.answer(e.status, {"error": str(e)})
+                except OSError as e:
+                    return self.answer(503, {"error": f"not written down, so not done: {e}"})
             try:
                 if self.path == "/v1/bills":
                     planted = str(doc.pop("planted", "")) if behaviour and by == behaviour.drill else ""

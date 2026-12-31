@@ -6,7 +6,8 @@ with their numbers and accounts as they are today, which is read only while the 
 * ``POST /v1/payees/ask``: ``supplier``, ``why`` and either ``account`` (perhaps with ``replaces``, the old one, and ``number_lost``) or ``number``, a new
   telephone number. A bookkeeper or a person. ``said_number`` is a number that came with the request: it is kept, and never used.
 * ``POST /v1/payees/called``: ``id``, ``said`` ("yes" or "no") and, for a yes, ``heard``: what the supplier read out. A person who did not ask.
-  Where no number was on record also ``number`` and ``source``: which one was called, and where it was found.
+  Where no number was on record, or it is said to be lost, also ``number`` and ``source``: which one was called, and where it was found.
+  The number that came with the request is refused.
 * ``POST /v1/payees/close``: ``account``, ``why``. A person. No bill is signed for it any more. What was signed is stopped with a block.
 * ``GET /v1/payees``: a person. What is asked is not shown there, or the caller could read it to the supplier instead of listening.
 """
@@ -72,7 +73,7 @@ class Payees:
             for a in d["accounts"]:
                 self.accounts[a] = {"supplier": d["supplier"], "state": "open"}
         elif kind == "asked":
-            self.asked[d["id"]] = {**{k: d[k] for k in ("id", "supplier", "what", "value", "replaces", "call", "needs", "by", "why", "said_number")}, "at_us": d["t"], "state": "open", "calls": [], "wrong": 0}
+            self.asked[d["id"]] = {**{k: d[k] for k in ("id", "supplier", "what", "value", "replaces", "call", "needs", "by", "why", "said_number")}, "at_us": d["t"], "state": "open", "calls": [], "wrong": 0, "lost": d.get("lost", "")}
         elif kind == "called":
             r = self.asked[d["id"]]
             r["calls"].append({k: d[k] for k in ("by", "number", "source")})
@@ -80,7 +81,10 @@ class Payees:
                 r["state"] = "confirmed"
                 self._confirmed(r, d["t"])
         elif kind == "wrong":
-            self.asked[d["id"]]["wrong"] += 1
+            r = self.asked[d["id"]]
+            r["wrong"] += 1
+            if r["wrong"] >= WRONG:  # this line ends it, so that a crash right after it gives no further try
+                r["state"] = "what the supplier read out was not what was asked for"
         elif kind == "over":
             self.asked[d["id"]]["state"] = d["because"]
         elif kind == "closed":
@@ -137,7 +141,7 @@ class Payees:
             call = "" if s is None or lost else s["number"]
             needs = 1 if s is not None and call and now - s["since_us"] >= YOUNG_US else 2
             rid = uuid.uuid4().hex[:12]
-            self._write("asked", id=rid, supplier=name, what=what, value=value, replaces=replaces, call=call, needs=needs, by=by, why=why, said_number=said)
+            self._write("asked", id=rid, supplier=name, what=what, value=value, replaces=replaces, call=call, needs=needs, by=by, why=why, said_number=said, lost=s["number"] if s is not None and lost else "")
         self._tell(self.asked[rid])
         return {"id": rid, "state": "open", "callers_needed": needs, "mark": self.log.mark}
 
@@ -145,7 +149,8 @@ class Payees:
         """The id is the same each time, so whoever keeps the alarms opens one case."""
         about = {"at": r["at_us"] / 1e6, "request": r["id"], "supplier": r["supplier"]}
         if r["state"] == "open":
-            self.tell({"id": f"callback:{r['id']}", "kind": "call_back_due", **about, "callers_needed": r["needs"], "why": "somebody has to call this supplier back"})
+            self.tell({"id": f"callback:{r['id']}", "kind": "call_back_due", **about, "callers_needed": r["needs"], **({"said_to_be_lost": r["lost"]} if r["lost"] else {}),
+                       "why": "somebody has to call this supplier back"})
         elif r["state"] != "confirmed":
             self.tell({"id": f"callback-over:{r['id']}", "kind": "call_back_failed", **about, "login": r["by"], "since_us": r["at_us"], "said_number": r["said_number"], "why": r["state"]})
 
@@ -180,17 +185,19 @@ class Payees:
                     raise Refused("call the number on record, not another one. If it does not work any more, ask again with number_lost", 409)
             else:
                 number, source = _text(doc, "number", "source")
+                if r["said_number"] and plain(number) == plain(r["said_number"]):
+                    raise Refused("that is the number that came with the request. Call another one of theirs, found somewhere else", 409)
                 if r["calls"] and plain(r["calls"][0]["number"]) != plain(number):
                     return self._over(r, "two people found different numbers", by)
             (heard,) = _text(doc, "heard")
             if plain(heard) != plain(r["value"]):
                 self._write("wrong", id=r["id"], by=by)
-                if r["wrong"] >= WRONG:
-                    return self._over(r, "what the supplier read out was not what was asked for", by)
+                if r["state"] != "open":
+                    self._tell(r)
+                    return {"id": r["id"], "state": r["state"], "callers_needed": 0, "mark": self.log.mark}
                 raise Refused("that is not what was asked for. Have the supplier read it out again. Do not read it to them", 409)
             self._write("called", id=r["id"], by=by, number=number, source=source)
-            return {"id": r["id"], "state": r["state"], "callers_needed": r["needs"] - len(r["calls"]),
-                    "same_number_as_in_the_request": bool(r["said_number"]) and plain(number or r["call"]) == plain(r["said_number"]), "mark": self.log.mark}
+            return {"id": r["id"], "state": r["state"], "callers_needed": r["needs"] - len(r["calls"]), "mark": self.log.mark}
 
     def _over(self, r: Mapping[str, Any], because: str, by: str) -> dict[str, Any]:
         self._write("over", id=r["id"], because=because, by=by)
@@ -209,8 +216,15 @@ class Payees:
         with self.lock:
             return {"suppliers": [{**s, "accounts": [a for a, x in self.accounts.items() if x["supplier"] == s["supplier"] and x["state"] == "open"]} for s in self.suppliers.values()],
                     "asked": [{"id": r["id"], "supplier": r["supplier"], "what": r["what"], "asked_by": r["by"], "why": r["why"], "state": self._state(r), "called_by": [c["by"] for c in r["calls"]],
-                               "callers_needed": max(0, r["needs"] - len(r["calls"])), "call": r["call"] or "no number on record: look it up yourself, not in the request, and say where",
+                               "callers_needed": max(0, r["needs"] - len(r["calls"])), "call": self._whom(r),
+                               "closes": r["replaces"], "number_in_the_request_not_to_be_called": r["said_number"],
                                "have_them_read_out": f"the {r['what']}"} for r in self.asked.values()], "mark": self.log.mark}
+
+    @staticmethod
+    def _whom(r: Mapping[str, Any]) -> str:
+        if r["lost"]:
+            return f"{r['by']} says that the number on record, {r['lost']}, is lost. Try it first. Else look one up yourself, not in the request, and say where"
+        return str(r["call"]) or "no number on record: look it up yourself, not in the request, and say where"
 
     def do(self, what: str, doc: Mapping[str, Any], by: str, person: bool) -> tuple[int, dict[str, Any]]:
         if what == "ask":

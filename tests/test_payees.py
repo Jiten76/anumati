@@ -8,12 +8,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_bills import desk, enter
+from test_bills import AGENT, DESK, HUMAN, desk, enter, person
 from test_blocks import MARIA, OMAR, Firm, firm  # noqa: F401
 from test_decider_service import _http
 
-from anumati.bills import BillRefused
+from anumati.bills import BillRefused, one_payment
 from anumati.blocks import Refused
+from anumati.decider import load_grants
+from anumati.grants import Grant, harness_private_key, sign_grant
 from anumati.payees import DAY_US, MOST_OPEN, Payees, plain
 
 KNOWN = [{"supplier": "Power Co", "number": "+1 555 0100", "accounts": ["acct-1"]}, {"supplier": "Paper Co", "number": "+1 555 0200", "accounts": ["acct-2"]}]
@@ -122,9 +124,73 @@ def test_a_supplier_without_a_number_needs_two_who_found_the_same() -> None:
     assert told[-1]["kind"] == "call_back_failed" and p.why_not("acct-n")
     r = p.ask({**ask, "supplier": "Power Co", "number_lost": True}, "books")
     assert r["callers_needed"] == 2, "a lost number is no short cut"
+    assert "+1 555 0100, is lost" in p.shown()["asked"][-1]["call"] and told[-1]["said_to_be_lost"] == "+1 555 0100", "whoever calls knows that there was one"
     for who in ("maria", "omar"):
         p.called({**call, "id": r["id"], "number": "555-0300", "source": "the register"}, who)
     assert not p.why_not("acct-n") and p.ask({**ask, "supplier": "Power Co", "account": "acct-m"}, "books")["callers_needed"] == 2, "the number is young"
+
+
+def test_the_number_from_the_mail_is_called_by_nobody() -> None:
+    p, _, _ = _new()
+    r = p.ask({"supplier": "Power Co", "account": "mule", "why": "mail", "number_lost": True, "said_number": "+1 555 0666", "replaces": "acct-1"}, "books")["id"]
+    shown = p.shown()["asked"][0]
+    assert shown["number_in_the_request_not_to_be_called"] == "+1 555 0666" and shown["closes"] == "acct-1"
+    for who in ("maria", "omar"):
+        with pytest.raises(Refused, match="came with the request"):
+            p.called({"id": r, "said": "yes", "heard": "mule", "number": "1-555-0666", "source": "their letterhead"}, who)
+    assert p.why_not("mule") and not p.why_not("acct-1")
+
+
+def test_a_crash_after_the_third_wrong_answer_gives_no_fourth(tmp_path: Path) -> None:
+    f = tmp_path / "payees.jsonl"
+    p, clock, _ = _new(f)
+    r = p.ask({"supplier": "Power Co", "account": "mule", "why": "x"}, "books")["id"]
+    for _ in range(2):
+        with pytest.raises(Refused):
+            p.called({"id": r, "said": "yes", "heard": "no"}, "maria")
+    p._write("wrong", id=r, by="maria")  # and here it dies
+    told: list[dict[str, Any]] = []
+    q = Payees(f, [], told.append, "os", clock)
+    q.tell_again()
+    with pytest.raises(Refused, match="over"):
+        q.called({"id": r, "said": "yes", "heard": "mule"}, "maria")
+    assert told[-1]["kind"] == "call_back_failed"
+
+
+def _straight(payee: str = "mule", to: str = AGENT, by: str = HUMAN, parent: str | None = None) -> Grant:
+    """A grant for exactly one payment, as the desk would sign it. It is not the desk that signs."""
+    b = json.loads(json.dumps(person(to, (payee,)).body))
+    b |= {"grantor": by, "parent": parent, "nonce": f"{by}-{payee}"}
+    b["limits"] |= {"notional_cap_minor": 600, "per_action_cap_minor": 600, "velocity": {"max_actions": 1, "per_seconds": 100 * 86_400}}
+    b["region_shares_minor"] = {k: 600 for k in b["region_shares_minor"]}
+    return sign_grant(b, harness_private_key(by))
+
+
+def test_only_the_desk_signs_for_an_agent() -> None:
+    for by in (HUMAN, "platform:other"):
+        assert one_payment(_straight(by=by).body) is None
+        assert "not the bills desk" in (one_payment(_straight(by=by).body, DESK) or "")
+    assert one_payment(enter(desk(), "A").body, DESK) is None and one_payment(person().body, DESK) is None
+
+
+@pytest.mark.parametrize("only_desk", [False, True])
+def test_a_fooled_person_who_signs_straight_to_the_agent(firm: Firm, only_desk: bool) -> None:  # noqa: F811
+    """It comes through the authority, with a true signature of the person. A decider without the option pays it."""
+    if only_desk:
+        firm.decider_more = ["--only-desk", DESK]
+        firm.procs["decider"].kill()
+        firm.procs["decider"].wait()
+        firm.start("decider")
+    g = _straight()
+    assert _http(firm.url("authority", "/v1/grants"), {"body": g.body, "signature_hex": g.signature.hex()}, "d-test")[0] in (200, 201)
+    said = firm.pay(g.grant_hash, "X", 600, "mule")
+    assert said == ("missing_delegation" if only_desk else "ok")
+    assert firm.can_pay(firm.entered("A", 500), "A", 500) == "ok", "the desk's own go on"
+    if only_desk:
+        assert "not the bills desk" in (firm.d / "decider.err").read_text()
+        firm.given([person(), g])
+        with pytest.raises(SystemExit, match="not the bills desk"):
+            load_grants(firm.d / "grants", False, DESK)
 
 
 def test_a_restart_forgets_nothing_and_an_old_account_is_paid_until_the_new_one_is_confirmed(tmp_path: Path) -> None:

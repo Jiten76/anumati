@@ -74,11 +74,14 @@ Once a day run `python -m anumati.drill`. Make its permissions once with `--make
 Start the desk with `--payees FILE`, and the first time with `--known FILE`: a list of `{"supplier", "number", "accounts"}` as they are today. Do not put it
 in the grants folder. From then on no bill is signed for another account until somebody has called the supplier, even if the person's grant names it (decision 0036).
 
+Start every decider with `--only-desk platform:payables`. Without it, a permission that a person signs straight to an agent is paid without the desk and without a call.
+With it, a permission of that kind in the grants folder keeps the decider from starting, and one that the authority hands out is left out.
+
 1. Whoever gets the mail sends `POST /v1/payees/ask` with `supplier`, `account` and `why`, and `replaces` if the old account is to be closed. A number that came
-   with the mail goes into `said_number`. It is kept and not used.
+   with the mail goes into `said_number`. It is refused if somebody says they called it.
 2. The people get the alarm `call_back_due`. `GET /v1/payees` says which number to call. **Let the supplier read the account out. Do not read it to them.**
 3. Another person than whoever asked sends `POST /v1/payees/called` with `id`, `said` (`yes` or `no`) and `heard`. Two people have to call if the number is younger than 30 days
-   or not on record. In the second case each looks it up alone and sends `number` and `source`.
+   or not on record. In the second case, or if the number is said to be lost, each looks it up alone and sends `number` and `source`. Answer the alarm afterwards, or it goes on to the next person.
 4. The person's grant has to name the account too. Neither is enough alone.
 
 A new telephone number is asked for with `number` in place of `account`, and is confirmed at the old one.
