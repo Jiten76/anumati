@@ -2,7 +2,7 @@
 
 Every release is a signed tag `vX.Y.Z` that matches `pyproject.toml`, `anumati.__version__` and the newest released entry below (`tools/check_release.py`, SPEC Part G, G7). The owner signs release tags; `tools/tag-release.sh` only prints the command.
 
-Nothing has been released or published yet.
+Nothing has been released yet.
 
 ## [Unreleased]
 
