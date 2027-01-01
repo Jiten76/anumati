@@ -221,6 +221,7 @@ def test_a_keeper_that_missed_the_last_payments_is_not_followed(region):
     for i in range(1, 4):
         assert region.pay("a", f"k{i}")[0] == "ok"
     region.kill("a")
+    region.kill("k1")  # two of three are left, so the next one has to hear the one that missed them
     region.run("k2")
     region.in_charge("b", 20)
     assert [region.pay("b", f"k{i}")[0] for i in range(4)] == ["replayed"] * 4
